@@ -91,6 +91,7 @@ void Game::DrawBallSelectionUI()
 	model.handHiddenRatio = m_BallSelectionState->HandHiddenRatio();
 	model.selectionInteractive =
 		m_BallSelectionState->IsSelectionInteractive() &&
+		!m_GamePresentation->IsBattleInteractionBlocked() &&
 		!IsPaused() && !IsDebugEditorOpen();
 	const int offerCount = GetBallOfferCount();
 	model.offers.reserve(static_cast<std::size_t>(offerCount));

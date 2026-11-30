@@ -360,6 +360,79 @@ namespace
     }
 
     /// <summary>
+    /// 支援資源を一度ずつ集計し、発射前と次球準備のイベント帰属を検証する。
+    /// </summary>
+    void TestCrossAxisSupportGeneration(BalanceLogger& logger)
+    {
+        const fs::path path = BeginRun(logger);
+        BeginStage(logger);
+        BeginShot(logger, { { "heavy_stacks_before", 2 }, { "heavy_stacks_consumed_on_start", 1 } });
+        for (int index = 0; index < 2; ++index)
+            logger.RecordEvent("support_cross_axis_generated", { { "target_axis", "heavy" }, { "amount", 1 } });
+        logger.RecordEvent("heavy_micro_stack_generated");
+        logger.RecordEvent("heavy_finisher_triggered", { { "consumed_collision_count", 1 } });
+        for (int amount : { 0, -1 })
+            logger.RecordEvent("support_cross_axis_generated", { { "target_axis", "heavy" }, { "amount", amount } });
+        logger.RecordEvent("support_cross_axis_generated", { { "target_axis", "heavy" } });
+        logger.RecordEvent("support_cross_axis_generated", { { "amount", 9 } });
+        logger.RecordEvent("support_cross_axis_generated", { { "target_axis", "unknown" }, { "amount", 9 } });
+        logger.EndShot(48, 2, 0);
+        const json first = ReadLog(path).at("stages")[0].at("shots")[0];
+        Check(first.at("heavy_stacks_generated") == 3 && first.at("heavy_stacks_uncapped_gain") == 3
+            && first.at("heavy_stacks_consumed") == 2 && first.at("heavy_stacks_after") == 3,
+            "Heavy support grants combine with normal generation and costs once");
+        Check(first.at("pierce_stacks_generated") == 0, "First shot has no later preparation grant");
+        json latestShots = json::array({ CheckLatestMatchesShot(logger, first) });
+
+        // This grant belongs to next preparation. It is global-only and already
+        // present in the next shot's before value, not its generated value.
+        logger.RecordEvent("support_cross_axis_generated", { { "source", "player_origin_anchor" },
+            { "target_axis", "pierce" }, { "amount", 1 } });
+        BeginShot(logger, { { "pierce_stacks_before", 1 } });
+        logger.RecordEvent("support_cross_axis_generated", { { "target_axis", "pierce" }, { "amount", 1 } });
+        logger.RecordEvent("pierce_trace_generated", { { "requested_amount", 2 }, { "granted_amount", 2 } });
+        logger.EndShot(48, 2, 0);
+        const json second = ReadLog(path).at("stages")[0].at("shots")[1];
+        Check(second.at("pierce_stacks_before") == 1 && second.at("pierce_stacks_generated") == 3
+            && second.at("pierce_stacks_uncapped_gain") == 3 && second.at("pierce_stacks_after") == 4,
+            "Preparation is represented by before while in-shot Pierce support is generated");
+        Check(second.at("shot_events").size() == 2, "Preparation grant is absent from next shot events");
+        latestShots.push_back(CheckLatestMatchesShot(logger, second));
+
+        // CollisionBoost's successful start grant precedes BeginShot, but its
+        // amount is explicitly carried in the context exactly once.
+        logger.RecordEvent("support_cross_axis_generated", { { "source", "player_collision_boost" },
+            { "target_axis", "reflection" }, { "amount", 1 } });
+        BeginShot(logger, { { "reflection_stacks_before", 0 }, { "reflection_stacks_generated_on_start", 1 } });
+        logger.RecordEvent("support_cross_axis_generated", { { "target_axis", "reflection" }, { "amount", 1 } });
+        logger.RecordEvent("cushion_reflection_resolved", { { "valid_reflections_this_shot", 1 },
+            { "uncapped_generated", 1 }, { "generated", 1 }, { "consumed", 1 } });
+        logger.EndShot(48, 2, 0);
+        const json run = ReadLog(path);
+        const json third = run.at("stages")[0].at("shots")[2];
+        Check(third.at("reflection_stacks_generated") == 3 && third.at("reflection_stacks_uncapped_gain") == 3
+            && third.at("reflection_stacks_consumed") == 1 && third.at("reflection_stacks_after") == 2,
+            "Reflection start grant and in-shot grants are counted exactly once");
+        Check(third.at("bounce_axis").at("stack_generating_reflection_count") == 1,
+            "Support generation does not invent a wall reflection");
+        Check(third.at("shot_events").size() == 2, "Start grant is absent from shot events");
+        Check(run.at("stages")[0].at("shots")[0] == first && run.at("stages")[0].at("shots")[1] == second,
+            "Later global preparation and start grants do not change previous shots");
+        for (const json& shot : run.at("stages")[0].at("shots"))
+        {
+            Check(shot.at("resource_stacks_after_measured") == false
+                && shot.at("resource_stacks_after_source") == "shot_context_start_grants_and_shot_events",
+                "Resource endpoints explicitly identify their derivation");
+            Check(shot.at("pierce_attack").at("resource_stacks_after_measured") == false,
+                "Pierce telemetry also identifies derived endpoints");
+        }
+        latestShots.push_back(CheckLatestMatchesShot(logger, third));
+        logger.EndStage("clear", 48, 50, 0);
+        logger.EndRun("completed", 48, 50, 1);
+        SaveCase("cross_axis_support_boundaries", path, latestShots);
+    }
+
+    /// <summary>
     /// デバッグログの分離と、ショットの自動終了や空のステージの記録を検証する。
     /// </summary>
     void TestAutomaticShotEndAndEmptyStage(BalanceLogger& logger)
@@ -471,6 +544,7 @@ int main()
         TestPocketDamageAttribution(logger);
         TestUnknownAndZeroDamage(logger);
         TestTimelineAndTacticalAggregation(logger);
+        TestCrossAxisSupportGeneration(logger);
         TestAutomaticShotEndAndEmptyStage(logger);
         TestRestartAndAbandon(logger);
         TestConfigurationFallbackAndReload(logger);

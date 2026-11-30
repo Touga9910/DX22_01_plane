@@ -195,6 +195,7 @@ class _ShutdownEvidence:
     active_closes: list
     cancelled_closes: list
     close_rows: list
+    orderly_destroys: list
     forced: list
     already_exited: bool
     unexpected_error: bool
@@ -205,6 +206,28 @@ class _ShutdownEvidence:
         return bool(self.prior or self.earlier or self.already_exited or match.unmatched
                     or self.unexpected_error or self.active_closes or self.native_missing_exit
                     or self.unrequested_shutdown)
+
+
+def _orderly_cleanup_destroy(trial: _Trial, match: _CleanupMatch, row: Mapping) -> bool:
+    """Accept only our one owned window's destruction after proven shutdown."""
+    if (row.get("event") != "wm_destroy_received" or not match.matched
+            or not _shutdown_completed_in_order(trial.native, match.quits[0])):
+        return False
+    begin, end = match.matches[0]["begin"], match.matches[0]["end"]
+    handle = _integer(begin.get("hwnd"))
+    if handle in (None, 0) or _integer(end.get("hwnd")) != handle:
+        return False
+    completed = next(event for event in trial.native if event.get("event") == "shutdown_completed")
+    application = next(event for event in trial.native if event.get("event") == "application_completed")
+    destroys = [event for event in trial.native if event.get("event") == "wm_destroy_received"
+                and _integer(event.get("hwnd")) == handle]
+    ticks = [_integer(event.get("uptime_ms")) for event in (completed, row, application)]
+    return (len(destroys) == 1 and _integer(row.get("hwnd")) == handle
+            and _integer(completed.get("hwnd")) == handle
+            and _integer(row.get("pid")) == trial.pid
+            and _integer(row.get("tid")) == _integer(begin.get("tid"))
+            and trial.native.index(completed) < trial.native.index(row) < trial.native.index(application)
+            and None not in ticks and ticks[0] <= ticks[1] <= ticks[2])
 
 
 def _collect_shutdown_evidence(trial: _Trial, match: _CleanupMatch) -> _ShutdownEvidence:
@@ -221,11 +244,14 @@ def _collect_shutdown_evidence(trial: _Trial, match: _CleanupMatch) -> _Shutdown
                and first_send is not None and _integer(row.get("uptime_ms")) is not None
                and _integer(row.get("uptime_ms")) < first_send]
     active_closes, cancelled_closes = _close_evidence(trial.native)
+    orderly_destroys = [row for row in active_closes if _orderly_cleanup_destroy(trial, match, row)]
+    active_closes = [row for row in active_closes if row not in orderly_destroys]
     forced = [row for row in trial.requests if row.get("event") in ("terminate_owned_child", "kill_owned_child")]
     has_shutdown = any(row.get("event") in SHUTDOWN_EVENTS for row in trial.native)
     return _ShutdownEvidence(
         prior=prior, earlier=earlier, active_closes=active_closes, cancelled_closes=cancelled_closes,
-        close_rows=[row for row in trial.native if row.get("event") in CLOSE_EVENTS], forced=forced,
+        close_rows=[row for row in trial.native if row.get("event") in CLOSE_EVENTS and row not in orderly_destroys],
+        orderly_destroys=orderly_destroys, forced=forced,
         already_exited=entry is not None and entry.get("poll") is not None,
         unexpected_error="Fixture process exited unexpectedly" in trial.error,
         native_missing_exit=trial.exit_code is not None and not match.starts and not forced and not has_shutdown,
@@ -346,6 +372,7 @@ def classify_result(data: Mapping[str, Any]) -> dict[str, Any]:
         "evidence": {"native_quit": match.quits, "unmatched_quit": match.unmatched,
                      "matched_requests": match.matches, "prior_native_shutdown": shutdown.prior,
                      "shutdown_before_send": shutdown.earlier, "close_events": shutdown.close_rows,
+                     "orderly_destroy_events": shutdown.orderly_destroys,
                      "active_close_events": shutdown.active_closes, "cancelled_close_events": shutdown.cancelled_closes,
                      "forced_cleanup_requests": shutdown.forced, "native_parse_error": trial.native_parse_error,
                      "trace_errors": trial.trace_errors, "cleanup_errors": list(trial.cleanup.get("errors") or [])},

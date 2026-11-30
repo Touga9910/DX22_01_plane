@@ -532,6 +532,9 @@
     <ClInclude Include="HeavyCollisionRules.h">
       <Filter>ヘッダー ファイル\03_Physics\Ball</Filter>
     </ClInclude>
+    <ClInclude Include="AxisSupportRules.h">
+      <Filter>ヘッダー ファイル\03_Physics\Ball</Filter>
+    </ClInclude>
     <ClInclude Include="ShotPhysicsTelemetry.h">
       <Filter>ヘッダー ファイル\07_RunSystem\Statistics</Filter>
     </ClInclude>

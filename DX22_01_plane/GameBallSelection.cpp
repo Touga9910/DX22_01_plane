@@ -106,6 +106,14 @@ void Game::UpdateBallSelection(float deltaSeconds)
 	{
 		return;
 	}
+	// Reading a card or an inventory list must not confirm the hand behind it.
+	if ((m_GamePresentation != nullptr &&
+		m_GamePresentation->IsBattleInteractionBlocked()) ||
+		ImGui::IsPopupOpen(nullptr,
+			ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel))
+	{
+		return;
+	}
 
 	for (int index = 0; index < offerCount && index < 7; index++)
 	{

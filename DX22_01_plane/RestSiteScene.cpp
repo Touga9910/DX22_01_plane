@@ -40,17 +40,19 @@ void RestSiteScene::Init()
 void RestSiteScene::Update()
 {
 	if (m_UiState.modalOpen) return;
-	const bool confirmed = m_Menu.UpdateVertical(3);
+	const bool confirmedByUi = m_ConfirmedByUi;
+	m_ConfirmedByUi = false;
+	const bool confirmed = confirmedByUi || m_Menu.UpdateVertical(3);
 
 	const RestSiteViewSnapshot view = GameView::CaptureRestSite();
 	const int ballCount = view.deckBallCount;
-	if (m_Menu.GetIndex() == 1 && ballCount > 0)
+	if (!confirmedByUi && m_Menu.GetIndex() == 1 && ballCount > 0)
 	{
-		if (Input::GetKeyTrigger(VK_LEFT) || Input::GetKeyTrigger(VK_A))
+		if (Input::GetKeyTrigger(VK_LEFT) || Input::GetKeyTrigger(VK_A) || Input::GetButtonTrigger(XINPUT_LEFT))
 		{
 			m_SelectedBall = (m_SelectedBall + ballCount - 1) % ballCount;
 		}
-		if (Input::GetKeyTrigger(VK_RIGHT) || Input::GetKeyTrigger(VK_D))
+		if (Input::GetKeyTrigger(VK_RIGHT) || Input::GetKeyTrigger(VK_D) || Input::GetButtonTrigger(XINPUT_RIGHT))
 		{
 			m_SelectedBall = (m_SelectedBall + 1) % ballCount;
 		}
@@ -76,6 +78,12 @@ void RestSiteScene::Update()
 	if (m_ActionUsed)
 	{
 		m_Message = UiText::RestAlreadyUsed;
+		return;
+	}
+	if (!confirmedByUi)
+	{
+		m_UiState.requestedAction = m_Menu.GetIndex();
+		m_UiState.requestedIndex = m_SelectedBall;
 		return;
 	}
 
@@ -124,7 +132,8 @@ void RestSiteScene::DrawUI()
     const auto intent=LoungeServiceUi::DrawRest(model,m_UiState);
     if(intent.action<0) return;
     if(intent.action==1) m_SelectedBall=intent.index;
-    m_Menu.Confirm(intent.action,3);
+    m_Menu.SetIndex(intent.action,3);
+    m_ConfirmedByUi=true;
 }
 
 

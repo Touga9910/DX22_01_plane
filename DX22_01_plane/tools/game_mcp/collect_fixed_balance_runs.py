@@ -16,7 +16,12 @@ from pathlib import Path
 from typing import Any, Awaitable, Callable
 
 from mcp import ClientSession
-from mcp.client.streamable_http import streamable_http_client
+from mcp_client_session import (
+    DEFAULT_RESPONSE_TIMEOUT_SECONDS,
+    is_mcp_response_timeout,
+    open_mcp_session,
+    validate_response_timeout,
+)
 
 from build_decision import (
     build_decision_snapshot,
@@ -176,6 +181,11 @@ def parse_arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser()
     parser.add_argument("--url", default="http://127.0.0.1:8765/mcp")
     parser.add_argument(
+        "--mcp-response-timeout-seconds", type=float,
+        default=DEFAULT_RESPONSE_TIMEOUT_SECONDS,
+        help="Per-request MCP response deadline; timeout aborts without replaying the operation.",
+    )
+    parser.add_argument(
         "--profile",
         default="intermediate",
         choices=("beginner", "intermediate", "advanced"),
@@ -305,7 +315,7 @@ async def call(
     try:
         result = await session.call_tool(name, arguments or {})
     except Exception as error:
-        if name == "get_game_state":
+        if name == "get_game_state" or is_mcp_response_timeout(error):
             raise
         parsed = {
             "ok": False,
@@ -320,7 +330,8 @@ async def call(
             parsed["state_after_error"] = {}
             parsed["state_confirmation_error"] = repr(confirmation_error)
             if (
-                is_transient_connection_error(error)
+                is_mcp_response_timeout(confirmation_error)
+                or is_transient_connection_error(error)
                 or is_transient_connection_error(confirmation_error)
             ):
                 raise confirmation_error from error
@@ -1199,7 +1210,7 @@ async def play_current_run(
 
             await asyncio.sleep(0.15)
         except Exception as error:
-            if is_transient_connection_error(error):
+            if is_mcp_response_timeout(error) or is_transient_connection_error(error):
                 raise
             transient_errors += 1
             shot_debug("autoplay_exception", scene=scene,
@@ -1309,12 +1320,10 @@ def exception_details(error: BaseException) -> dict[str, str]:
 async def _run_mcp_session_operation(
     url: str,
     operation: Callable[[ClientSession], Awaitable[Any]],
+    response_timeout_seconds: float = DEFAULT_RESPONSE_TIMEOUT_SECONDS,
 ) -> Any:
-    async with streamable_http_client(url) as streams:
-        read_stream, write_stream, _ = streams
-        async with ClientSession(read_stream, write_stream) as session:
-            await session.initialize()
-            return await operation(session)
+    async with open_mcp_session(url, response_timeout_seconds) as session:
+        return await operation(session)
 
 
 async def run_mcp_operation_with_retries(
@@ -1325,13 +1334,18 @@ async def run_mcp_operation_with_retries(
     max_attempts: int = MCP_CONNECTION_MAX_ATTEMPTS,
     base_delay: float = MCP_CONNECTION_RETRY_BASE_SECONDS,
     on_retry: Callable[[dict[str, Any]], None] | None = None,
+    response_timeout_seconds: float = DEFAULT_RESPONSE_TIMEOUT_SECONDS,
 ) -> Any:
     """Run one state-aware operation in fresh sessions with bounded backoff."""
     attempts = max(1, max_attempts)
     for attempt in range(1, attempts + 1):
         try:
-            return await _run_mcp_session_operation(url, operation)
+            return await _run_mcp_session_operation(url, operation, response_timeout_seconds)
         except BaseException as error:
+            # A timed-out action may already have reached the game. Preserve
+            # the run and surface the error; do not automatically replay it.
+            if is_mcp_response_timeout(error):
+                raise
             if not is_transient_connection_error(error):
                 raise
             details: dict[str, Any] = {
@@ -1679,6 +1693,16 @@ def extract_run_record(
         elif event_type == "shop_ball_purchased":
             ball_id = str(details.get("ball_id", ""))
             if ball_id:
+                acquired[ball_id] += 1
+                progress = _event_progress(event)
+                if progress is not None and ball_id in BUILD_TARGET_BALLS[build_profile]:
+                    acquired_progress.append(progress)
+        elif event_type == "run_event_choice" and details.get("effect") in {"acquire", "trade"}:
+            # Runtime emits this only after a successful event application.
+            # A trade acquires its replacement once; upgrades/removals and
+            # the replaced ball are not acquisitions or net deck growth.
+            ball_id = details.get("acquired_ball_id")
+            if isinstance(ball_id, str) and ball_id:
                 acquired[ball_id] += 1
                 progress = _event_progress(event)
                 if progress is not None and ball_id in BUILD_TARGET_BALLS[build_profile]:
@@ -2886,6 +2910,9 @@ async def collect_comparison_suite(args: argparse.Namespace) -> None:
             operation,
             max_attempts=max_attempts,
             on_retry=record_retry,
+            response_timeout_seconds=getattr(
+                args, "mcp_response_timeout_seconds", DEFAULT_RESPONSE_TIMEOUT_SECONDS,
+            ),
         )
         runtime["retry_count"] = 0
         return result
@@ -3162,106 +3189,105 @@ async def collect(args: argparse.Namespace) -> None:
     summaries: list[dict[str, Any]] = []
     build_policy = args.loaded_build_profiles[args.build_profile]
     build_profile_hash = profile_settings_hash(build_policy)
-    async with streamable_http_client(args.url) as streams:
-        read_stream, write_stream, _ = streams
-        async with ClientSession(read_stream, write_stream) as session:
-            await session.initialize()
-            await call(
-                session,
-                "set_player_level",
-                {"player_level": args.profile},
+    async with open_mcp_session(
+        args.url, getattr(args, "mcp_response_timeout_seconds", DEFAULT_RESPONSE_TIMEOUT_SECONDS),
+    ) as session:
+        await call(
+            session,
+            "set_player_level",
+            {"player_level": args.profile},
+        )
+        initial_state = await get_state(session)
+        if args.resume_current:
+            active_build_state = (
+                initial_state.get("mcp_control", {})
+                .get("build_profile", {})
             )
-            initial_state = await get_state(session)
-            if args.resume_current:
-                active_build_state = (
-                    initial_state.get("mcp_control", {})
-                    .get("build_profile", {})
+            active_build = active_build_state.get("id")
+            if active_build != args.build_profile:
+                raise RuntimeError(
+                    "--resume-current build profile mismatch: "
+                    f"active={active_build}, requested={args.build_profile}"
                 )
-                active_build = active_build_state.get("id")
-                if active_build != args.build_profile:
+            active_hash = active_build_state.get("settings_hash")
+            if active_hash != build_profile_hash:
+                raise RuntimeError(
+                    "--resume-current build settings mismatch: "
+                    f"active={active_hash}, local={build_profile_hash}"
+                )
+        else:
+            selection = await call(
+                session,
+                "set_build_profile",
+                {"build_profile": args.build_profile},
+            )
+            selected_build = (
+                selection.get("mcp_control", {})
+                .get("build_profile", {})
+            )
+            if selected_build.get("id") != args.build_profile:
+                raise RuntimeError(
+                    "MCP server did not activate requested build profile"
+                )
+            if selected_build.get("settings_hash") != build_profile_hash:
+                raise RuntimeError(
+                    "MCP server and collector use different build "
+                    "profile settings"
+                )
+        for run_number in range(1, args.runs + 1):
+            state = await get_state(session)
+            resume_this_run = args.resume_current and run_number == 1
+            if resume_this_run:
+                if state.get("scene") in {"title", "result"}:
                     raise RuntimeError(
-                        "--resume-current build profile mismatch: "
-                        f"active={active_build}, requested={args.build_profile}"
-                    )
-                active_hash = active_build_state.get("settings_hash")
-                if active_hash != build_profile_hash:
-                    raise RuntimeError(
-                        "--resume-current build settings mismatch: "
-                        f"active={active_hash}, local={build_profile_hash}"
+                        "--resume-current requires an in-progress run: "
+                        f"scene={state.get('scene')}"
                     )
             else:
-                selection = await call(
-                    session,
-                    "set_build_profile",
-                    {"build_profile": args.build_profile},
-                )
-                selected_build = (
-                    selection.get("mcp_control", {})
-                    .get("build_profile", {})
-                )
-                if selected_build.get("id") != args.build_profile:
+                if state.get("scene") not in {"title", "result"}:
                     raise RuntimeError(
-                        "MCP server did not activate requested build profile"
+                        "Collector requires title/result before each new run: "
+                        f"scene={state.get('scene')}"
                     )
-                if selected_build.get("settings_hash") != build_profile_hash:
-                    raise RuntimeError(
-                        "MCP server and collector use different build "
-                        "profile settings"
+                start_arguments: dict[str, Any] = {}
+                if args.run_seed:
+                    start_arguments["run_seed"] = args.run_seed[
+                        (run_number - 1) % len(args.run_seed)
+                    ]
+                if args.validation_variant:
+                    start_arguments["validation_variant"] = (
+                        args.validation_variant
                     )
-            for run_number in range(1, args.runs + 1):
-                state = await get_state(session)
-                resume_this_run = args.resume_current and run_number == 1
-                if resume_this_run:
-                    if state.get("scene") in {"title", "result"}:
-                        raise RuntimeError(
-                            "--resume-current requires an in-progress run: "
-                            f"scene={state.get('scene')}"
-                        )
-                else:
-                    if state.get("scene") not in {"title", "result"}:
-                        raise RuntimeError(
-                            "Collector requires title/result before each new run: "
-                            f"scene={state.get('scene')}"
-                        )
-                    start_arguments: dict[str, Any] = {}
-                    if args.run_seed:
-                        start_arguments["run_seed"] = args.run_seed[
-                            (run_number - 1) % len(args.run_seed)
-                        ]
-                    if args.validation_variant:
-                        start_arguments["validation_variant"] = (
-                            args.validation_variant
-                        )
-                    start_result = await call(
-                        session,
-                        "start_new_run",
-                        start_arguments,
-                    )
-                    if not bool(start_result.get("ok", False)):
-                        raise RuntimeError(
-                            "start_new_run failed: "
-                            f"{start_result.get('message', 'unknown error')}"
-                        )
-                summary = await play_current_run(
+                start_result = await call(
                     session,
-                    args.profile,
-                    args.build_profile,
-                    build_policy,
-                    args.loaded_build_profiles,
-                    build_profile_hash,
-                    args.maximum_steps,
-                    run_number,
+                    "start_new_run",
+                    start_arguments,
                 )
-                summaries.append(summary)
-                print(
-                    json.dumps(
-                        {"event": "run_complete", **summary},
-                        ensure_ascii=False,
-                    ),
-                    flush=True,
-                )
-                if not is_terminal_summary(summary):
-                    break
+                if not bool(start_result.get("ok", False)):
+                    raise RuntimeError(
+                        "start_new_run failed: "
+                        f"{start_result.get('message', 'unknown error')}"
+                    )
+            summary = await play_current_run(
+                session,
+                args.profile,
+                args.build_profile,
+                build_policy,
+                args.loaded_build_profiles,
+                build_profile_hash,
+                args.maximum_steps,
+                run_number,
+            )
+            summaries.append(summary)
+            print(
+                json.dumps(
+                    {"event": "run_complete", **summary},
+                    ensure_ascii=False,
+                ),
+                flush=True,
+            )
+            if not is_terminal_summary(summary):
+                break
     print(
         json.dumps(
             {
@@ -3283,6 +3309,10 @@ async def collect(args: argparse.Namespace) -> None:
 
 def main() -> None:
     args = parse_arguments()
+    try:
+        validate_response_timeout(args.mcp_response_timeout_seconds)
+    except ValueError as error:
+        raise SystemExit(f"Invalid --mcp-response-timeout-seconds: {error}") from error
     if args.runs <= 0:
         raise SystemExit("--runs must be positive")
     if args.run_log_timeout <= 0:

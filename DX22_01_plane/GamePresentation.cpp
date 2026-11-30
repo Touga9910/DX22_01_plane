@@ -243,6 +243,14 @@ void GamePresentation::Draw(Game& game)
 		}
 		return;
 	}
+    // Service screens already explain their own controls. The legacy shooting
+    // hints overlap their money display; an explicitly opened guide still draws.
+    if (game.GetCurrentSceneType() == SceneType::Shop ||
+        game.GetCurrentSceneType() == SceneType::RestSite)
+    {
+        if (m_TutorialActive) DrawTutorial(game);
+        return;
+    }
     if (game.GetCurrentSceneType() == SceneType::Select ||
         game.GetCurrentSceneType() == SceneType::Event) return;
 	GameUi::PrepareWindow("play_hints", ImVec2(805, 35), ImVec2(450, 170));
@@ -293,12 +301,12 @@ void GamePresentation::Draw(Game& game)
 					ImGui::Text("テーブル手前側からの衝突ダメージを%d%%軽減（最低1）。", static_cast<int>(std::lround((1.0f - enemy->GetFrontalDamageMultiplier()) * 100.0f)));
 					ImGui::TextUnformatted("側面・奥側から狙おう。ガードの向きは固定。");
 				}
-				if (enemy->GetPocketDamageRatio() > 0.0f)
+				if (!enemy->IsArmorBoss() && enemy->GetPocketDamageRatio() > 0.0f)
 				{
 					ImGui::Separator();
 					ImGui::TextColored(ImVec4(0.4f, 1.0f, 0.5f, 1.0f), "%s（緑）  HP %d / %d", EnemyLabel(enemy->GetEnemyId()), enemy->GetHP(), enemy->GetMaxHP());
-					ImGui::Text("ポケットに落とすと最大HPの%d%%ダメージ。", static_cast<int>(std::lround(enemy->GetPocketDamageRatio() * 100.0f)));
-					ImGui::TextUnformatted("重い球で押し出そう。生存時は待機列に入り、後で復帰する。");
+					ImGui::TextUnformatted("ポケットに落とすと即撃破できます。");
+					ImGui::TextUnformatted("重い球でポケットへ押し込もう。");
 				}
 			}
 		}

@@ -111,6 +111,22 @@ int main()
 	ExpectContains(loaded.ballDefinitions, "player_anchor_finisher", 0, u8"5以上消費");
 	ExpectContains(loaded.ballDefinitions, "player_anchor_finisher", 1, u8"5以上消費");
 	ExpectContains(loaded.ballDefinitions, "player_anchor_finisher", 2, u8"4以上消費");
+	for (int level = 0; level <= PlayerBallData::MaxUpgradeLevel; ++level)
+	{
+		const PlayerBallData origin = AtLevel(
+			FindBall(loaded.ballDefinitions, "player_origin_anchor"), level);
+		const std::string originText = PlayerBallText::GetShortDescription(origin);
+		assert(originText.find(std::string(PlayerBallText::Utf8(u8"敵に錨+")) +
+			std::to_string(origin.status.anchorEnemyStackGenerate)) != std::string::npos);
+		if (origin.status.nextAnchorGrantBonus > 0)
+			assert(originText.find(std::string(PlayerBallText::Utf8(u8"次のアンカー付与+")) +
+				std::to_string(origin.status.nextAnchorGrantBonus)) != std::string::npos);
+		const PlayerBallData heavy = AtLevel(
+			FindBall(loaded.ballDefinitions, "player_heavy"), level);
+		if (heavy.status.eventStackGenerationBonus > 0)
+			ExpectContains(loaded.ballDefinitions, "player_heavy", level, u8"生成成功時、さらに+");
+	}
+	ExpectContains(loaded.ballDefinitions, "player_pierce_finisher", 0, u8"今回の敵も数えて強化");
 
 	std::cout << "player ball text tests passed\n";
 	return 0;

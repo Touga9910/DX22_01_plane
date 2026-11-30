@@ -769,6 +769,49 @@ class ComparisonCollectionTests(unittest.TestCase):
             [],
         )
 
+    def test_event_acquisition_counts_acquire_and_trade_without_counting_other_effects(self) -> None:
+        run, summary = self.heavy_run()
+        run["events"] = [
+            # Native schema from heavy seed1001's Guard -> chain impact trade.
+            {"event_type": "run_event_choice", "stage_index": 6, "details": {
+                "event": "trade_workshop", "node_id": 43, "choice_index": 1,
+                "effect": "trade", "target_instance_id": 12,
+                "acquired_ball_id": "player_chain_impact",
+            }},
+            {"event_type": "run_event_choice", "stage_index": 7, "details": {
+                "effect": "acquire", "acquired_ball_id": "player_pierce",
+            }},
+            # Even malformed non-acquisition effects must not count as new balls.
+            *[{"event_type": "run_event_choice", "details": {
+                "effect": effect, "acquired_ball_id": "player_heavy",
+            }} for effect in ("upgrade", "remove", "leave")],
+            {"event_type": "run_event_choice", "details": {
+                "effect": "trade", "acquired_ball_id": "",
+            }},
+            {"event_type": "ball_upgraded", "details": {"ball_id": "player_heavy"}},
+        ]
+        record = extract_run_record(run, summary, "run.json")
+        self.assertEqual(record["acquired_balls"], {
+            "player_chain_impact": 1, "player_pierce": 1,
+        })
+        self.assertEqual(record["target_build_ball_acquisition_count"], 1)
+        self.assertEqual(record["build_completion_progress"], 6)
+
+    def test_reward_shop_and_event_acquisitions_are_each_counted_once(self) -> None:
+        run, summary = self.heavy_run()
+        run["events"].extend([
+            {"event_type": "shop_ball_purchased", "stage_index": 4,
+             "details": {"ball_id": "player_chain_impact"}},
+            {"event_type": "run_event_choice", "stage_index": 5,
+             "details": {"effect": "acquire", "acquired_ball_id": "player_chain_impact"}},
+            {"event_type": "mcp_build_decision", "details": {
+                "action": "choose_run_event", "acquired_ball_id": "player_chain_impact",
+            }},
+        ])
+        record = extract_run_record(run, summary, "run.json")
+        self.assertEqual(record["acquired_balls"], {"player_chain_impact": 3})
+        self.assertEqual(record["target_build_ball_acquisition_count"], 3)
+
     def test_validation_rejects_dynamic_balance_or_configuration_changes(self) -> None:
         run, summary = self.heavy_run()
         record = extract_run_record(run, summary, "run.json")

@@ -41,11 +41,15 @@ void ShopScene::Init()
 void ShopScene::Update()
 {
 	if (m_UiState.modalOpen) return;
-	const bool confirmed = m_Menu.UpdateVertical(4);
+	const bool confirmedByUi = m_ConfirmedByUi;
+	m_ConfirmedByUi = false;
+	const bool confirmed = confirmedByUi || m_Menu.UpdateVertical(4);
 	const ShopViewSnapshot view = GameView::CaptureShop();
 
-	const bool moveLeft = Input::GetKeyTrigger(VK_LEFT) || Input::GetKeyTrigger(VK_A);
-	const bool moveRight = Input::GetKeyTrigger(VK_RIGHT) || Input::GetKeyTrigger(VK_D);
+	const bool moveLeft = !confirmedByUi && (Input::GetKeyTrigger(VK_LEFT) ||
+		Input::GetKeyTrigger(VK_A) || Input::GetButtonTrigger(XINPUT_LEFT));
+	const bool moveRight = !confirmedByUi && (Input::GetKeyTrigger(VK_RIGHT) ||
+		Input::GetKeyTrigger(VK_D) || Input::GetButtonTrigger(XINPUT_RIGHT));
 	if (m_Menu.GetIndex() == 0 && view.shopBallOfferCount > 0)
 	{
 		const int count = view.shopBallOfferCount;
@@ -73,6 +77,14 @@ void ShopScene::Update()
 	if (m_Menu.GetIndex() == 3)
 	{
 		GameSceneCommands::LeaveShop();
+		return;
+	}
+	if (!confirmedByUi)
+	{
+		// Every input method must show the target and cost before changing the deck.
+		m_UiState.requestedAction = m_Menu.GetIndex();
+		m_UiState.requestedIndex = m_Menu.GetIndex() == 0 ? m_SelectedBuyBall
+			: m_Menu.GetIndex() == 1 ? m_SelectedRemoveBall : m_SelectedRelic;
 		return;
 	}
 	if (m_Menu.GetIndex() == 2)
@@ -145,7 +157,8 @@ void ShopScene::DrawUI()
     if(intent.action==0) m_SelectedBuyBall=intent.index;
     if(intent.action==1) m_SelectedRemoveBall=intent.index;
     if(intent.action==2) m_SelectedRelic=intent.index;
-    m_Menu.Confirm(intent.action,4);
+    m_Menu.SetIndex(intent.action,4);
+    m_ConfirmedByUi=true;
 }
 
 

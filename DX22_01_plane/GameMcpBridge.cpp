@@ -33,12 +33,20 @@ namespace
 			GameMcpCommandValidation::FileReadStatus::Ready;
 	}
 
+	enum class AtomicWriteResult
+	{
+		Published,
+		Deferred,
+		Failed
+	};
+
 	/// <summary>
-	/// JSONを一時ファイルに書き込み、対象ファイルを原子的に置き換える。
+	/// JSONを原子的に置き換える。共有競合の待機は終了時だけ許可する。
 	/// </summary>
-	bool WriteJsonAtomically(
+	AtomicWriteResult WriteJsonAtomically(
 		const std::filesystem::path& path,
-		const nlohmann::json& value)
+		const nlohmann::json& value,
+		bool waitForReaders = false)
 	{
 		std::error_code error;
 		std::filesystem::create_directories(
@@ -46,7 +54,7 @@ namespace
 			error);
 		if (error)
 		{
-			return false;
+			return AtomicWriteResult::Failed;
 		}
 
 		const std::filesystem::path temporaryPath =
@@ -57,13 +65,13 @@ namespace
 				std::ios::trunc);
 			if (!file)
 			{
-				return false;
+				return AtomicWriteResult::Failed;
 			}
 			file << value.dump(2);
 			file.flush();
 			if (!file)
 			{
-				return false;
+				return AtomicWriteResult::Failed;
 			}
 		}
 
@@ -71,14 +79,16 @@ namespace
 		constexpr DWORD replaceFlags =
 			MOVEFILE_REPLACE_EXISTING |
 			MOVEFILE_WRITE_THROUGH;
-		for (int attempt = 0; attempt < 8; attempt++)
+		const int attempts = waitForReaders ? 8 : 1;
+		bool deferred = false;
+		for (int attempt = 0; attempt < attempts; attempt++)
 		{
 			if (MoveFileExW(
 				temporaryPath.c_str(),
 				path.c_str(),
 				replaceFlags))
 			{
-				return true;
+				return AtomicWriteResult::Published;
 			}
 
 			const DWORD replaceError = GetLastError();
@@ -86,10 +96,17 @@ namespace
 				replaceError != ERROR_SHARING_VIOLATION &&
 				replaceError != ERROR_LOCK_VIOLATION)
 			{
+				deferred = false;
 				break;
 			}
-			std::this_thread::sleep_for(
-				std::chrono::milliseconds((std::min)(16, 1 << attempt)));
+			deferred = true;
+			// Live updates must not sleep on the game thread. The next publish
+			// or cached acknowledgement can try again after the reader closes.
+			if (attempt + 1 < attempts)
+			{
+				std::this_thread::sleep_for(
+					std::chrono::milliseconds((std::min)(16, 1 << attempt)));
+			}
 		}
 #else
 		std::filesystem::rename(
@@ -98,12 +115,16 @@ namespace
 			error);
 		if (!error)
 		{
-			return true;
+			return AtomicWriteResult::Published;
 		}
 #endif
 
 		std::filesystem::remove(temporaryPath, error);
-		return false;
+#if defined(_WIN32)
+		return deferred ? AtomicWriteResult::Deferred : AtomicWriteResult::Failed;
+#else
+		return AtomicWriteResult::Failed;
+#endif
 	}
 }
 
@@ -264,9 +285,12 @@ void GameMcpBridge::PublishState(
 	bool running)
 {
 	m_StateSequence++;
-	if (!WriteJsonAtomically(
+	const auto written = WriteJsonAtomically(
 		GetStatePath(),
-		BuildState(game, running)))
+		BuildState(game, running),
+		!running);
+	if (written == AtomicWriteResult::Failed ||
+		(!running && written == AtomicWriteResult::Deferred))
 	{
 		std::cerr
 			<< "[GameMcpBridge] Failed to publish game state"
@@ -300,8 +324,8 @@ void GameMcpBridge::ProcessPendingCommand(Game& game)
 		// An action may already be applied while its result is still blocked
 		// by a reader. Retry its acknowledgement without applying it again.
 		if (commandId == m_LastCommandId && !m_LastCommandResult.empty() &&
-			!WriteJsonAtomically(GetResultPath(),
-				nlohmann::json::parse(m_LastCommandResult)))
+			WriteJsonAtomically(GetResultPath(),
+				nlohmann::json::parse(m_LastCommandResult)) != AtomicWriteResult::Published)
 		{
 			return;
 		}
@@ -336,11 +360,15 @@ void GameMcpBridge::ProcessPendingCommand(Game& game)
 	result["state_sequence"] = m_StateSequence;
 	m_LastCommandResult = result.dump();
 
-	if (!WriteJsonAtomically(GetResultPath(), result))
+	const auto written = WriteJsonAtomically(GetResultPath(), result);
+	if (written != AtomicWriteResult::Published)
 	{
-		std::cerr
-			<< "[GameMcpBridge] Failed to publish command result"
-			<< std::endl;
+		if (written == AtomicWriteResult::Failed)
+		{
+			std::cerr
+				<< "[GameMcpBridge] Failed to publish command result"
+				<< std::endl;
+		}
 		return;
 	}
 

@@ -562,6 +562,9 @@ BallShotPrediction::Input MakeShotPredictionInput(float launchPower)
         game.HasRelic(RelicType::PierceBallCharger);
     input.relicAttackBonus = game.GetRelicAttackBonus();
 	input.heavyCollisions = game.GetHeavyCollisionState();
+    for (int index = 0; index < game.GetDeckBallCount(); ++index)
+        if (const PlayerBallData* ball = game.GetDeckBall(index))
+            input.deckCategories.Include(ball->category);
     input.playerAnchorStacks = game.GetPlayerAnchorStacks();
 	input.anchorConversionProgress = game.GetAnchorConversionProgress();
     input.anchorNextGrantBonus = game.GetAnchorStackState().nextAnchorGrantBonus;

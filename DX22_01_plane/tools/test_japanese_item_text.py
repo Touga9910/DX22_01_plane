@@ -54,6 +54,11 @@ class JapaneseItemTextTests(unittest.TestCase):
         # RelicType::Countに対応する11種類の名称と説明が定義される。
         self.assertEqual(text.count("RelicUtf8(u8"), 11 * 2)
 
+    def test_pierce_charger_description_adds_to_the_current_limit(self) -> None:
+        text = (ROOT / "GameTypes.h").read_text(encoding="utf-8")
+        self.assertIn("貫通球の貫通上限を1回増やし", text)
+        self.assertNotIn("貫通回数が1回から2回", text)
+
     def test_ball_text_is_used_by_each_player_facing_item_screen(self) -> None:
         for file_name in ("GameRewardPresentation.cpp", "LoungeServicePresentation.cpp"):
             text = (ROOT / file_name).read_text(encoding="utf-8-sig")

@@ -245,7 +245,7 @@ inline const std::array<
 	{
 		RelicType::PierceBallCharger,
 		RelicUtf8(u8"貫通過給機"),
-		RelicUtf8(u8"貫通ボールの貫通回数が1回から2回になり、貫通時に減速しなくなる。"),
+		RelicUtf8(u8"貫通球の貫通上限を1回増やし、貫通時の減速をなくす。"),
 		20, RelicRarity::Common, 1, 1
 	},
 	{

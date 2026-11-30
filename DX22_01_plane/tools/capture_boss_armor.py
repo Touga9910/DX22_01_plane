@@ -72,10 +72,18 @@ def compare(folder):
     eb={b['id']:b for b in expected['balls']}; ab={b['id']:b for b in actual['balls']}
     removed=set(eb)-set(ab)
     assert not (set(ab)-set(eb))
-    # A lethal pocket destroys the runtime actor before the final capture;
-    # the predictor retains an inactive tombstone for AI kill evaluation.
-    assert all(eb[key]['boss'] and eb[key]['defeated'] and eb[key]['hp']==0 and
-               not eb[key]['active'] and eb[key]['pocket_resolved_this_shot'] for key in removed)
+    # Pocket removal destroys the actor while prediction keeps a lethal inactive
+    # tombstone. Bosses additionally require their explicit pocket-resolution
+    # contract; ordinary enemies never set that boss-only flag.
+    boss_removed={key for key in removed if eb[key]['boss'] and
+                  not eb[key]['player'] and not eb[key]['break_ball'] and
+                  eb[key]['defeated'] and eb[key]['hp']==0 and
+                  not eb[key]['active'] and eb[key]['pocket_resolved_this_shot']}
+    enemy_removed={key for key in removed if not eb[key]['boss'] and
+                   not eb[key].get('boss_minion',False) and eb[key].get('enemy_id') and
+                   not eb[key]['player'] and not eb[key]['break_ball'] and
+                   eb[key]['defeated'] and eb[key]['hp']==0 and not eb[key]['active']}
+    assert removed==boss_removed|enemy_removed,[(key,eb[key]) for key in removed-boss_removed-enemy_removed]
     error=0
     player_returned=False
     for key,ball in eb.items():
@@ -91,7 +99,8 @@ def compare(folder):
             assert ball[name]==ab[key][name],(name,ball,ab[key])
     return dict(matched=True,max_error=error,milliseconds=expected['milliseconds'],ticks=expected['ticks'],
                 random_player_respawn_position_not_simulated=player_returned,
-                pocket_defeated_boss_removed=len(removed))
+                pocket_defeated_boss_removed=len(boss_removed),
+                pocket_defeated_nonboss_enemy_removed=len(enemy_removed))
 
 def shot(folder,process,index,direction,power):
     capture=folder/f'shot_{index:02d}'; capture.mkdir()

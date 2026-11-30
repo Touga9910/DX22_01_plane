@@ -168,6 +168,30 @@
       "actual_result": null,
       "balance_config_hash": "8431aa8f49802758cba51bd11c7be069b66c1871b1c260f3532e4d0168f29cee",
       "git_commit": "dfb53da721cd001db600711ea1584cb04e2c5069"
+    },
+    {
+      "version": "B0015",
+      "changed_at": "2026-11-27T08:48:42Z",
+      "target": "実処理・予測の整合と未登録修正の識別",
+      "before": "B0014登録後の管理対象変更が未登録。撃破済み敵の片側攻撃と支援資源の予測欠落を確認",
+      "after": "撃破済み敵の攻撃取得を両側で統一。所持カテゴリ・共通支援上限・不足時予約を共有し、AxisSupportRulesを管理対象へ追加",
+      "reason": "承認された継続改善で再現・修正したゲームルールを、過去の登録B0014と区別し同条件検証を再現できるようにする",
+      "expected_impact": "実挙動と予測・C++ボスAIの資源評価が一致する。球と敵の調整値は追加変更しない。旧50ランは元のEXEとfingerprintのまま保持",
+      "actual_result": null,
+      "balance_config_hash": "cf709ff201ef6f66c787a959f4f3485d02a9893df17dfc8c289a2a7da8b121fa",
+      "git_commit": "81440f1beebd62331b689f255aa04971a9f5edea"
+    },
+    {
+      "version": "B0016",
+      "changed_at": "2026-11-27T16:33:34Z",
+      "target": "support resource telemetry and lounge confirmation hints",
+      "before": "B0015: cross-axis in-shot grants and reflection start grants omitted from shot generation",
+      "after": "B0016: count actual grants once; identify derived endpoints; document Space/A confirmation",
+      "reason": "Frozen50 and isolated physical shots proved a resource accounting omission; existing confirmation keys were missing from hints",
+      "expected_impact": "Resource state, physics, ability values, AI policy and reward sampling remain unchanged; logs match actual grants and UI hints match existing controls",
+      "actual_result": null,
+      "balance_config_hash": "cf709ff201ef6f66c787a959f4f3485d02a9893df17dfc8c289a2a7da8b121fa",
+      "git_commit": "81440f1beebd62331b689f255aa04971a9f5edea"
     }
   ]
 }

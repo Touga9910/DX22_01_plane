@@ -391,7 +391,7 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 		}
 	}
     LiveShotRules liveShotRules;
-    auto damage = BallPhysicsRules::ContactDamage(first, second, GetAttack(), other->GetAttack(),
+    auto damage = BallPhysicsRules::ContactDamage(first, second, GetAttack(), otherCollision->GetAttack(),
         myEnemy && myEnemy->IsDefeated(), otherEnemy && otherEnemy->IsDefeated(), liveShotRules,
         GameBattleView::CurrentShotImpactAttack());
 	int damageToThis = damage.first, damageToOther = damage.second;

@@ -95,6 +95,32 @@ class BallAimGuidanceTests(unittest.TestCase):
             "stacks": 5,
         }])
 
+    def test_guidance_keeps_resource_conditions_and_upgrade_amounts_current(self) -> None:
+        # These boundaries change which shot a player can sensibly prepare.
+        minion = BALL_AIM_GUIDANCE["player_minion_finisher"]
+        self.assertNotIn("全消費", minion["role"])
+        self.assertIn("射線記録がなければ消費しない", minion["activation"])
+        self.assertIn("余剰は残す", minion["effect"])
+        pierce = BALL_AIM_GUIDANCE["player_pierce_finisher"]
+        self.assertIn("今回の接触で貫通した敵自身も数に含む", pierce["activation"])
+        self.assertNotIn("後続接触で発動", pierce["activation"])
+        collision = BALL_AIM_GUIDANCE["player_collision_boost"]
+        self.assertIn("3未満なら消費せず1.10倍", collision["activation"])
+        shield = BALL_AIM_GUIDANCE["player_stop_shield"]
+        self.assertIn("変換後", shield["effect"])
+        self.assertIn("接触で停止しない", shield["shot_path"])
+        self.assertNotIn("新規付与しない", shield["shot_path"])
+
+        catalog_path = Path(__file__).resolve().parents[2] / "assets/data/player_status.json"
+        catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
+        origin = next(ball for ball in catalog["balls"] if ball["id"] == "player_origin_anchor")
+        grants = [origin["status"]["anchorEnemyStackGenerate"], *(
+            upgrade["anchorEnemyStackGenerate"] for upgrade in origin["upgrades"])]
+        pending = [upgrade["nextAnchorGrantBonus"] for upgrade in origin["upgrades"]]
+        origin_guidance = BALL_AIM_GUIDANCE["player_origin_anchor"]
+        self.assertIn("/".join(map(str, grants)), origin_guidance["activation"])
+        self.assertIn("/".join(map(str, pending)), origin_guidance["effect"])
+
 
 if __name__ == "__main__":
     unittest.main()

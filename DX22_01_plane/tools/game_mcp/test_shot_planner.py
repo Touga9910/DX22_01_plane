@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+import math
 from pathlib import Path
 from unittest.mock import patch
 
@@ -193,15 +194,15 @@ class ShotPlannerTests(unittest.TestCase):
         arguments = plan["arguments"]
         self.assertAlmostEqual(
             arguments["direction_x"],
-            0.8944271909,
+            7.6 / math.hypot(7.6, 5.0),
         )
         self.assertAlmostEqual(
             arguments["direction_z"],
-            0.4472135955,
+            5.0 / math.hypot(7.6, 5.0),
         )
         self.assertEqual(arguments["wall_index"], 0)
         contact = plan["shot_plan"]["wall_contact_point"]
-        self.assertAlmostEqual(contact["x"], 10.0)
+        self.assertAlmostEqual(contact["x"], 7.6)
         self.assertAlmostEqual(contact["z"], 5.0)
 
     def test_pocket_goal_aims_behind_enemy_toward_pocket(self) -> None:

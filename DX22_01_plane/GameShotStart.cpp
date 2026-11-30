@@ -72,6 +72,28 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 		enemy->BeginLightweightWindow();
 	}
 
+	// 選択確定で候補が捨て札へ移る前に、実際の提示内容を記録する。
+	nlohmann::json offers = nlohmann::json::array();
+	for (int index = 0;
+		index < m_RunController->Deck().GetOfferCount();
+		index++)
+	{
+		const PlayerBallData* offer =
+			m_RunController->Deck().GetOffer(index);
+		if (offer == nullptr)
+		{
+			continue;
+		}
+		offers.push_back(
+			{
+				{ "offer_index", index },
+				{ "instance_id", offer->instanceId },
+				{ "id", offer->definitionId },
+				{ "upgrade_level", offer->upgradeLevel },
+				{ "held", m_RunController->Deck().WasHeldOffer(index) },
+			});
+	}
+
 	// 選択内容はショットした瞬間に確定する。
 	if (!m_RunController->Deck().HasCurrent())
 	{
@@ -127,6 +149,7 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 		m_BattleState->pierceTraces.traces.size());
 	int heavyStacksConsumedOnStart = 0;
 	int pierceStacksConsumedOnStart = 0;
+	int reflectionStacksGeneratedOnStart = 0;
 	bool pierceMinionActivationAttempted = false;
 	bool pierceMinionFinisher = false;
 	std::vector<PierceTraceRules::MinionLaunch> pierceMinionLaunches;
@@ -134,15 +157,10 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 		currentBall->definitionId == "player_collision_boost" &&
 		currentBall->status.heavySetupStackConsume > 0)
 	{
-		if (m_BattleState->heavyCollisions.stackCount >=
-			currentBall->status.heavySetupStackConsume)
+		heavyStacksConsumedOnStart = AxisSupportRules::PrepareEnemyCollisionBoost(
+			m_BattleState->heavyCollisions, currentBall->status);
+		if (heavyStacksConsumedOnStart > 0)
 		{
-			heavyStacksConsumedOnStart = HeavyCollisionRules::Consume(
-				m_BattleState->heavyCollisions,
-				currentBall->status.heavySetupStackConsume);
-			HeavyCollisionRules::ArmNextEnemyCollisionMultiplier(
-				m_BattleState->heavyCollisions,
-				currentBall->status.heavyEnemyCollisionMultiplier);
 			RecordBalanceEvent("heavy_collision_boost_armed", {
 				{ "consumed", heavyStacksConsumedOnStart },
 				{ "remaining", m_BattleState->heavyCollisions.stackCount },
@@ -163,12 +181,11 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 				}
 				return false;
 			};
-			if (deckHasReflection() &&
-				m_BattleState->crossAxisSupportGeneratedThisTurn <
-					GameBattleState::CrossAxisSupportLimitPerTurn)
+			if (AxisSupportRules::GenerateReflection(
+				m_BattleState->cushionCharges,
+				m_BattleState->crossAxisSupportGeneratedThisTurn, deckHasReflection()))
 			{
-				++m_BattleState->cushionCharges.stackCount;
-				++m_BattleState->crossAxisSupportGeneratedThisTurn;
+				++reflectionStacksGeneratedOnStart;
 				RecordBalanceEvent("support_cross_axis_generated", {
 					{ "source", currentBall->definitionId },
 					{ "target_axis", "reflection" }, { "amount", 1 },
@@ -179,14 +196,10 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 		{
 			// Weaker baseline effect when this support ball has no stacks.
 			// Like the original boost, it is applied to the next shot.
-			constexpr float kBaselineEnemyCollisionMultiplier = 1.10f;
-			HeavyCollisionRules::ArmNextEnemyCollisionMultiplier(
-				m_BattleState->heavyCollisions,
-				kBaselineEnemyCollisionMultiplier);
 			RecordBalanceEvent("heavy_collision_boost_baseline_armed", {
 				{ "consumed", 0 },
 				{ "remaining", m_BattleState->heavyCollisions.stackCount },
-				{ "multiplier", kBaselineEnemyCollisionMultiplier },
+				{ "multiplier", AxisSupportRules::BaselineEnemyCollisionMultiplier },
 			});
 		}
 	}
@@ -280,26 +293,6 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 			player->GetVelocity();
 		const std::vector<EnemyBall*> enemies =
 			GameRuntime::World().GetComponents<EnemyBall>();
-		nlohmann::json offers = nlohmann::json::array();
-		for (int index = 0;
-			index < m_RunController->Deck().GetOfferCount();
-			index++)
-		{
-			const PlayerBallData* offer =
-				m_RunController->Deck().GetOffer(index);
-			if (offer == nullptr)
-			{
-				continue;
-			}
-			offers.push_back(
-				{
-					{ "offer_index", index },
-					{ "instance_id", offer->instanceId },
-					{ "id", offer->definitionId },
-					{ "upgrade_level", offer->upgradeLevel },
-					{ "held", m_RunController->Deck().WasHeldOffer(index) },
-				});
-		}
 		nlohmann::json shotContext =
 		{
 			{ "selected_offer_index", GetSelectedBallOfferIndex() },
@@ -325,6 +318,8 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 				static_cast<int>(pierceMinionLaunches.size()) },
 			{ "pierce_minion_finisher", pierceMinionFinisher },
 			{ "reflection_stacks_before", reflectionStacksAtShotStart },
+			{ "reflection_stacks_generated_on_start",
+				reflectionStacksGeneratedOnStart },
 			{ "offers", std::move(offers) },
 			{ "mcp_telemetry", *m_PendingShotTelemetry },
 		};

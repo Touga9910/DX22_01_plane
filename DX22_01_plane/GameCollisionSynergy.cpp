@@ -78,11 +78,10 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 					break;
 				}
 			}
-			if (deckHasPierce &&
-				m_BattleState->pierceTraces.stackCount < PierceTraceRules::MaxStackCount)
+			if (AxisSupportRules::GeneratePierce(
+				m_BattleState->pierceTraces,
+				m_BattleState->crossAxisSupportGeneratedThisTurn, deckHasPierce))
 			{
-				++m_BattleState->pierceTraces.stackCount;
-				++m_BattleState->crossAxisSupportGeneratedThisTurn;
 				RecordBalanceEvent("support_cross_axis_generated", {
 					{ "source", currentBall->definitionId },
 					{ "target_axis", "pierce" }, { "amount", 1 },
@@ -260,10 +259,10 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 					break;
 				}
 			}
-			if (deckHasReflection)
+			if (AxisSupportRules::GenerateReflection(
+				m_BattleState->cushionCharges,
+				m_BattleState->crossAxisSupportGeneratedThisTurn, deckHasReflection))
 			{
-				++m_BattleState->cushionCharges.stackCount;
-				++m_BattleState->crossAxisSupportGeneratedThisTurn;
 				RecordBalanceEvent("support_cross_axis_generated", {
 					{ "source", currentBall->definitionId },
 					{ "target_axis", "reflection" }, { "amount", 1 },

@@ -34,6 +34,7 @@ private:
 	MenuSelection m_Menu;
 	LoungeServiceUi::State m_UiState;
 	int m_SelectedBall = 0;
+	bool m_ConfirmedByUi = false;
 	bool m_ActionUsed = false;
 	std::string m_Message;
 };

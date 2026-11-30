@@ -1,0 +1,68 @@
+<API key>
+YOUR_OPENAI_API_KEY
+
+
+<Tunnel ID>
+tunnel_6a66d6629fb48191acb06dc745e4b5e9
+
+
+
+<起動手順>
+
+
+1. MCPサーバーを起動
+
+Win + R → cmd → Enterでコマンドプロンプトを開き、以下を入力
+
+cd /d "C:\HAL\HAL_Program\DX22\DX22_01_plane - コピー\DX22_01_plane\DX22_01_plane"
+tools\game_mcp\start_game_mcp.cmd
+
+次が出れば成功
+
+DX22 Game MCP server: http://127.0.0.1:8765/mcp
+Uvicorn running on http://127.0.0.1:8765
+
+
+2. Secure Tunnelを起動
+
+もう一度 Win + R → cmd → Enterで、別のコマンドプロンプトを開き、以下を入力
+＞一行のコマンドを一回ずつ行う
+
+cd /d "C:\HAL\HAL_Program\DX22\DX22_01_plane - コピー\DX22_01_plane\DX22_01_plane"
+
+set "PATH=%CD%\tools\tunnel-client;%PATH%"
+
+set "CONTROL_PLANE_API_KEY=YOUR_OPENAI_API_KEY
+tools\game_mcp\start_secure_tunnel.cmd
+
+3. ゲームを起動
+
+VisualStudioで起動する
+
+4. ChatGPT Workで接続確認
+
+DX22 Game MCPを使用して現在のゲーム状態を取得してください。ゲームの操作は行わず、シーン、HP、所持金、進行度、実行可能な操作を表示してください。
+
+
+5. 応答しない場合の確認順
+
+２のプロンプトで確認
+
+cd /d "C:\HAL\HAL_Program\DX22\DX22_01_plane - コピー\DX22_01_plane\DX22_01_plane"
+type runtime\game_mcp\state.json
+
+
+6．再起動について
+
+Ctrl + C で再起動できる
+
+
+簡易的なフロー
+
+start_game_mcp.cmd
+        ↓
+start_secure_tunnel.cmd
+        ↓
+Visual StudioでF5
+        ↓
+ChatGPT Workで状態取得

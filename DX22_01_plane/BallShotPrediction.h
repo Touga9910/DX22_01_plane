@@ -1,6 +1,7 @@
 #pragma once
 
 #include "BallPhysicsRules.h"
+#include "AxisSupportRules.h"
 #include "ShotRelicRules.h"
 #include "BossCombatRules.h"
 #include "BossEncounterRules.h"
@@ -86,6 +87,8 @@ namespace BallShotPrediction
         BallCategory shotCategory = BallCategory::Standard;
 		PierceTraceRules::State pierceTraces{};
 		HeavyCollisionRules::State heavyCollisions{};
+		AxisSupportRules::DeckCategories deckCategories{};
+		int crossAxisSupportGeneratedThisShot = 0;
 		int heavyCollisionCount = 0;
 		int playerAnchorStacks = 0;
 		int anchorConversionProgress = 0;
@@ -134,6 +137,7 @@ namespace BallShotPrediction
         int pierceMaximumUses = 0;
         int relicAttackBonus = 0;
 		HeavyCollisionRules::State heavyCollisions{};
+        AxisSupportRules::DeckCategories deckCategories{};
         int playerAnchorStacks = 0;
 		int anchorConversionProgress = 0;
         int anchorNextGrantBonus = 0;

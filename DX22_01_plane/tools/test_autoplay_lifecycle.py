@@ -243,6 +243,58 @@ class AutoplayLifecycleTests(unittest.TestCase):
                 result = self.assert_cleanup_failed()
                 self.assertTrue(result["cleanup_matched"])
 
+    def session_with_orderly_destroy(self) -> dict:
+        data = completed_session()
+        data["events"][1]["hwnd"] = data["events"][2]["hwnd"] = 0x1234
+        data["native"][2]["hwnd"] = "0x1234"
+        data["native"].insert(3, native("wm_destroy_received", 112, message=2, hwnd="0x1234"))
+        return data
+
+    def test_owned_window_destroy_after_completed_shutdown_is_not_an_external_close(self) -> None:
+        self.data = self.session_with_orderly_destroy()
+        result = self.classify()
+        self.assertEqual(result["outcome"], "ordinary_success")
+        self.assertTrue(result["diagnostics_ok"])
+        self.assertFalse(result["evidence"]["close_events"])
+        self.assertEqual(len(result["evidence"]["orderly_destroy_events"]), 1)
+
+    def test_destroy_before_shutdown_or_for_another_window_remains_unsolicited(self) -> None:
+        for change in ("early_order", "early_tick", "other_window", "other_thread", "duplicate"):
+            with self.subTest(change=change):
+                self.data = self.session_with_orderly_destroy()
+                if change == "early_order":
+                    self.data["native"].insert(1, self.data["native"].pop(3))
+                elif change == "early_tick":
+                    self.data["native"][3]["uptime_ms"] = 109
+                elif change == "other_window":
+                    self.data["native"][3]["hwnd"] = "0x5678"
+                elif change == "other_thread":
+                    self.data["native"][3]["tid"] += 1
+                else:
+                    self.data["native"].insert(3, deepcopy(self.data["native"][3]))
+                self.assertEqual(self.classify()["outcome"], "unexpected_close_request")
+
+    def test_real_close_request_is_not_hidden_by_later_normal_destroy(self) -> None:
+        self.data = self.session_with_orderly_destroy()
+        self.data["native"].insert(0, native("wm_close_received", 90, message=0x10))
+        self.assertEqual(self.classify()["outcome"], "unexpected_close_request")
+
+    def test_destroy_requires_valid_token_and_complete_shutdown(self) -> None:
+        for change in ("token", "missing_begin", "missing_completed", "wrong_order", "missing_handle"):
+            with self.subTest(change=change):
+                self.data = self.session_with_orderly_destroy()
+                if change == "token":
+                    self.data["native"][0]["wparam"] += 1
+                elif change == "missing_begin":
+                    self.data["native"].pop(1)
+                elif change == "missing_completed":
+                    self.data["native"].pop(2)
+                elif change == "wrong_order":
+                    self.data["native"][1], self.data["native"][2] = self.data["native"][2], self.data["native"][1]
+                else:
+                    self.data["events"][1].pop("hwnd")
+                self.assertNotEqual(self.classify()["outcome"], "ordinary_success")
+
     def test_matched_quit_without_a_final_exit_code_is_not_success(self) -> None:
         self.data["exit_code"] = None
         self.data["events"][-1]["exit_code"] = None

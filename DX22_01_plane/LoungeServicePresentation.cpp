@@ -8,6 +8,7 @@
 #include "GameTypes.h"
 #include <algorithm>
 #include <string>
+#include <utility>
 #pragma execution_character_set("utf-8")
 
 namespace
@@ -134,6 +135,7 @@ namespace
                 ImGui::PushID(i);
                 ImGui::BeginDisabled(upgrade&&!ball->CanUpgrade());
                 if(PlayerBallUI::Select(*ball,i==state.deckIndex)) state.deckIndex=i;
+                if(i==state.deckIndex) ImGui::SetItemDefaultFocus();
                 ImGui::EndDisabled();
                 if(i==state.deckIndex)
                 {
@@ -170,6 +172,27 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
     Canvas ui("lounge_shop",1672,941,IM_COL32(20,24,22,255));
     Intent intent;
     Background(ui,"ショップ","所持金の範囲で、自由に購入できます。",m.money);
+    const int requestedAction=std::exchange(state.requestedAction,-1);
+    const int requestedIndex=std::exchange(state.requestedIndex,-1);
+    if(!state.modalOpen)
+    {
+        const bool validBall=requestedAction==0&&requestedIndex>=0&&requestedIndex<static_cast<int>(m.balls.size())&&m.balls[requestedIndex];
+        const bool validRelic=requestedAction==2&&requestedIndex>=0&&requestedIndex<static_cast<int>(m.relics.size())&&m.relics[requestedIndex];
+        if(validBall||validRelic)
+        {
+            state.pendingAction=requestedAction;
+            state.pendingIndex=requestedIndex;
+            ImGui::OpenPopup(Purchase);
+        }
+        else if(requestedAction==1&&m.money>=m.removePrice&&static_cast<int>(m.deck.size())>m.minimumDeck)
+        {
+            state.deckIndex=FirstEligible(m.deck,requestedIndex,[](const auto&){return true;});
+            ImGui::OpenPopup(Deck);
+        }
+    }
+    // The opening Enter/Space/A may still activate the previously focused card.
+    // Keep that input from replacing the requested confirmation with another one.
+    ImGui::BeginDisabled(requestedAction>=0);
     ui.Text("ボール購入",138,213,400,42,30,Cream,false);
     ui.Text("レリック購入",138,482,400,42,30,Cream,false);
     for(int i=0;i<3;++i)
@@ -230,7 +253,8 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
     if(ImGui::IsItemHovered()&&!canRemove) ImGui::SetTooltip("所持金が不足しているか、デッキが最低枚数です（最低%d個）。",m.minimumDeck);
     ui.Text(m.message.empty()?"購入後も、続けて別の商品を選べます。":m.message.c_str(),650,785,500,75,23);
     if(Button(ui,"leave_shop","マップへ戻る",1190,790,330,60,true,m.selectedAction==3)) intent.action=3;
-    ui.Text("左クリック：購入確認　　右クリック：ボール詳細",350,750,972,30,22);
+    ui.Text("上下：行動 / 左右：商品 / Enter/Space/A・クリック：確認 / 右クリック：球詳細",350,750,972,30,22);
+    ImGui::EndDisabled();
 
     ModalStyle();
     ModalSize(560,300);
@@ -288,6 +312,18 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& stat
     draw->AddLine(ui.At(836,420),ui.At(836,525),Gold,ui.scale);
     draw->AddLine(ui.At(836,630),ui.At(836,727),Gold,ui.scale);
     const bool canUpgrade=!m.used&&std::any_of(m.deck.begin(),m.deck.end(),[](const auto* b){return b&&b->CanUpgrade();});
+    const int requestedAction=std::exchange(state.requestedAction,-1);
+    const int requestedIndex=std::exchange(state.requestedIndex,-1);
+    if(!state.modalOpen)
+    {
+        if(requestedAction==0&&!m.used&&m.canHeal) ImGui::OpenPopup(Heal);
+        else if(requestedAction==1&&canUpgrade)
+        {
+            state.deckIndex=FirstEligible(m.deck,requestedIndex,[](const auto& b){return b.CanUpgrade();});
+            ImGui::OpenPopup(Deck);
+        }
+    }
+    ImGui::BeginDisabled(requestedAction>=0);
     if(Button(ui,"rest_heal",m.used?"利用済み":"選択する",350,658,330,54,!m.used&&m.canHeal)) ImGui::OpenPopup(Heal);
     if(Button(ui,"rest_upgrade",m.used?"利用済み":"選択する",992,658,330,54,canUpgrade))
     {
@@ -299,7 +335,8 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& stat
     const bool canLeave=m.used||!m.availableBenefit;
     if(Button(ui,"leave_rest","次へ進む",1300,820,260,56,canLeave,m.selectedAction==2)) intent.action=2;
     if(ImGui::IsItemHovered()&&!canLeave) ImGui::SetTooltip("回復か強化を1つ選んでから進みます。");
-    ui.Text("左クリック：選択内容を確認",125,848,600,32,22,Cream,false);
+    ui.Text("上下：選択 / Enter/Space/A・クリック：内容を確認",125,848,600,32,22,Cream,false);
+    ImGui::EndDisabled();
     ModalStyle();
     ModalSize(540,250);
     if(ImGui::BeginPopupModal(Heal,nullptr,ImGuiWindowFlags_NoSavedSettings))

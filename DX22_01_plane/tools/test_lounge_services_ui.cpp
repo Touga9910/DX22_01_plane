@@ -5,9 +5,17 @@
 #include "../GameTypes.h"
 #include "../BallCardPresentation.h"
 #include "../IllustratedUi.h"
+#include "../ShopScene.h"
+#include "../RestSiteScene.h"
+#include "../GameView.h"
+#include "../GameSceneCommands.h"
+#include "../GameRuntime.h"
+#include "../input.h"
 #include "../imgui/imgui_internal.h"
 #include <cassert>
+#include <crtdbg.h>
 #include <iostream>
+#include <utility>
 
 namespace IllustratedUi
 {
@@ -33,6 +41,43 @@ RestModel rest;
 State state;
 bool atRest=false;
 float screenScale=1;
+namespace
+{
+    int keyTrigger=0;
+    WORD buttonTrigger=0;
+    std::vector<std::pair<int,int>> applied;
+}
+bool Input::GetKeyTrigger(int key) { return key==keyTrigger; }
+bool Input::GetButtonTrigger(WORD button) { return (buttonTrigger&button)!=0; }
+ShopViewSnapshot GameView::CaptureShop()
+{
+    ShopViewSnapshot view;
+    view.playerMoney=shop.money;
+    view.deckBallCount=static_cast<int>(shop.deck.size());
+    view.shopBallOfferCount=static_cast<int>(shop.balls.size());
+    view.shopRelicOfferCount=static_cast<int>(shop.relics.size());
+    view.minimumDeckSize=shop.minimumDeck;
+    return view;
+}
+RestSiteViewSnapshot GameView::CaptureRestSite()
+{
+    return {rest.hp,rest.maxHp,static_cast<int>(rest.deck.size()),rest.healAmount,
+        rest.healPercent,rest.bossPreparation,rest.canHeal,rest.availableBenefit};
+}
+const PlayerBallData* GameView::ShopBallOffer(int index) { return shop.balls.at(index); }
+const PlayerBallData* GameView::DeckBall(int index) { return shop.deck.at(index); }
+const RelicDefinition* GameView::ShopRelicOffer(int index) { return shop.relics.at(index); }
+bool GameView::IsShopRelicOfferOwned(int index) { return shop.relicOwned.at(index); }
+void GameSceneCommands::RollShopBallOffers() {}
+void GameSceneCommands::RollShopRelicOffers() {}
+bool GameSceneCommands::BuyShopBallOffer(int index,int cost) { assert(cost==20); applied.emplace_back(0,index); return true; }
+bool GameSceneCommands::RemoveShopBall(int index,int cost) { assert(cost==15); applied.emplace_back(1,index); return true; }
+bool GameSceneCommands::BuyShopRelicOffer(int index) { applied.emplace_back(2,index); return true; }
+void GameSceneCommands::LeaveShop() { applied.emplace_back(3,-1); }
+bool GameSceneCommands::RestHeal() { applied.emplace_back(4,-1); return true; }
+bool GameSceneCommands::RestUpgradeBall(int index) { applied.emplace_back(5,index); return true; }
+void GameSceneCommands::LeaveRestSite() { applied.emplace_back(6,-1); }
+void GameRuntime::DestroyObject(GameObject*) {}
 /// <summary>
 /// マウス入力を適用した休憩所またはショップの画面を一フレーム描画し、操作結果を返す。
 /// </summary>
@@ -63,11 +108,156 @@ Intent Popup(const char* name,bool confirm)
     const float y=window->DC.CursorPosPrevLine.y+20;
     Frame(x,y); Frame(x,y,true); return Frame(x,y);
 }
+namespace
+{
+    void SceneFrame(Scene& scene,int key=0,WORD button=0,float x=-100,float y=-100,bool down=false)
+    {
+        keyTrigger=key;
+        buttonTrigger=button;
+        auto& io=ImGui::GetIO();
+        io.AddMousePosEvent(x,y);
+        io.AddMouseButtonEvent(ImGuiMouseButton_Left,down);
+        ImGui::NewFrame();
+        scene.Update();
+        scene.DrawUI();
+        ImGui::Render();
+        keyTrigger=0;
+        buttonTrigger=0;
+    }
+    void ScenePress(Scene& scene,int key,ImGuiKey guiKey,WORD button=0)
+    {
+        auto& io=ImGui::GetIO();
+        SceneFrame(scene);
+        io.AddKeyEvent(guiKey,true);
+        SceneFrame(scene,key,button);
+        // Holding the opening key must never accept the newly opened modal.
+        SceneFrame(scene);
+        io.AddKeyEvent(guiKey,false);
+        SceneFrame(scene);
+    }
+    void ScenePopup(Scene& scene,const char* name,bool confirm)
+    {
+        SceneFrame(scene); SceneFrame(scene);
+        auto* window=ImGui::FindWindowByName(name);
+        assert(window&&window->Active);
+        const float x=window->Pos.x+window->WindowPadding.x+(confirm?85:280);
+        const float y=window->DC.CursorPosPrevLine.y+20;
+        SceneFrame(scene,0,0,x,y);
+        SceneFrame(scene,0,0,x,y,true);
+        SceneFrame(scene,0,0,x,y);
+        SceneFrame(scene); // apply the confirmed UI intent exactly once
+    }
+    void ScenePopupKey(Scene& scene,const char* name,const char* label,bool gamepad=false)
+    {
+        SceneFrame(scene); SceneFrame(scene);
+        auto* window=ImGui::FindWindowByName(name);
+        assert(window&&window->Active);
+        const auto target=window->GetID(label);
+        if(gamepad) ScenePress(scene,0,ImGuiKey_GamepadDpadLeft);
+        for(int attempt=0;GImGui->NavId!=target&&attempt<8;++attempt)
+            ScenePress(scene,0,gamepad?ImGuiKey_GamepadDpadRight:ImGuiKey_Tab);
+        assert(GImGui->NavId==target);
+        ScenePress(scene,gamepad?0:VK_RETURN,
+            gamepad?ImGuiKey_GamepadFaceDown:ImGuiKey_Enter,gamepad?XINPUT_A:0);
+        SceneFrame(scene);
+        assert(!window->Active);
+    }
+    void CheckSceneConfirmation(PlayerBallData* balls)
+    {
+        auto& io=ImGui::GetIO();
+        io.DisplaySize={1672,941};
+        io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard|ImGuiConfigFlags_NavEnableGamepad;
+        io.BackendFlags|=ImGuiBackendFlags_HasGamepad;
+        shop.money=120; shop.deck.clear(); shop.relicOwned={false,false,false};
+        for(int i=0;i<6;++i) { balls[i].upgradeLevel=0; balls[i].instanceId=i+1; shop.deck.push_back(&balls[i]); }
+        rest.deck=shop.deck; rest.hp=28; rest.maxHp=45; rest.canHeal=true; rest.availableBenefit=true;
+        applied.clear();
+        ShopScene scene;
+        SceneFrame(scene); SceneFrame(scene);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.empty());
+        ScenePopupKey(scene,"購入の確認###lounge_purchase","戻る");
+        assert(applied.empty());
+        SceneFrame(scene,VK_DOWN);
+        SceneFrame(scene,VK_RIGHT); SceneFrame(scene,VK_RIGHT);
+        ScenePress(scene,VK_SPACE,ImGuiKey_Space);
+        assert(applied.empty());
+        ScenePopup(scene,"ボールを選択###lounge_deck",false);
+        assert(applied.empty());
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.empty());
+        ScenePopup(scene,"ボールを選択###lounge_deck",true);
+        assert((applied==std::vector<std::pair<int,int>>{{1,2}}));
+        SceneFrame(scene); SceneFrame(scene);
+        assert(applied.size()==1);
+        SceneFrame(scene,VK_UP);
+        SceneFrame(scene,0,XINPUT_RIGHT);
+        ScenePress(scene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
+        assert(applied.size()==1);
+        ScenePopupKey(scene,"購入の確認###lounge_purchase","購入する",true);
+        assert((applied.back()==std::pair<int,int>{0,1})&&applied.size()==2);
+        SceneFrame(scene,VK_DOWN); SceneFrame(scene,VK_DOWN);
+        ScenePress(scene,VK_SPACE,ImGuiKey_Space);
+        assert(applied.size()==2);
+        ScenePopup(scene,"購入の確認###lounge_purchase",false);
+        assert(applied.size()==2);
+
+        RestSiteScene restScene;
+        SceneFrame(restScene); SceneFrame(restScene);
+        ScenePress(restScene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==2);
+        ScenePopupKey(restScene,"休息の確認###lounge_heal","戻る");
+        assert(applied.size()==2&&!restScene.HasUsedAction());
+        SceneFrame(restScene,VK_DOWN);
+        SceneFrame(restScene,VK_RIGHT); SceneFrame(restScene,VK_RIGHT);
+        ScenePress(restScene,VK_SPACE,ImGuiKey_Space);
+        assert(applied.size()==2);
+        ScenePopup(restScene,"ボールを選択###lounge_deck",true);
+        assert((applied.back()==std::pair<int,int>{5,2})&&applied.size()==3&&restScene.HasUsedAction());
+        ScenePress(restScene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==3);
+
+        RestSiteScene healScene;
+        SceneFrame(healScene); SceneFrame(healScene);
+        ScenePress(healScene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
+        assert(applied.size()==3);
+        ScenePopupKey(healScene,"休息の確認###lounge_heal","休息する",true);
+        assert((applied.back()==std::pair<int,int>{4,-1})&&applied.size()==4&&healScene.HasUsedAction());
+        SceneFrame(healScene); SceneFrame(healScene);
+        assert(applied.size()==4);
+
+        ShopScene keyboardShop;
+        SceneFrame(keyboardShop); SceneFrame(keyboardShop);
+        ScenePress(keyboardShop,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==4);
+        ScenePopupKey(keyboardShop,"購入の確認###lounge_purchase","購入する");
+        assert((applied.back()==std::pair<int,int>{0,0})&&applied.size()==5);
+
+        for(const bool isRest:{false,true})
+        {
+            atRest=isRest; state={};
+            state.requestedAction=1; state.requestedIndex=2;
+            Frame(); Frame();
+            auto* modal=ImGui::FindWindowByName("ボールを選択###lounge_deck");
+            assert(modal&&modal->Active&&!modal->DC.ChildWindows.empty());
+            auto* list=modal->DC.ChildWindows[0];
+            const float x=list->Pos.x+list->WindowPadding.x+80;
+            const float y=list->Pos.y+list->WindowPadding.y+10;
+            Frame(x,y); Frame(x,y,true); const auto selection=Frame(x,y);
+            assert(state.deckIndex==0&&state.modalOpen&&selection.action==-1);
+            Popup("ボールを選択###lounge_deck",false);
+            assert(!state.modalOpen);
+        }
+    }
+}
 /// <summary>
 /// ショップの販売制約、詳細表示、休憩所の選択制限と拡大表示時の入力を検証する。
 /// </summary>
 int main()
 {
+    _CrtSetReportMode(_CRT_ASSERT,_CRTDBG_MODE_FILE);
+    _CrtSetReportFile(_CRT_ASSERT,_CRTDBG_FILE_STDERR);
+    _set_abort_behavior(0,_WRITE_ABORT_MSG|_CALL_REPORTFAULT);
     ImGui::CreateContext(); auto& io=ImGui::GetIO();
     io.IniFilename=nullptr; io.DisplaySize={1672,941}; io.DeltaTime=1.0f/60;
     unsigned char* pixels; int w,h; io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
@@ -113,6 +303,7 @@ int main()
     intent=Click(1400,860); assert(intent.action==2);
     atRest=false; io.DisplaySize={1003.2f,564.6f}; screenScale=.6f; Frame(); Frame();
     Click(370,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0);
+    CheckSceneConfirmation(balls);
     ImGui::DestroyContext();
-    std::cout<<"PASS: shop multi-buy, owned/funds/deck guards, details, rest exclusivity, scaled input\n";
+    std::cout<<"PASS: shop multi-buy, owned/funds/deck guards, details, rest exclusivity, scaled input, keyboard/gamepad scene confirmation\n";
 }

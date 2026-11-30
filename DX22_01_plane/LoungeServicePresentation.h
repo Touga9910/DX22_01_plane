@@ -14,6 +14,9 @@ namespace LoungeServiceUi
         int pendingIndex = -1;
         int detailIndex = -1;
         int deckIndex = 0;
+        // Scene navigation opens the same confirmation used by mouse input.
+        int requestedAction = -1;
+        int requestedIndex = -1;
         bool modalOpen = false;
     };
     struct Intent { int action = -1; int index = -1; };

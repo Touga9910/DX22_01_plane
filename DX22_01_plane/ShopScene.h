@@ -31,5 +31,6 @@ private:
 	int m_SelectedBuyBall = 0;
 	int m_SelectedRemoveBall = 0;
 	int m_SelectedRelic = 0;
+	bool m_ConfirmedByUi = false;
 	std::string m_Message;
 };

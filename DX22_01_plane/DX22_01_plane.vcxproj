@@ -206,6 +206,7 @@
     <ClInclude Include="CollisionVfxSystem.h" />
     <ClInclude Include="CushionChargeRules.h" />
     <ClInclude Include="HeavyCollisionRules.h" />
+    <ClInclude Include="AxisSupportRules.h" />
     <ClInclude Include="ShotPhysicsTelemetry.h" />
     <ClInclude Include="PierceAttackTelemetry.h" />
     <ClInclude Include="PierceTraceRules.h" />

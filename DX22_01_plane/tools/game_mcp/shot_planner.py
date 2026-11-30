@@ -10,7 +10,7 @@ from typing import Any
 
 from bridge_store import GameBridgeError
 from wall_geometry import inset_wall
-from build_shot_evaluator import evaluate_build_shots, selected_ball
+from build_shot_evaluator import evaluate_build_shots, ray_contact, selected_ball
 
 
 VALID_PLAYER_LEVELS = ("beginner", "intermediate", "advanced")
@@ -855,6 +855,13 @@ def plan_targeted_shot(
         )
 
     candidates: list[dict[str, Any]] = []
+    player_radius = _nonnegative_finite_number(
+        state.get("player", {}).get("radius", 0.0),
+        "player.radius",
+    )
+    pockets = state.get("table", {}).get("pockets", [])
+    if not isinstance(pockets, list):
+        pockets = []
     indexes = (
         range(len(walls))
         if wall_index < 0
@@ -870,9 +877,24 @@ def plan_targeted_shot(
             actual_target_position,
             walls[candidate_index],
             candidate_index,
+            player_radius,
         )
         if candidate is not None:
-            candidates.append(candidate)
+            # Pocket back walls are physical segments too, but reaching one
+            # through a pocket cannot produce the requested bank shot.
+            contact = candidate["contact_point"]
+            returning = _normalized_direction(contact, actual_target_position)
+            hit_distance = ray_contact(
+                contact, returning, target_position, player_radius + target_radius,
+            )
+            first_hit = actual_target_position if hit_distance is None else _add(
+                contact, _scale(returning, min(hit_distance, _distance(contact, actual_target_position))),
+            )
+            if max(
+                _path_pocket_risk(player_position, contact, player_radius, pockets),
+                _path_pocket_risk(contact, first_hit, player_radius, pockets),
+            ) < 1.0:
+                candidates.append(candidate)
 
     if not candidates:
         requested_wall = (

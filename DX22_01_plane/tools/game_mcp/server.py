@@ -1044,16 +1044,22 @@ def create_server(
             "球種ごとの狙う配置・軌道・連鎖先と現在の連鎖資源が含まれます。"
             "shot_tacticsは選択中の球で到達できる敵だけを推奨し、"
             "recommended_actionは撃つか別球を選ぶ次の操作を示します。"
+            "include_evaluation=falseでは公開状態、aim_guidance、mcp_controlだけを返し、"
+            "build_decision、射撃候補、recommended_action、stage_choice、route_evaluationを省きます。"
+            "省略時とtrueは従来の評価を含みます。既に実行中の評価を中断する指定ではありません。"
             "操作の前に必ず使用します。"
         ),
         annotations=read_only,
         structured_output=True,
     )
-    def get_game_state() -> GameToolResult:
+    def get_game_state(include_evaluation: bool = True) -> GameToolResult:
         state = read_control_state()
         attach_ball_aim_guidance(state)
         profile = control_profile()
         state["mcp_control"] = profile
+        if not include_evaluation:
+            state["evaluation_included"] = False
+            return GameToolResult(result=state)
         state["build_decision"] = build_decision_snapshot(
             state,
             build_profiles,

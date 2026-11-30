@@ -149,6 +149,14 @@ tools\game_mcp\start_game_mcp.cmd --player-level intermediate --build-profile pi
 これは狙いを選ぶための指標で、命中やダメージの予測値ではありません。
 実際の射撃候補は `build_shot_choices` と `shot_tactics` でも確認してください。
 
+状態だけを確認する場合は `get_game_state(include_evaluation=false)` を使えます。
+最新のHP・位置・資源・選択球・`available_actions`・公開時刻と、
+`aim_guidance`・`mcp_control`を返し、`evaluation_included=false`を付けます。
+`build_decision`・`shot_tactics`・`build_shot_choices`・`boss_shot_choices`・
+`recommended_action`・`stage_choice`・`route_evaluation`は省略されます。
+候補を使って射撃や選球を判断するときは、引数を省略するか`true`にして
+従来の評価を取得してください。既にサーバー内で実行中の評価を中断する機能ではありません。
+
 固定条件の自動収集は次のように実行します。
 
 ```bat
@@ -514,6 +522,21 @@ tools\game_mcp\init_secure_tunnel.cmd
 tools\game_mcp\start_secure_tunnel.cmd
 ```
 
+起動スクリプトは `tools\tunnel-client\tunnel-client.exe` を優先し、
+見つからない場合はPATH上の `tunnel-client.exe` を使用します。
+`run` が設定と認証参照を検証し、失敗するとその終了コードで停止します。
+既存profileの認証参照を利用できるため、キーだけを入れた外部ファイルがある場合は、
+共通CLI引数で次のように指定できます。説明文付きの文書全体は指定しないでください。
+
+```bat
+tools\game_mcp\start_secure_tunnel.cmd --control-plane.api-key "file:C:\private\tunnel-runtime-key.txt"
+```
+
+診断用の `tunnel-client doctor --profile dx22-game --explain` は個別に実行できます。
+OAuthなしのこのサーバーでは、ローカルMCPへの接続が成功していても、
+OAuthメタデータの404が `oauth_metadata FAIL` として返る場合があります。
+接続の成否は、起動後のhealthとcontrol-plane poll、およびAppからの実呼び出しで確認してください。
+
 ChatGPTのDeveloper modeを有効にし、Settings → Pluginsの追加画面で
 ConnectionにTunnelを選択して、作成したトンネルを接続してください。
 トンネル権限とChatGPT Developer modeの権限は別に必要です。
@@ -598,6 +621,12 @@ Emergency Repair Kitは1ショット中にプレイヤー×敵または敵×敵�
 書き込みツールはゲーム側でもシーン、ID、HP、Money、方向、パワーを検証します。
 任意ファイルの編集や任意コード実行は公開していません。
 
+
+### 2026-11-27 収集クライアントの応答期限
+
+現行の `collect_fixed_balance_runs.py` は、HTTP SSE readとMCP requestの応答期限を既定1800秒に設定します。`--mcp-response-timeout-seconds` で正の有限値へ変更できます。接続・書込・pool待機と終了時DELETEの各HTTP操作期限は30秒です。終了処理には複数の操作が加わり得るため、厳密な全体壁時計期限ではありません。
+
+SDKの応答期限切れ（McpError 408）は操作が適用済みか不明なので、その場で収集を中断し、自動再送しません。ゲームや受理済みログは保ち、状態を確認してから明示的に再開してください。他の接続失敗の既存再試行規則は維持します。凍結済み比較コードと稼働中の旧clientへは遡って適用しません。
 
 ### 2026-09-03 ルートマップ
 

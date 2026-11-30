@@ -139,14 +139,14 @@ void Game::NotifyPlayerWallCollision(
 			}
 			if (deckHasHeavy)
 			{
-				const auto gain = HeavyCollisionRules::ApplyGain(
-					m_BattleState->heavyCollisions, 1);
-				if (gain.granted > 0)
+				const int generated = AxisSupportRules::GenerateHeavy(
+					m_BattleState->heavyCollisions,
+					m_BattleState->crossAxisSupportGeneratedThisTurn, true);
+				if (generated > 0)
 				{
-					++m_BattleState->crossAxisSupportGeneratedThisTurn;
 					RecordBalanceEvent("support_cross_axis_generated", {
 						{ "source", "player_reflection_setup" },
-						{ "target_axis", "heavy" }, { "amount", gain.granted },
+						{ "target_axis", "heavy" }, { "amount", generated },
 					});
 				}
 			}

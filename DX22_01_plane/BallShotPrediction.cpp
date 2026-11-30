@@ -360,6 +360,10 @@ namespace
 					result.cushionBoostConsumed |= cushion.consumed > 0;
 					result.cushionStrongUses =
 						result.cushionCharges.consumedThisShot;
+					if (cushion.generated > 0 && cushion.setupTriggered)
+						AxisSupportRules::GenerateHeavy(
+							result.heavyCollisions, result.crossAxisSupportGeneratedThisShot,
+							result.deckCategories.heavy);
 				}
 				if (ball.physics.enemy &&
 					CushionChargeRules::IsPinballTarget(
@@ -640,10 +644,14 @@ namespace
 				if (playerHitCombatEnemy &&
 					result.shotStatus.abilities.lightweight)
 				{
-					HeavyCollisionRules::GenerateOncePerEnemy(
+					const auto gain = HeavyCollisionRules::GenerateOncePerEnemy(
 						result.heavyCollisions,
 						targetEnemy->physics.id,
 						1 + result.shotStatus.eventStackGenerationBonus);
+					if (gain.granted > 0)
+						AxisSupportRules::GeneratePierce(
+							result.pierceTraces, result.crossAxisSupportGeneratedThisShot,
+							result.deckCategories.pierce);
 				}
 				if (combatEnemyPair)
 				{
@@ -748,6 +756,10 @@ namespace
                         result.playerShieldRemaining = (std::min)(
                             result.shotStatus.stopShieldCapacity, beforeShield + shieldGain);
                         result.stopShieldGranted += result.playerShieldRemaining - beforeShield;
+						if (shieldGain > 0)
+							AxisSupportRules::GenerateReflection(
+								result.cushionCharges, result.crossAxisSupportGeneratedThisShot,
+								result.deckCategories.reflection);
 					}
 					if (result.shot.ballId == "player_anchor_finisher" &&
 						targetEnemy != nullptr && targetEnemy->anchorStacks > 0 &&
@@ -1008,6 +1020,7 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
 	result.cushionCharges = input.cushionCharges;
 	result.pierceTraces = input.pierceTraces;
 	result.heavyCollisions = input.heavyCollisions;
+	result.deckCategories = input.deckCategories;
 	result.heavyCollisionCount = input.heavyCollisions.stackCount;
 	result.playerAnchorStacks = input.playerAnchorStacks;
 	result.anchorConversionProgress = input.anchorConversionProgress;
@@ -1052,16 +1065,14 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
     }
     if (!found) return result;
 	if (result.shot.ballId == "player_collision_boost" &&
-		result.shotStatus.heavySetupStackConsume > 0 &&
-		result.heavyCollisions.stackCount >=
-			result.shotStatus.heavySetupStackConsume)
+		result.shotStatus.heavySetupStackConsume > 0)
 	{
-		HeavyCollisionRules::Consume(
-			result.heavyCollisions,
-			result.shotStatus.heavySetupStackConsume);
-		HeavyCollisionRules::ArmNextEnemyCollisionMultiplier(
-			result.heavyCollisions,
-			result.shotStatus.heavyEnemyCollisionMultiplier);
+		const int consumed = AxisSupportRules::PrepareEnemyCollisionBoost(
+			result.heavyCollisions, result.shotStatus);
+		if (consumed > 0)
+			AxisSupportRules::GenerateReflection(
+				result.cushionCharges, result.crossAxisSupportGeneratedThisShot,
+				result.deckCategories.reflection);
 	}
 	if (result.shot.ballId == "player_minion_finisher")
 	{
@@ -1243,6 +1254,9 @@ std::uint64_t BallShotPrediction::WorldKey(const Input& input)
 	add(input.cushionCharges.pendingSetupBonus);
 	add(input.cushionCharges.activeSetupBonus);
 	add(input.heavyCollisions.stackCount);
+	add(input.deckCategories.heavy);
+	add(input.deckCategories.pierce);
+	add(input.deckCategories.reflection);
 	scalar(input.heavyCollisions.distancePerStack);
 	add(input.heavyCollisions.gainLimitPerTurn);
 	add(input.heavyCollisions.gainedThisTurn);
@@ -1306,6 +1320,9 @@ void BallShotPrediction::WriteVerificationPrediction(const Input& input, const P
 			result.heavyCollisions.gainedThisTurn},
 		{"heavy_stack_distance_per_stack",
 			result.heavyCollisions.distancePerStack},
+		{"heavy_next_enemy_collision_multiplier",
+			result.heavyCollisions.pendingEnemyCollisionMultiplier},
+		{"pierce_stacks", result.pierceTraces.stackCount},
         {"player_enemy_contacts", result.shot.playerEnemyContacts}, {"enemy_enemy_contacts", result.shot.enemyEnemyContacts}};
     std::filesystem::create_directories("runtime");
     std::ofstream("runtime/shot_prediction_expected.json") << data.dump(2);
@@ -1335,6 +1352,9 @@ void BallShotPrediction::WriteVerificationActual(const Input& input)
 			input.heavyCollisions.gainedThisTurn},
 		{"heavy_stack_distance_per_stack",
 			input.heavyCollisions.distancePerStack},
+		{"heavy_next_enemy_collision_multiplier",
+			input.heavyCollisions.pendingEnemyCollisionMultiplier},
+		{"pierce_stacks", input.pierceTraces.stackCount},
         {"player_enemy_contacts", input.playerEnemyContacts},
         {"enemy_enemy_contacts", input.enemyEnemyContacts}};
     std::filesystem::create_directories("runtime");

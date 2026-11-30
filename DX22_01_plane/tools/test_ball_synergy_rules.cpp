@@ -1,4 +1,5 @@
 #include "../AnchorStackRules.h"
+#include "../AxisSupportRules.h"
 #include "../CushionChargeRules.h"
 #include "../HeavyCollisionRules.h"
 #include "../PierceTraceRules.h"
@@ -18,6 +19,51 @@ using DirectX::SimpleMath::Vector3;
 /// </summary>
 int main()
 {
+	{
+		AxisSupportRules::DeckCategories categories;
+		categories.Include(BallCategory::Standard);
+		assert(!categories.heavy && !categories.pierce && !categories.reflection);
+		categories.Include(BallCategory::Heavy);
+		categories.Include(BallCategory::Pierce);
+		categories.Include(BallCategory::Bounce);
+		assert(categories.heavy && categories.pierce && categories.reflection);
+		int generated = 0;
+		CushionChargeRules::State reflection;
+		PierceTraceRules::State pierce;
+		HeavyCollisionRules::State heavy;
+		assert(!AxisSupportRules::GenerateReflection(reflection, generated, false));
+		assert(generated == 0 && reflection.stackCount == 0);
+		pierce.stackCount = PierceTraceRules::MaxStackCount;
+		assert(!AxisSupportRules::GeneratePierce(pierce, generated, true));
+		assert(generated == 0);
+		heavy.gainLimitPerTurn = 0;
+		assert(AxisSupportRules::GenerateHeavy(heavy, generated, true) == 0);
+		assert(generated == 0);
+		heavy.gainLimitPerTurn = 10;
+		assert(AxisSupportRules::GenerateHeavy(heavy, generated, true) == 1);
+		assert(AxisSupportRules::GenerateReflection(reflection, generated, true));
+		pierce.stackCount = 0;
+		assert(!AxisSupportRules::GeneratePierce(pierce, generated, true));
+		assert(generated == AxisSupportRules::LimitPerShot);
+		assert(heavy.stackCount == 1 && reflection.stackCount == 1 && pierce.stackCount == 0);
+	}
+	{
+		HeavyCollisionRules::State heavy;
+		BallStatus status;
+		status.heavySetupStackConsume = 3;
+		status.heavyEnemyCollisionMultiplier = 1.5f;
+		heavy.stackCount = 2;
+		heavy.activeEnemyCollisionMultiplier = 1.25f;
+		assert(AxisSupportRules::PrepareEnemyCollisionBoost(heavy, status) == 0);
+		assert(heavy.stackCount == 2 && heavy.activeEnemyCollisionMultiplier == 1.25f);
+		assert(heavy.pendingEnemyCollisionMultiplier == 1.10f);
+		HeavyCollisionRules::BeginShot(heavy);
+		assert(heavy.activeEnemyCollisionMultiplier == 1.10f);
+		heavy.stackCount = 3;
+		assert(AxisSupportRules::PrepareEnemyCollisionBoost(heavy, status) == 3);
+		assert(heavy.stackCount == 0 && heavy.pendingEnemyCollisionMultiplier == 1.5f);
+		assert(heavy.activeEnemyCollisionMultiplier == 1.10f);
+	}
 	PierceAttackTelemetry pierceTelemetry;
 	pierceTelemetry.BeginShot();
 	pierceTelemetry.RecordMinionSpawn(

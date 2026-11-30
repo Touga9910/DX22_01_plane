@@ -164,6 +164,84 @@ namespace
         world.BeginTick();
         assert(world.Count() == 3);
     }
+
+    void CheckReflectionSupport(bool hasHeavy)
+    {
+        Result result;
+        result.shot.ballId = "player_standard";
+        result.shotCategory = BallCategory::Standard;
+        result.deckCategories.heavy = hasHeavy;
+        result.cushionCharges.pendingSetupBonus = 1;
+        CushionChargeRules::BeginPlayerShot(result.cushionCharges);
+        result.balls = { MakePlayer() };
+        auto& player = result.balls[0];
+        player.physics.position = Vector3(18.1f, 0.0f, 0.0f);
+        World world{ result };
+        world.playerId = 1;
+        world.walls = { {Vector3(20.0f, 0.0f, -30.0f), Vector3(20.0f, 0.0f, 30.0f)} };
+        world.Environment(player, player.physics.position);
+        assert(result.cushionCharges.setupTriggeredThisShot);
+        assert(result.cushionCharges.stackCount == 1);
+        assert(result.heavyCollisions.stackCount == (hasHeavy ? 1 : 0));
+        assert(result.crossAxisSupportGeneratedThisShot == (hasHeavy ? 1 : 0));
+        assert(player.physics.velocity.x < 0.0f);
+    }
+
+    void CheckLightweightSupport(bool hasPierce, bool canGenerateHeavy)
+    {
+        Result result;
+        result.shot.ballId = "player_lightweight";
+        result.shotCategory = BallCategory::Heavy;
+        result.shotStatus.abilities.lightweight = true;
+        result.deckCategories.pierce = hasPierce;
+        if (!canGenerateHeavy) result.heavyCollisions.gainLimitPerTurn = 0;
+        result.balls = { MakePlayer(), MakeEnemy(2, Vector3(4.0f, 0.0f, 0.0f), 100) };
+        World world{ result };
+        world.playerId = 1;
+        world.order = { 0, 1 };
+        world.starts.resize(2);
+        world.ResolvePair(0, 1);
+        const int granted = hasPierce && canGenerateHeavy ? 1 : 0;
+        assert(result.pierceTraces.stackCount == granted);
+        assert(result.crossAxisSupportGeneratedThisShot == granted);
+        assert(result.heavyCollisions.stackCount == (canGenerateHeavy ? 1 : 0));
+    }
+
+    void CheckShieldSupport(bool hasReflection)
+    {
+        Result result;
+        result.shot.ballId = "player_stop_shield";
+        result.shotCategory = BallCategory::Anchor;
+        result.shotStatus.anchorEnemyConsumeLimit = 5;
+        result.shotStatus.stopShieldPerStack = 1;
+        result.shotStatus.stopShieldCapacity = 15;
+        result.deckCategories.reflection = hasReflection;
+        result.balls = { MakePlayer(), MakeEnemy(2, Vector3(4.0f, 0.0f, 0.0f), 100) };
+        result.balls[1].anchorStacks = 5;
+        World world{ result };
+        world.playerId = 1;
+        world.order = { 0, 1 };
+        world.starts.resize(2);
+        world.ResolvePair(0, 1);
+        assert(result.stopShieldGranted == 5 && result.playerAnchorStacks == 1);
+        assert(result.balls[1].anchorStacks == 1); // Common grant follows consumption.
+        assert(result.cushionCharges.stackCount == (hasReflection ? 1 : 0));
+        assert(result.crossAxisSupportGeneratedThisShot == (hasReflection ? 1 : 0));
+    }
+
+    void CheckSupportCategoryWorldKey()
+    {
+        Input input;
+        const auto ordinary = WorldKey(input);
+        input.deckCategories.heavy = true;
+        assert(WorldKey(input) != ordinary);
+        input.deckCategories = {};
+        input.deckCategories.pierce = true;
+        assert(WorldKey(input) != ordinary);
+        input.deckCategories = {};
+        input.deckCategories.reflection = true;
+        assert(WorldKey(input) != ordinary);
+    }
 }
 
 int main()
@@ -176,5 +254,13 @@ int main()
     CheckCorpseContact(false);
     CheckProtection();
     CheckStoppedPierceMinion();
+    CheckReflectionSupport(false);
+    CheckReflectionSupport(true);
+    CheckLightweightSupport(false, true);
+    CheckLightweightSupport(true, false);
+    CheckLightweightSupport(true, true);
+    CheckShieldSupport(false);
+    CheckShieldSupport(true);
+    CheckSupportCategoryWorldKey();
     std::cout << "shot prediction combat regressions passed\n";
 }

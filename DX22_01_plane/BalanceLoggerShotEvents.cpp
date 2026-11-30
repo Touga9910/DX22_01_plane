@@ -22,8 +22,13 @@ ShotEventSummary SummarizeShotEvents(const json& pendingShot)
 	int reflectionValidCount = 0;
 	int reflectionGeneratingCount = 0;
 	int reflectionConsumingCount = 0;
-	int reflectionStacksUncappedGain = 0;
-	int reflectionStacksGenerated = 0;
+	// Start grants occur before BeginShot, so they are carried by the context
+	// instead of also being copied into shot_events.
+	const int reflectionStacksGeneratedOnStart = (std::max)(
+		0, pendingShot["shot_context"].value(
+			"reflection_stacks_generated_on_start", 0));
+	int reflectionStacksUncappedGain = reflectionStacksGeneratedOnStart;
+	int reflectionStacksGenerated = reflectionStacksGeneratedOnStart;
 	int reflectionStacksConsumed = 0;
 	int pinballActivationAttempts = 0;
 	int pinballActivations = 0;
@@ -65,7 +70,29 @@ ShotEventSummary SummarizeShotEvents(const json& pendingShot)
 		const std::string eventType =
 			event.value("event_type", std::string());
 		const json details = event.value("details", json::object());
-		if (eventType == "heavy_distance_stacks_generated" ||
+		if (eventType == "support_cross_axis_generated")
+		{
+			// amount is the actual grant. The global event mirror is not read here.
+			const int granted = (std::max)(0, details.value("amount", 0));
+			const std::string targetAxis = details.value(
+				"target_axis", std::string());
+			if (targetAxis == "heavy")
+			{
+				heavyStacksUncappedGain += granted;
+				heavyStacksGenerated += granted;
+			}
+			else if (targetAxis == "pierce")
+			{
+				pierceStacksUncappedGain += granted;
+				pierceStacksGenerated += granted;
+			}
+			else if (targetAxis == "reflection")
+			{
+				reflectionStacksUncappedGain += granted;
+				reflectionStacksGenerated += granted;
+			}
+		}
+		else if (eventType == "heavy_distance_stacks_generated" ||
 			eventType == "heavy_micro_stack_generated")
 		{
 			const int legacyAmount =
