@@ -280,8 +280,7 @@ void EnemyBall::Draw(Camera* cam)
 {
 	if (m_RenderComponent == nullptr && GetGameObject() != nullptr)
 		m_RenderComponent = GetGameObject()->GetComponent<BallRenderComponent>();
-	if (cam == nullptr || m_Ball == nullptr || m_RenderComponent == nullptr ||
-		m_IsPocketed)
+	if (cam == nullptr || !IsBallVisible() || m_RenderComponent == nullptr)
     {
         return;
     }

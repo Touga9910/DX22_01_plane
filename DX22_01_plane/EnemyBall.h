@@ -371,6 +371,11 @@ public:
     /// この敵球を構成する球コンポーネントへのポインターを返す。
     /// </summary>
     BallComponent* GetBall() const { return m_Ball; }
+
+    /// <summary>
+    /// 球を盤面に表示できる状態かを返す。
+    /// </summary>
+    bool IsBallVisible() const { return m_Ball != nullptr && !m_IsPocketed; }
 	// Presentation-only material contribution. It never changes transform,
 	// radius, collision state, HP, or velocity.
 	void SetPresentationHitFlash(float intensity);

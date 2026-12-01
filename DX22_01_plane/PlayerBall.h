@@ -198,6 +198,11 @@ public:
 	/// </summary>
 	BallComponent* GetBall() const { return m_Ball; }
 
+	/// <summary>
+	/// 球を盤面に表示できる状態かを返す。
+	/// </summary>
+	bool IsBallVisible() const;
+
 	//=======================================
 	// 弾道予測系
 	//=======================================

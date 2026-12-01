@@ -1,14 +1,29 @@
 ﻿#include "GroundRenderComponent.h"
 
+#include "BallRenderComponent.h"
 #include "Camera.h"
+#include "EnemyBall.h"
+#include "GameObject.h"
 #include "GameRuntime.h"
+#include "GameWorld.h"
+#include "PlayerBall.h"
 #include "Renderer.h"
 #include "TableVisualMesh.h"
 #include "TransformComponent.h"
 
+#include <algorithm>
 #include <cassert>
+#include <cmath>
+#include <cstring>
+#include <utility>
 
 using namespace DirectX::SimpleMath;
+
+namespace
+{
+    constexpr UINT kShadowResourceSlot = 1;
+    constexpr float kShadowRadiusScale = 1.65f;
+}
 
 /// <summary>
 /// フェルト面のメッシュをローカル座標に変換し、盤面を描画するリソースを用意する。
@@ -42,6 +57,8 @@ void GroundRenderComponent::Awake()
     m_IndexBuffer.Create(m_Indices);
 
     m_Shader.Create("shader/litTextureVS.hlsl", "shader/litTexturePS.hlsl");
+    m_ShadowShaderReady = m_ShadowShader.CreateChecked(
+        "shader/feltVS.hlsl", "shader/feltPS.hlsl");
 
     const bool textureLoaded =
         m_Texture.Load("assets/texture/billiard_felt.png");
@@ -80,7 +97,15 @@ void GroundRenderComponent::Draw()
     ID3D11DeviceContext* deviceContext = Renderer::GetDeviceContext();
     deviceContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-    m_Shader.SetGPU();
+    const bool drawBallShadows =
+        m_ShadowShaderReady && UploadBallShadows(deviceContext);
+    (drawBallShadows ? m_ShadowShader : m_Shader).SetGPU();
+    if (drawBallShadows)
+    {
+        deviceContext->PSSetShaderResources(
+            kShadowResourceSlot, 1, m_ShadowView.GetAddressOf());
+    }
+
     m_VertexBuffer.SetGPU();
     m_IndexBuffer.SetGPU();
     m_Texture.SetGPU();
@@ -90,4 +115,111 @@ void GroundRenderComponent::Draw()
         static_cast<UINT>(m_Indices.size()),
         0,
         0);
+
+    if (drawBallShadows)
+    {
+        ID3D11ShaderResourceView* emptyView = nullptr;
+        deviceContext->PSSetShaderResources(kShadowResourceSlot, 1, &emptyView);
+    }
+}
+
+/// <summary>
+/// 描画中の自球と敵球から、フェルトに投影する影の位置と半径を集める。
+/// </summary>
+bool GroundRenderComponent::UploadBallShadows(ID3D11DeviceContext* deviceContext)
+{
+    m_BallShadows.clear();
+    m_BallShadows.emplace_back();
+    GameRuntime::World().ForEachComponent<BallRenderComponent>(
+        [this](const BallRenderComponent* render)
+        {
+            const GameObject* owner = render->GetGameObject();
+            if (!owner->IsActive() || !render->IsModelReady())
+            {
+                return;
+            }
+
+            const auto* player = owner->GetComponent<PlayerBall>();
+            const auto* enemy = owner->GetComponent<EnemyBall>();
+            const bool visible = player != nullptr
+                ? player->IsEnabled() && player->IsBallVisible()
+                : enemy != nullptr && enemy->IsEnabled() && enemy->IsBallVisible();
+            if (!visible)
+            {
+                return;
+            }
+
+            const TransformComponent* transform = render->GetTransform();
+            const Vector3 scale = transform->GetScale();
+            const float modelRadius = render->GetModelBaseRadius() *
+                (std::max)({std::abs(scale.x), std::abs(scale.y), std::abs(scale.z)});
+            if (modelRadius <= 0.0f)
+            {
+                return;
+            }
+
+            const Vector3 position = transform->GetPosition();
+            const float shadowRadius = modelRadius * kShadowRadiusScale;
+            m_BallShadows.emplace_back(
+                position.x, position.z, modelRadius,
+                1.0f / (shadowRadius * shadowRadius));
+        });
+
+    const UINT count = static_cast<UINT>(m_BallShadows.size());
+    if (count == 1)
+    {
+        return false;
+    }
+
+    m_BallShadows.front().x = static_cast<float>(count - 1);
+    if (m_ShadowBufferCount != count && !CreateShadowBuffer(count))
+    {
+        return false;
+    }
+
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(deviceContext->Map(
+        m_ShadowBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
+    {
+        return false;
+    }
+    std::memcpy(
+        mapped.pData, m_BallShadows.data(),
+        m_BallShadows.size() * sizeof(DirectX::XMFLOAT4));
+    deviceContext->Unmap(m_ShadowBuffer.Get(), 0);
+    return true;
+}
+
+/// <summary>
+/// 影を描く球の数が変わったとき、球ごとのデータを渡すバッファを作り直す。
+/// </summary>
+bool GroundRenderComponent::CreateShadowBuffer(UINT count)
+{
+    D3D11_BUFFER_DESC bufferDesc{};
+    bufferDesc.ByteWidth = count * static_cast<UINT>(sizeof(DirectX::XMFLOAT4));
+    bufferDesc.Usage = D3D11_USAGE_DYNAMIC;
+    bufferDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+    bufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
+
+    ID3D11Device* device = Renderer::GetDevice();
+    Microsoft::WRL::ComPtr<ID3D11Buffer> buffer;
+    if (FAILED(device->CreateBuffer(&bufferDesc, nullptr, buffer.GetAddressOf())))
+    {
+        return false;
+    }
+
+    D3D11_SHADER_RESOURCE_VIEW_DESC viewDesc{};
+    viewDesc.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+    viewDesc.ViewDimension = D3D11_SRV_DIMENSION_BUFFER;
+    viewDesc.Buffer.NumElements = count;
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> view;
+    if (FAILED(device->CreateShaderResourceView(buffer.Get(), &viewDesc, view.GetAddressOf())))
+    {
+        return false;
+    }
+
+    m_ShadowBuffer = std::move(buffer);
+    m_ShadowView = std::move(view);
+    m_ShadowBufferCount = count;
+    return true;
 }

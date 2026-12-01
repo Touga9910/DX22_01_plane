@@ -176,15 +176,22 @@ void PlayerBall::FixedUpdate()
 }
 
 /// <summary>
+/// プレイヤー球を盤面に表示できる状態かを返す。
+/// </summary>
+bool PlayerBall::IsBallVisible() const
+{
+	return m_Ball != nullptr && !IsDefeated() && !GameBattleView::ClearRewardActive();
+}
+
+/// <summary>
 /// 報酬表示の状態と球の位置に応じて、プレイヤー球、軌跡、照準ガイドを描画する。
 /// </summary>
 void PlayerBall::Draw(Camera* cam)
 {
-	if (GameBattleView::ClearRewardActive()) return;
+	if (cam == nullptr || !IsBallVisible()) return;
 	if (m_RenderComponent == nullptr && GetGameObject() != nullptr)
 		m_RenderComponent = GetGameObject()->GetComponent<BallRenderComponent>();
-	if (IsDefeated() || cam == nullptr || m_Ball == nullptr ||
-		m_RenderComponent == nullptr)
+	if (m_RenderComponent == nullptr)
 	{
 		return;
 	}

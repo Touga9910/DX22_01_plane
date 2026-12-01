@@ -1299,6 +1299,12 @@
     <FxCompile Include="shader\common.hlsl">
       <Filter>リソース ファイル\Shader</Filter>
     </FxCompile>
+    <FxCompile Include="shader\feltPS.hlsl">
+      <Filter>リソース ファイル\Shader</Filter>
+    </FxCompile>
+    <FxCompile Include="shader\feltVS.hlsl">
+      <Filter>リソース ファイル\Shader</Filter>
+    </FxCompile>
     <FxCompile Include="shader\litTexturePS.hlsl">
       <Filter>リソース ファイル\Shader</Filter>
     </FxCompile>

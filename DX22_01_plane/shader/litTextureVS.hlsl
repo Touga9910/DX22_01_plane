@@ -13,6 +13,9 @@ PS_IN main(in VS_IN input)
 	wvp = mul(World, View);
 	wvp = mul(wvp, Projection);
     output.pos = mul(input.pos, wvp);
+#ifdef FELT_SHADOWS
+    output.worldXZ = mul(input.pos, World).xz;
+#endif
 	
 	// 光源を反映した頂点色の計算
 	// 法線ベクトルの変換と正規化を行う

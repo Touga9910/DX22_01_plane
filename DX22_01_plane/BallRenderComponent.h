@@ -33,6 +33,7 @@ public:
     /// ボールの環境反射を描画するかどうかを設定する。
     /// </summary>
     void SetEnvironmentReflectionEnabled(bool enabled) { m_EnvironmentEnabled = enabled; }
+    bool IsModelReady() const { return m_RenderReady; }
     void BeginDraw();
     void DrawMesh(const DirectX::SimpleMath::Matrix& worldMatrix);
 
