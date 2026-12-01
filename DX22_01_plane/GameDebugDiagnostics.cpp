@@ -10,12 +10,44 @@
 #include "PlayerBallData.h"
 #include "imgui/imgui.h"
 
+#if defined(_DEBUG)
+#include "Camera.h"
+#endif
+
 #pragma execution_character_set("utf-8")
 
 #include <algorithm>
 
 namespace
 {
+#if defined(_DEBUG)
+	void DrawBattleCameraControls(Game& game, const std::vector<PlayerBall*>& players)
+	{
+		if (game.GetCurrentSceneType() != SceneType::Battle || game.IsClearRewardActive() ||
+			!ImGui::CollapsingHeader("カメラ角度", ImGuiTreeNodeFlags_DefaultOpen)) return;
+
+		Camera& camera = GameRuntime::MainCamera();
+		auto angles = camera.GetDebugBattleAngles();
+		const bool dragging = game.GetBattleState() == BattleState::AimingPower ||
+			(!players.empty() && players.front() && players.front()->IsPowerDragging());
+		ImGui::TextDisabled("X の 0° は真上");
+		ImGui::BeginDisabled(dragging);
+		const auto sliderFlags = ImGuiSliderFlags_AlwaysClamp;
+		bool changed = ImGui::SliderFloat("X 回転（ピッチ）", &angles.pitch,
+			-Camera::DebugPitchLimit, Camera::DebugPitchLimit, "%.1f°", sliderFlags);
+		changed |= ImGui::SliderFloat("Y 回転（ヨー）", &angles.yaw,
+			-Camera::DebugRotationLimit, Camera::DebugRotationLimit, "%.1f°", sliderFlags);
+		changed |= ImGui::SliderFloat("Z 回転（ロール）", &angles.roll,
+			-Camera::DebugRotationLimit, Camera::DebugRotationLimit, "%.1f°", sliderFlags);
+		if (changed) camera.SetDebugBattleAngles(angles);
+		ImGui::BeginDisabled(!camera.HasDebugBattleAngles());
+		if (ImGui::Button("プリセットに戻す")) camera.ResetDebugBattleAngles();
+		ImGui::EndDisabled();
+		ImGui::EndDisabled();
+		ImGui::Separator();
+	}
+#endif
+
 	/// <summary>
 	/// 戦闘状態をデバッグ表示用の名前に変換する。
 	/// </summary>
@@ -102,6 +134,9 @@ void GameDebugController::DrawDiagnostics(Game& game)
 		GameRuntime::World().GetComponents<PlayerBall>();
 	const std::vector<EnemyBall*> enemies =
 		GameRuntime::World().GetComponents<EnemyBall>();
+#if defined(_DEBUG)
+	DrawBattleCameraControls(game, players);
+#endif
 	ImGui::Text("Heavy Stacks: %d", game.GetHeavyCollisionCount());
 	ImGui::Text("Pierce Stacks: %d", game.GetPierceTraceState().stackCount);
 	ImGui::Text("Pierce Trace: %d / %d",

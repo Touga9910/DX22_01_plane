@@ -3,6 +3,10 @@
 #include "Application.h"
 #include "BattleViewportLayout.h"
 
+#if defined(_DEBUG)
+#include <optional>
+#endif
+
 using namespace DirectX::SimpleMath;
 
 namespace
@@ -11,6 +15,9 @@ namespace
 	// side so existing Camera storage remains compatible.
 	bool battleViewOblique = false;
 	Camera::Viewport battleViewport;
+#if defined(_DEBUG)
+	std::optional<Camera::BattleCameraAngles> debugBattleAngles;
+#endif
 }
 
 /// <summary>
@@ -35,6 +42,9 @@ void Camera::Init()
 {
 	battleViewOblique = false;
 	battleViewport = {};
+#if defined(_DEBUG)
+	ResetDebugBattleAngles();
+#endif
 	m_Position = Vector3(0.0f, 20.0f, -50.0f);	// カメラがどの位置にいるのか （X,Y,Z）
 	m_Target = Vector3(0.0f, 0.0f, 0.0f);		// カメラがどの座標に向いているのか ＝ 中心点がどこなのか（X,Y,Z）
 	m_CameraDirection = 3.14f;
@@ -78,7 +88,40 @@ bool Camera::IsBattleViewOblique() const noexcept
 void Camera::ToggleBattleView() noexcept
 {
 	battleViewOblique = !battleViewOblique;
+#if defined(_DEBUG)
+	ResetDebugBattleAngles();
+#endif
 }
+
+#if defined(_DEBUG)
+Camera::BattleCameraAngles Camera::GetDebugBattleAngles() const noexcept
+{
+	const float presetPitch = battleViewOblique ? 90.0f - BattleViewportLayout::ObliqueElevationDegrees : 0.0f;
+	return debugBattleAngles.value_or(BattleCameraAngles{presetPitch});
+}
+
+void Camera::SetDebugBattleAngles(const BattleCameraAngles& angles) noexcept
+{
+	const auto current = GetDebugBattleAngles();
+	const auto clampAngle = [](float angle, float limit, float fallback) {
+		return std::isfinite(angle) ? std::clamp(angle, -limit, limit) : fallback;
+	};
+	debugBattleAngles = BattleCameraAngles{
+		clampAngle(angles.pitch, DebugPitchLimit, current.pitch),
+		clampAngle(angles.yaw, DebugRotationLimit, current.yaw),
+		clampAngle(angles.roll, DebugRotationLimit, current.roll)};
+}
+
+void Camera::ResetDebugBattleAngles() noexcept
+{
+	debugBattleAngles.reset();
+}
+
+bool Camera::HasDebugBattleAngles() const noexcept
+{
+	return debugBattleAngles.has_value();
+}
+#endif
 
 Camera::Viewport Camera::GetViewport() const noexcept
 {
@@ -98,10 +141,29 @@ void Camera::UpdateBattleView()
 		if (count == 1) battleViewport = {viewport.TopLeftX, viewport.TopLeftY, viewport.Width, viewport.Height};
 	}
 	const auto viewport = GetViewport();
-	const auto layout = BattleViewportLayout::Calculate(viewport.width, viewport.height,
-		battleViewOblique, viewport.y);
-	const Vector3 up(0.0f, layout.cameraElevationCos, layout.cameraElevationSin);
-	const Vector3 eyeDirection(0.0f, layout.cameraElevationSin, -layout.cameraElevationCos);
+	auto layout = BattleViewportLayout::Calculate(viewport.width, viewport.height, battleViewOblique, viewport.y);
+	Vector3 up(0.0f, layout.cameraElevationCos, layout.cameraElevationSin);
+	Vector3 eyeDirection(0.0f, layout.cameraElevationSin, -layout.cameraElevationCos);
+#if defined(_DEBUG)
+	if (debugBattleAngles)
+	{
+		const float pitch = DirectX::XMConvertToRadians(debugBattleAngles->pitch);
+		const float yaw = DirectX::XMConvertToRadians(debugBattleAngles->yaw);
+		const float roll = DirectX::XMConvertToRadians(debugBattleAngles->roll);
+		const float sinPitch = std::sin(pitch), cosPitch = std::cos(pitch);
+		const float sinYaw = std::sin(yaw), cosYaw = std::cos(yaw);
+		const Vector3 forward(sinYaw * sinPitch, -cosPitch, cosYaw * sinPitch);
+		const Vector3 unrolledRight(cosYaw, 0.0f, -sinYaw);
+		const Vector3 unrolledUp(sinYaw * cosPitch, sinPitch, cosYaw * cosPitch);
+		const float sinRoll = std::sin(roll), cosRoll = std::cos(roll);
+		const Vector3 right = unrolledRight * cosRoll - unrolledUp * sinRoll;
+		up = unrolledUp * cosRoll + unrolledRight * sinRoll;
+		eyeDirection = -forward;
+		const float centerSlope = -layout.cameraCenterOffset / layout.cameraDistance;
+		layout = BattleViewportLayout::CalculateForAxes(viewport.width, viewport.height, viewport.y,
+			{right.x, right.y, right.z}, {up.x, up.y, up.z}, {forward.x, forward.y, forward.z}, centerSlope);
+	}
+#endif
 	const Vector3 tableCenter(0.0f, TableConfig::FIELD_HEIGHT, 0.0f);
 	const Vector3 target = tableCenter + m_Target + up * layout.cameraCenterOffset;
 	m_Position = target + eyeDirection * layout.cameraDistance;

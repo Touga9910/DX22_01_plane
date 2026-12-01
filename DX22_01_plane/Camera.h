@@ -63,6 +63,18 @@ public:
 
 	bool IsBattleViewOblique() const noexcept;
 	void ToggleBattleView() noexcept;
+#if defined(_DEBUG)
+	struct BattleCameraAngles
+	{
+		float pitch = 0.0f, yaw = 0.0f, roll = 0.0f;
+	};
+	static constexpr float DebugPitchLimit = 80.0f;
+	static constexpr float DebugRotationLimit = 180.0f;
+	BattleCameraAngles GetDebugBattleAngles() const noexcept;
+	void SetDebugBattleAngles(const BattleCameraAngles& angles) noexcept;
+	void ResetDebugBattleAngles() noexcept;
+	bool HasDebugBattleAngles() const noexcept;
+#endif
 	void UpdateBattleView();
 	Viewport GetViewport() const noexcept;
 	DirectX::SimpleMath::Matrix GetProjectionMatrix() const;

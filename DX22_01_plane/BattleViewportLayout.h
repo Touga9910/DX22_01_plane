@@ -3,8 +3,10 @@
 #include "TableConfig.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 // Keeps the battle table inside the screen area below the persistent top HUD.
 // The camera still renders to the full viewport, so picking and prediction keep
@@ -12,6 +14,7 @@
 struct BattleViewportLayout
 {
 	static constexpr float VerticalFieldOfViewDegrees = 45.0f;
+	static constexpr float ObliqueElevationDegrees = 65.0f;
 	static constexpr float NearPlane = 1.0f;
 	static constexpr float FarPlane = 1000.0f;
 
@@ -32,6 +35,26 @@ struct BattleViewportLayout
 	static BattleViewportLayout Calculate(float width, float height,
 		bool oblique = false, float viewportTop = 0.0f) noexcept
 	{
+		constexpr float radiansPerDegree = 3.14159265358979323846f / 180.0f;
+		constexpr float elevation = ObliqueElevationDegrees * radiansPerDegree;
+		const float elevationSin = oblique ? std::sin(elevation) : 1.0f;
+		const float elevationCos = oblique ? std::cos(elevation) : 0.0f;
+		auto result = CalculateForAxes(width, height, viewportTop,
+			{1.0f, 0.0f, 0.0f}, {0.0f, elevationCos, elevationSin},
+			{0.0f, -elevationSin, elevationCos});
+		result.cameraElevationSin = elevationSin;
+		result.cameraElevationCos = elevationCos;
+		return result;
+	}
+
+	/// <summary>
+	/// 視点の軸に合わせて台の八隅を投影し、必要な距離と上下の位置を求める。
+	/// </summary>
+	static BattleViewportLayout CalculateForAxes(float width, float height, float viewportTop,
+		const std::array<float, 3>& right, const std::array<float, 3>& up,
+		const std::array<float, 3>& forward,
+		std::optional<float> fixedCenterSlope = std::nullopt) noexcept
+	{
 		BattleViewportLayout result{};
 		result.viewportWidth = (std::max)(1.0f, width);
 		result.viewportHeight = (std::max)(1.0f, height);
@@ -45,12 +68,6 @@ struct BattleViewportLayout
 		result.stageBottom = result.viewportHeight - result.stagePadding;
 
 		constexpr float radiansPerDegree = 3.14159265358979323846f / 180.0f;
-		if (oblique)
-		{
-			constexpr float elevation = 65.0f * radiansPerDegree;
-			result.cameraElevationSin = std::sin(elevation);
-			result.cameraElevationCos = std::cos(elevation);
-		}
 		const float tanHalfFov = std::tan(VerticalFieldOfViewDegrees * radiansPerDegree * 0.5f);
 		const float topSlope = (1.0f - 2.0f * result.stageTop / result.viewportHeight) * tanHalfFov;
 		const float bottomSlope = (1.0f - 2.0f * result.stageBottom / result.viewportHeight) * tanHalfFov;
@@ -61,21 +78,37 @@ struct BattleViewportLayout
 		// have different perspective scale in the tilted view.
 		constexpr float halfWidth = TableConfig::TABLE_OUTER_WIDTH * 0.5f + 2.0f;
 		constexpr float halfDepth = TableConfig::TABLE_OUTER_DEPTH * 0.5f + 2.0f;
-		float nearestDepthOffset = (std::numeric_limits<float>::max)();
+		float widthDistance = 0.0f;
 		float topConstraint = -(std::numeric_limits<float>::max)();
 		float bottomConstraint = (std::numeric_limits<float>::max)();
-		for (float y : {-4.0f, 4.0f})
+		for (float x : {-halfWidth, halfWidth})
 		{
-			for (float z : {-halfDepth, halfDepth})
+			for (float y : {-4.0f, 4.0f})
 			{
-				const float depthOffset = -y * result.cameraElevationSin + z * result.cameraElevationCos;
-				const float vertical = y * result.cameraElevationCos + z * result.cameraElevationSin;
-				nearestDepthOffset = (std::min)(nearestDepthOffset, depthOffset);
-				topConstraint = (std::max)(topConstraint, vertical - topSlope * depthOffset);
-				bottomConstraint = (std::min)(bottomConstraint, vertical - bottomSlope * depthOffset);
+				for (float z : {-halfDepth, halfDepth})
+				{
+					const auto component = [&](const std::array<float, 3>& axis) {
+						return x * axis[0] + y * axis[1] + z * axis[2];
+					};
+					const float depthOffset = component(forward);
+					const float vertical = component(up);
+					const float horizontal = std::abs(component(right));
+					widthDistance = (std::max)(widthDistance,
+						(std::max)(horizontal / sideSlope, NearPlane) - depthOffset);
+					topConstraint = (std::max)(topConstraint, vertical - topSlope * depthOffset);
+					bottomConstraint = (std::min)(bottomConstraint, vertical - bottomSlope * depthOffset);
+				}
 			}
 		}
-		const float widthDistance = halfWidth / sideSlope - nearestDepthOffset;
+		if (fixedCenterSlope)
+		{
+			// Keep the table center at the screen position of the starting preset.
+			const float topDistance = topConstraint / (topSlope - *fixedCenterSlope);
+			const float bottomDistance = -bottomConstraint / (*fixedCenterSlope - bottomSlope);
+			result.cameraDistance = (std::max)({80.0f, widthDistance, topDistance, bottomDistance});
+			result.cameraCenterOffset = -*fixedCenterSlope * result.cameraDistance;
+			return result;
+		}
 		const float heightDistance = (topConstraint - bottomConstraint) / (topSlope - bottomSlope);
 		result.cameraDistance = (std::max)({80.0f, widthDistance, heightDistance});
 		const float minOffset = topConstraint - topSlope * result.cameraDistance;
