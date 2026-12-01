@@ -8,8 +8,6 @@
 #include "UiText.h"
 #include "imgui/imgui.h"
 
-#include <cstdio>
-
 /// <summary>
 /// 休憩所シーンを生成し、初期化処理を呼び出す。
 /// </summary>
@@ -26,6 +24,22 @@ RestSiteScene::~RestSiteScene()
 	Uninit();
 }
 
+std::unique_ptr<Scene> RestSiteScene::Create()
+{
+	return std::make_unique<RestSiteScene>();
+}
+
+bool RestSiteScene::HasUsedAction() const
+{
+	return m_ActionUsed;
+}
+
+void RestSiteScene::MarkActionUsed()
+{
+	m_ActionUsed = true;
+	m_Message.clear();
+}
+
 /// <summary>
 /// 休憩所シーンの初期化の呼び出し口を提供する。関数本体は空。
 /// </summary>
@@ -39,12 +53,18 @@ void RestSiteScene::Init()
 /// </summary>
 void RestSiteScene::Update()
 {
-	if (m_UiState.modalOpen) return;
+	if (m_UiState.modalOpen || m_UiState.gallery.open) return;
 	const bool confirmedByUi = m_ConfirmedByUi;
 	m_ConfirmedByUi = false;
-	const bool confirmed = confirmedByUi || m_Menu.UpdateVertical(3);
-
 	const RestSiteViewSnapshot view = GameView::CaptureRestSite();
+	if (m_ActionUsed && !view.bossPreparation)
+	{
+		const bool leave = confirmedByUi ? m_Menu.GetIndex() == 2 : m_Menu.UpdateVertical(1);
+		if (leave) GameSceneCommands::LeaveRestSite();
+		return;
+	}
+
+	const bool confirmed = confirmedByUi || m_Menu.UpdateVertical(3);
 	const int ballCount = view.deckBallCount;
 	if (!confirmedByUi && m_Menu.GetIndex() == 1 && ballCount > 0)
 	{
@@ -80,7 +100,7 @@ void RestSiteScene::Update()
 		m_Message = UiText::RestAlreadyUsed;
 		return;
 	}
-	if (!confirmedByUi)
+	if (!confirmedByUi && (m_Menu.GetIndex() == 1 || view.bossPreparation))
 	{
 		m_UiState.requestedAction = m_Menu.GetIndex();
 		m_UiState.requestedIndex = m_SelectedBall;
@@ -92,12 +112,8 @@ void RestSiteScene::Update()
 		if (GameSceneCommands::RestHeal())
 		{
 			m_ActionUsed = true;
-			char message[128]{};
-			sprintf_s(
-				message,
-				UiText::RecoveredFormat,
-				view.restHealPercent);
-			m_Message = message;
+			const int recovered = GameView::CaptureRestSite().playerCurrentHp - view.playerCurrentHp;
+			m_Message = "HPを" + std::to_string(recovered) + "回復しました。";
 		}
 		else
 		{

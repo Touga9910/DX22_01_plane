@@ -1,4 +1,5 @@
 #pragma once
+#include "DeckGalleryPresentation.h"
 #include "RewardFieldLayout.h"
 #include <string>
 #include <vector>
@@ -45,5 +46,12 @@ struct ClearRewardPresentationIntent
 
 namespace ClearRewardUi
 {
-    ClearRewardPresentationIntent Draw(const ClearRewardPresentationModel& model, int& pendingPurchaseOfferIndex);
+    struct DeckState
+    {
+        DeckGalleryPresentation::State gallery;
+        DeckGalleryPresentation::Mode mode = DeckGalleryPresentation::Mode::Inspect;
+    };
+
+    ClearRewardPresentationIntent Draw(
+        const ClearRewardPresentationModel& model, int& pendingPurchaseOfferIndex, DeckState& deck);
 }

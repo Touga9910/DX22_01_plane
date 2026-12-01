@@ -308,6 +308,9 @@ void Game::UpdateClearReward()
 		ContinueAfterClearReward();
 		return;
 	}
+	// Modal controls own input, including when a mid-boss relic is waiting.
+	if (m_RewardState->IsModalOpen() && !confirmed) return;
+
 	if (m_RewardState->IsMidBossRelicSelectionActive())
 	{
 		const int offerCount = GetMidBossRelicOfferCount();
@@ -341,9 +344,6 @@ void Game::UpdateClearReward()
 		}
 		return;
 	}
-	// Arrow keys must not change the pending purchase/upgrade behind a modal.
-	if (m_RewardState->IsModalOpen() && !confirmed) return;
-
 	if (!confirmed)
 	{
 		if (Input::GetKeyTrigger(VK_UP) || Input::GetKeyTrigger(VK_W))

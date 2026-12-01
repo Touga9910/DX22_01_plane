@@ -17,6 +17,7 @@ namespace
     ImVec2 detailTermCenter;
     ClearRewardPresentationModel model;
     int pending=-1;
+    ClearRewardUi::DeckState deck;
     /// <summary>
     /// 指定したマウス入力で報酬画面を一フレーム進め、描画時に返された操作をモデルに反映する。
     /// </summary>
@@ -27,7 +28,7 @@ namespace
         io.AddMouseButtonEvent(button,down);
         grayRegions=grayIcons=0;
         ImGui::NewFrame();
-        const auto intent=ClearRewardUi::Draw(model,pending);
+        const auto intent=ClearRewardUi::Draw(model,pending,deck);
         ImGui::Render();
         model.selectedRewardIndex=intent.selectedRewardIndex;
         model.selectedRewardBallIndex=intent.selectedRewardBallIndex;
@@ -41,6 +42,15 @@ namespace
         Frame(x,y,false,button);
         Frame(x,y,true,button);
         return Frame(x,y,false,button);
+    }
+    ClearRewardPresentationIntent Key(ImGuiKey key)
+    {
+        auto& io = ImGui::GetIO();
+        io.AddKeyEvent(key, true);
+        const auto intent = Frame();
+        io.AddKeyEvent(key, false);
+        Frame();
+        return intent;
     }
     /// <summary>
     /// 指定した確認画面の表示位置を確定し、左右いずれかのボタンをクリックする。
@@ -91,6 +101,7 @@ namespace BallCardPresentation
     /// グレー表示として要求された球アイコンを数える。
     /// </summary>
     void DrawBallIcon(const PlayerBallData&,const ImVec2&,const ImVec2&,bool gray) { grayIcons+=gray; }
+    void DrawBallCardArtwork(const PlayerBallData&, int, const ImVec2&, const ImVec2&, bool) {}
     /// <summary>
     /// 球の詳細画面のテスト表示を描画し、説明項目を操作できる位置を記録する。
     /// </summary>
@@ -133,8 +144,14 @@ int main()
     state.Prepare("next");
     state.MarkChosen(2,0,"gold");
     assert(state.IsChosen() && !state.IsReadyToContinue());
+    state.RequestConfirmation();
     state.MarkChosen(0,1,"ball");
     assert(state.IsChosen() && state.IsReadyToContinue()); // MCP order also preserves bonus
+    assert(!state.ConsumeConfirmationRequest()); // an external choice supersedes a pending click
+    state.StartMidBossRelicSelection(true);
+    state.RequestConfirmation();
+    state.FinishMidBossRelicSelection();
+    assert(!state.ConsumeConfirmationRequest());
 
     ImGui::CreateContext();
     auto& io=ImGui::GetIO();
@@ -144,6 +161,11 @@ int main()
     PlayerBallData balls[3];
     model.playerMoney=60; model.extraMoneyAmount=10;
     model.newBallOffers={&balls[0],&balls[1],&balls[2]};
+    balls[0].definitionId = "player_heavy";
+    balls[0].instanceId = 1;
+    balls[0].status.mass = 4.0f;
+    balls[0].upgradeTable[0] = balls[0].status;
+    balls[0].upgradeTable[0].mass = 5.0f;
     model.upgradeTargets={{&balls[0],15}};
     for (int i=0;i<3;++i) Frame();
     Frame(320,320); Frame(320,320);
@@ -178,14 +200,35 @@ int main()
     intent=Click(1000,670);
     assert(intent.confirm && intent.selectedRewardIndex==2); // gold is immediate
 
+    intent=Click(1150,118);
+    assert(intent.modalOpen && !intent.confirm && deck.mode == DeckGalleryPresentation::Mode::Inspect);
+    intent=Key(ImGuiKey_Enter);
+    assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == 0);
+    assert(!Key(ImGuiKey_Backspace).confirm);
+    intent=Key(ImGuiKey_Backspace);
+    assert(!intent.modalOpen && !intent.confirm); // viewing never takes a reward
+
     intent=Click(400,670);
-    assert(intent.modalOpen && !intent.confirm);
-    intent=PopupButton("強化するボールを選択###reward_upgrade_targets",true);
+    assert(intent.modalOpen && !intent.confirm && deck.mode == DeckGalleryPresentation::Mode::Upgrade);
+    intent=Key(ImGuiKey_Enter);
+    assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == 0);
+    intent=Key(ImGuiKey_Backspace);
+    assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == -1);
+    intent=Key(ImGuiKey_Backspace);
     assert(!intent.confirm && !intent.modalOpen); // cancel costs nothing
     intent=Click(400,670);
     assert(intent.modalOpen);
-    intent=PopupButton("強化するボールを選択###reward_upgrade_targets",false);
+    assert(!Key(ImGuiKey_Enter).confirm);
+    intent=Key(ImGuiKey_Enter);
     assert(intent.confirm && intent.selectedRewardIndex==1 && intent.selectedRewardBallIndex==0);
+
+    intent=Click(400,670);
+    assert(intent.modalOpen && !Key(ImGuiKey_Enter).confirm);
+    model.playerMoney=14;
+    intent=Key(ImGuiKey_Enter);
+    assert(intent.modalOpen && !intent.confirm); // a newly unaffordable upgrade cannot be confirmed
+    Key(ImGuiKey_Backspace);
+    assert(!Key(ImGuiKey_Backspace).modalOpen);
 
     // Bonus-first flow: disable only the bonus, keeping purchase and details usable.
     model.playerMoney=60; model.rewardBallAcquired=false; model.clearRewardChosen=false;
@@ -212,7 +255,8 @@ int main()
     model.clearRewardChosen=false; model.rewardBallAcquired=false;
     intent=Click(400,670);
     assert(intent.modalOpen && !intent.confirm);
-    intent=PopupButton("強化するボールを選択###reward_upgrade_targets",false);
+    assert(!Key(ImGuiKey_Enter).confirm);
+    intent=Key(ImGuiKey_Enter);
     assert(intent.confirm && intent.selectedRewardIndex==1);
     model.clearRewardChosen=true;
     intent=Click(1000,670);
@@ -244,6 +288,12 @@ int main()
     relic.name="Relic"; relic.description="Description";
     model.midBossRelicSelectionActive=true; model.clearRewardChosen=false;
     model.relicOffers={&relic};
+    intent=Click(1150,118);
+    assert(intent.modalOpen && !intent.confirm);
+    intent=Key(ImGuiKey_Enter);
+    assert(intent.modalOpen && !intent.confirm); // inspecting a card does not accept the hidden relic
+    Key(ImGuiKey_Backspace);
+    assert(!Key(ImGuiKey_Backspace).modalOpen);
     intent=Click(320,320);
     assert(!intent.confirm && !intent.modalOpen);
     intent=Click(720,874);
@@ -275,5 +325,5 @@ int main()
     intent=scaledClick(720,874);
     assert(intent.skip && !intent.confirm);
     ImGui::DestroyContext();
-    std::cout << "Reward order, persistent right-click details, purchase, bonus and skip passed\n";
+    std::cout << "Reward order, card gallery, upgrade confirmation, purchase, bonus and skip passed\n";
 }

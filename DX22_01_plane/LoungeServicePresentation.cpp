@@ -28,7 +28,7 @@ namespace
     {
         ui.Art("assets/UI/Lounge/services_background.png", 0, 0, 1672, 941, IM_COL32_WHITE, false);
         ui.Text(title, 420, 90, 832, 70, 48);
-        ui.Text(subtitle, 320, 164, 1032, 38, 24);
+        if (subtitle) ui.Text(subtitle, 320, 164, 1032, 38, 24);
         ui.Text("所持金", 1285, 104, 114, 38, 26, Gold);
         GoldUi::Draw(ImGui::GetWindowDrawList(), ui.At(1400, 102), money, 38*ui.scale, 30*ui.scale);
     }
@@ -78,6 +78,11 @@ namespace
         ImGui::SetNextWindowSize(ImVec2((std::min)(width,vp->WorkSize.x-32),(std::min)(height,vp->WorkSize.y-32)),ImGuiCond_Appearing);
         ImGui::SetNextWindowPos(ImVec2(vp->WorkPos.x+vp->WorkSize.x*.5f,vp->WorkPos.y+vp->WorkSize.y*.5f),ImGuiCond_Appearing,ImVec2(.5f,.5f));
     }
+    void OpenKeyboardPopup(const char* id)
+    {
+        ImGui::OpenPopup(id);
+        ImGui::SetNavCursorVisible(true);
+    }
     /// <summary>
     /// モーダルのボタンを状態に応じて描き、有効なクリックを返す。
     /// </summary>
@@ -118,41 +123,52 @@ namespace
         return -1;
     }
     /// <summary>
-    /// デッキから強化または削除するボールを選ぶモーダルを表示し、確定の有無を返す。
+    /// デッキから削除するボールを選ぶモーダルを表示し、確定の有無を返す。
     /// </summary>
-    bool DeckModal(const std::vector<const PlayerBallData*>& deck, LoungeServiceUi::State& state,bool upgrade,bool allowed,int price=0)
+    bool RemovalModal(const std::vector<const PlayerBallData*>& deck, LoungeServiceUi::State& state,bool allowed,int price)
     {
         bool confirmed=false;
         ModalSize(670,680);
         if(ImGui::BeginPopupModal(Deck,nullptr,ImGuiWindowFlags_NoSavedSettings))
         {
-            ImGui::TextUnformatted(upgrade?"強化するボールを1個選んでください。":"削除するボールを1個選んでください。");
-            if(!upgrade) ImGui::Text("削除費用：%d ゴールド",price);
+            ImGui::TextUnformatted("削除するボールを1個選んでください。");
+            ImGui::Text("削除費用：%d ゴールド",price);
             ImGui::BeginChild("deck_options",ImVec2(0,-115));
             for(int i=0;i<static_cast<int>(deck.size());++i)
             {
                 const auto* ball=deck[i]; if(!ball) continue;
                 ImGui::PushID(i);
-                ImGui::BeginDisabled(upgrade&&!ball->CanUpgrade());
                 if(PlayerBallUI::Select(*ball,i==state.deckIndex)) state.deckIndex=i;
                 if(i==state.deckIndex) ImGui::SetItemDefaultFocus();
-                ImGui::EndDisabled();
                 if(i==state.deckIndex)
-                {
-                    const auto description=upgrade?PlayerBallText::GetUpgradePreview(*ball):std::string(PlayerBallText::GetDescription(ball->definitionId));
-                    ImGui::TextWrapped("%s",description.c_str());
-                }
+                    ImGui::TextWrapped("%s",PlayerBallText::GetDescription(ball->definitionId));
                 ImGui::Separator(); ImGui::PopID();
             }
             ImGui::EndChild();
             const auto* selected=state.deckIndex>=0&&state.deckIndex<static_cast<int>(deck.size())?deck[state.deckIndex]:nullptr;
-            if(ModalButton(upgrade?"このボールを強化":"このボールを削除",allowed&&selected&&(!upgrade||selected->CanUpgrade())))
+            if(ModalButton("このボールを削除",allowed&&selected))
             { confirmed=true; ImGui::CloseCurrentPopup(); }
             ImGui::SameLine();
             if(ModalButton("戻る")) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
         return confirmed;
+    }
+
+    DeckGalleryPresentation::Intent DrawServiceDeck(
+        const char* id, const std::vector<const PlayerBallData*>& deck,
+        DeckGalleryPresentation::Mode mode, DeckGalleryPresentation::State& state)
+    {
+        using namespace DeckGalleryPresentation;
+        std::vector<Entry> entries;
+        entries.reserve(deck.size());
+        for (const auto* ball : deck)
+        {
+            const bool eligible = ball != nullptr &&
+                (mode == Mode::Inspect || ball->CanUpgrade());
+            entries.push_back({ball, eligible, 0});
+        }
+        return DeckGalleryPresentation::Draw(id, mode, entries, state);
     }
     /// <summary>
     /// モーダルの開閉状態を保存し、適用したスタイルを戻す。
@@ -169,6 +185,13 @@ namespace
 /// </summary>
 LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& state)
 {
+    if (state.gallery.open)
+    {
+        DrawServiceDeck("shop_deck_gallery", m.deck,
+            DeckGalleryPresentation::Mode::Inspect, state.gallery);
+        return {};
+    }
+
     Canvas ui("lounge_shop",1672,941,IM_COL32(20,24,22,255));
     Intent intent;
     Background(ui,"ショップ","所持金の範囲で、自由に購入できます。",m.money);
@@ -182,13 +205,14 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
         {
             state.pendingAction=requestedAction;
             state.pendingIndex=requestedIndex;
-            ImGui::OpenPopup(Purchase);
+            OpenKeyboardPopup(Purchase);
         }
         else if(requestedAction==1&&m.money>=m.removePrice&&static_cast<int>(m.deck.size())>m.minimumDeck)
         {
             state.deckIndex=FirstEligible(m.deck,requestedIndex,[](const auto&){return true;});
-            ImGui::OpenPopup(Deck);
+            OpenKeyboardPopup(Deck);
         }
+        else if(requestedAction==ShopInspectDeck&&!m.deck.empty()) state.gallery={true};
     }
     // The opening Enter/Space/A may still activate the previously focused card.
     // Keep that input from replacing the requested confirmation with another one.
@@ -251,7 +275,9 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
     ui.Text("ボール削除",300,800,195,38,26);
     GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(500,803),m.removePrice,32*ui.scale,26*ui.scale);
     if(ImGui::IsItemHovered()&&!canRemove) ImGui::SetTooltip("所持金が不足しているか、デッキが最低枚数です（最低%d個）。",m.minimumDeck);
-    ui.Text(m.message.empty()?"購入後も、続けて別の商品を選べます。":m.message.c_str(),650,785,500,75,23);
+    if(Button(ui,"inspect_deck","デッキ詳細",704,790,265,60,!m.deck.empty(),m.selectedAction==ShopInspectDeck))
+        state.gallery={true};
+    ui.Text(m.message.empty()?"購入後も、続けて別の商品を選べます。":m.message.c_str(),480,858,712,38,23);
     if(Button(ui,"leave_shop","マップへ戻る",1190,790,330,60,true,m.selectedAction==3)) intent.action=3;
     ui.Text("上下：行動 / 左右：商品 / Enter/Space/A・クリック：確認 / 右クリック：球詳細",350,750,972,30,22);
     ImGui::EndDisabled();
@@ -276,7 +302,7 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
         ImGui::EndPopup();
     }
     DetailModal(m.balls,state.detailIndex);
-    if(DeckModal(m.deck,state,false,canRemove,m.removePrice)) intent={1,state.deckIndex};
+    if(RemovalModal(m.deck,state,canRemove,m.removePrice)) intent={1,state.deckIndex};
     FinishModals(state);
     return intent;
 }
@@ -286,14 +312,30 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
 /// </summary>
 LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& state)
 {
+    if (state.gallery.open && !m.used)
+    {
+        const auto gallery = DrawServiceDeck("rest_deck_gallery", m.deck,
+            DeckGalleryPresentation::Mode::Upgrade, state.gallery);
+        return gallery.confirmedIndex < 0 ? Intent{} : Intent{1, gallery.confirmedIndex};
+    }
+    if (m.used) state.gallery = {};
+
     Canvas ui("lounge_rest",1672,941,IM_COL32(20,24,22,255));
     Intent intent;
-    Background(ui,m.bossPreparation?"最終準備":"休憩所",m.bossPreparation?"この休憩の後、最終ボスへ。":"キューを置いて、ひと息。",m.money);
+    Background(ui,m.bossPreparation?"最終準備":"休憩所",m.bossPreparation?"この休憩の後、最終ボスへ。":nullptr,m.money);
     ui.Text(("HP "+std::to_string(m.hp)+" / "+std::to_string(m.maxHp)).c_str(),125,106,270,42,30,Cream,false);
     auto* draw=ImGui::GetWindowDrawList();
     draw->AddRectFilled(ui.At(125,161),ui.At(395,177),Brown,5*ui.scale);
     const float ratio=m.maxHp>0?std::clamp(static_cast<float>(m.hp)/m.maxHp,0.0f,1.0f):0.0f;
     draw->AddRectFilled(ui.At(125,161),ui.At(125+270*ratio,177),IM_COL32(164,57,54,255),5*ui.scale);
+    if (m.used && !m.bossPreparation)
+    {
+        ui.Art("assets/UI/Lounge/service_coffee.png",646,245,380,255);
+        ui.Text(m.message.empty()?"休憩を終えました。":m.message.c_str(),278,542,1116,120,42);
+        if (Button(ui,"leave_rest","焚火を離れる",1300,820,260,56,true,true)) intent.action=2;
+        return intent;
+    }
+
     ui.Art("assets/UI/Lounge/service_coffee.png",340,238,340,210);
     ui.Art("assets/UI/Lounge/service_anvil.png",1000,238,310,210);
     for(int i=0;i<2;++i)
@@ -304,7 +346,9 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& stat
     }
     ui.Text("休息",290,470,450,58,43,Brown);
     ui.Text("HPを回復する",290,537,450,40,27,Brown);
-    ui.Text(("+"+std::to_string(m.healAmount)+" HP").c_str(),290,584,450,52,42,IM_COL32(25,93,60,255));
+    const int healAmount = m.bossPreparation ? m.healAmount
+        : (std::min)(m.healAmount, (std::max)(0, m.maxHp - m.hp));
+    ui.Text(("+"+std::to_string(healAmount)+" HP").c_str(),290,584,450,52,42,IM_COL32(25,93,60,255));
     ui.Text("ボール強化",932,470,450,58,40,Brown);
     ui.Text("所持ボールを1個強化する",932,537,450,40,27,Brown);
     ui.Text("UP",932,584,450,52,37,IM_COL32(145,107,44,255));
@@ -312,42 +356,49 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& stat
     draw->AddLine(ui.At(836,420),ui.At(836,525),Gold,ui.scale);
     draw->AddLine(ui.At(836,630),ui.At(836,727),Gold,ui.scale);
     const bool canUpgrade=!m.used&&std::any_of(m.deck.begin(),m.deck.end(),[](const auto* b){return b&&b->CanUpgrade();});
+    const bool canHeal=!m.used&&m.canHeal;
     const int requestedAction=std::exchange(state.requestedAction,-1);
     const int requestedIndex=std::exchange(state.requestedIndex,-1);
     if(!state.modalOpen)
     {
-        if(requestedAction==0&&!m.used&&m.canHeal) ImGui::OpenPopup(Heal);
+        if(requestedAction==0&&m.bossPreparation&&canHeal) OpenKeyboardPopup(Heal);
         else if(requestedAction==1&&canUpgrade)
         {
-            state.deckIndex=FirstEligible(m.deck,requestedIndex,[](const auto& b){return b.CanUpgrade();});
-            ImGui::OpenPopup(Deck);
+            state.gallery={true};
+            state.gallery.focusedIndex=FirstEligible(m.deck,requestedIndex,[](const auto& b){return b.CanUpgrade();});
         }
     }
     ImGui::BeginDisabled(requestedAction>=0);
-    if(Button(ui,"rest_heal",m.used?"利用済み":"選択する",350,658,330,54,!m.used&&m.canHeal)) ImGui::OpenPopup(Heal);
+    if(Button(ui,"rest_heal",m.used?"利用済み":m.bossPreparation?"選択する":"休む",350,658,330,54,canHeal))
+    {
+        if(m.bossPreparation) ImGui::OpenPopup(Heal);
+        else intent.action=0;
+    }
     if(Button(ui,"rest_upgrade",m.used?"利用済み":"選択する",992,658,330,54,canUpgrade))
     {
-        state.deckIndex=FirstEligible(m.deck,state.deckIndex,[](const auto& b){return b.CanUpgrade();});
-        ImGui::OpenPopup(Deck);
+        state.gallery={true};
+        state.gallery.focusedIndex=FirstEligible(m.deck,0,[](const auto& b){return b.CanUpgrade();});
     }
     ui.Text(m.used?"休憩は利用済みです。次へ進めます。":"どちらか1つだけ選べます",320,765,1032,43,32);
     ui.Text(m.message.empty()?(m.used?"回復・強化は、これ以上利用できません。":"選択すると、もう一方は利用できません。"):m.message.c_str(),400,815,790,42,23);
     const bool canLeave=m.used||!m.availableBenefit;
-    if(Button(ui,"leave_rest","次へ進む",1300,820,260,56,canLeave,m.selectedAction==2)) intent.action=2;
+    if(Button(ui,"leave_rest",m.bossPreparation?"次へ進む":"焚火を離れる",1300,820,260,56,canLeave,m.selectedAction==2)) intent.action=2;
     if(ImGui::IsItemHovered()&&!canLeave) ImGui::SetTooltip("回復か強化を1つ選んでから進みます。");
-    ui.Text("上下：選択 / Enter/Space/A・クリック：内容を確認",125,848,600,32,22,Cream,false);
+    ui.Text(m.bossPreparation?"上下：選択 / Enter/Space/A・クリック：内容を確認":"上下：選択 / Enter/Space/A・クリック：決定",125,848,600,32,22,Cream,false);
     ImGui::EndDisabled();
     ModalStyle();
-    ModalSize(540,250);
-    if(ImGui::BeginPopupModal(Heal,nullptr,ImGuiWindowFlags_NoSavedSettings))
+    if(m.bossPreparation)
     {
-        ImGui::Text("HPを%d回復します（最大HPの%d%%）。",m.healAmount,m.healPercent);
-        ImGui::TextUnformatted("この休憩所では、ボール強化を選べなくなります。");
-        if(ModalButton("休息する",!m.used&&m.canHeal)) { intent.action=0; ImGui::CloseCurrentPopup(); }
-        ImGui::SameLine(); if(ModalButton("戻る")) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
+        ModalSize(540,250);
+        if(ImGui::BeginPopupModal(Heal,nullptr,ImGuiWindowFlags_NoSavedSettings))
+        {
+            ImGui::Text("HPを%d回復します（最大HPの%d%%）。",m.healAmount,m.healPercent);
+            ImGui::TextUnformatted("この休憩所では、ボール強化を選べなくなります。");
+            if(ModalButton("休息する",canHeal)) { intent.action=0; ImGui::CloseCurrentPopup(); }
+            ImGui::SameLine(); if(ModalButton("戻る")) ImGui::CloseCurrentPopup();
+            ImGui::EndPopup();
+        }
     }
-    if(DeckModal(m.deck,state,true,canUpgrade)) intent={1,state.deckIndex};
     FinishModals(state);
     return intent;
 }

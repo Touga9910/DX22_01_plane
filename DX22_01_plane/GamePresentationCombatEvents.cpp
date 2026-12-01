@@ -41,6 +41,8 @@ void GamePresentation::OnBattleStarted(bool firstBattleOfRun)
 	m_ImpactFlashCooldown = 0.0f;
 	m_CameraShakeCooldown = 0.0f;
 	m_DeckListOpen = false;
+	m_BattleDeckGallery = {};
+	m_RewardDeckGallery = {};
 	m_RelicListOpen = false;
 	if (firstBattleOfRun)
 	{

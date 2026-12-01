@@ -130,6 +130,10 @@ namespace BallCardPresentation
         const std::string path=std::string("assets/UI/Cards/")+file;
         IllustratedUi::Image(ImGui::GetWindowDrawList(),path.c_str(),p,ImVec2(p.x+size.x,p.y+size.y),IM_COL32_WHITE,true,gray);
     }
+    void DrawBallCardArtwork(const PlayerBallData& ball,int,const ImVec2& p,const ImVec2& size,bool)
+    {
+        DrawBallIcon(ball,p,size);
+    }
     /// <summary>
     /// 球の名前と説明を詳細画面に表示する。
     /// </summary>

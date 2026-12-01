@@ -35,6 +35,7 @@
   <ItemGroup>
     <ClCompile Include="test_clear_reward_ui.cpp" />
     <ClCompile Include="../GameRewardPresentation.cpp" />
+    <ClCompile Include="../DeckGalleryPresentation.cpp" />
     <ClCompile Include="../IllustratedUiCanvas.cpp" />
     <ClCompile Include="../GameRewardState.cpp" />
     <ClCompile Include="../imgui/imgui.cpp" />

@@ -5,7 +5,6 @@
 #include "IllustratedUi.h"
 #include "PlayerBallData.h"
 #include "PlayerBallText.h"
-#include "PlayerBallUI.h"
 #include "UiText.h"
 #include "imgui/imgui.h"
 
@@ -18,20 +17,59 @@ namespace
 {
     constexpr const char* PurchasePopup = "ボールの購入###reward_purchase_confirm";
     constexpr const char* DetailPopup = "ボール詳細###reward_ball_details";
-    constexpr const char* UpgradePopup = "強化するボールを選択###reward_upgrade_targets";
 }
 
 /// <summary>
 /// クリア報酬の候補と確認画面を描画し、選択や購入などの操作結果を返す。
 /// </summary>
 ClearRewardPresentationIntent ClearRewardUi::Draw(
-    const ClearRewardPresentationModel& model, int& pendingPurchaseOfferIndex)
+    const ClearRewardPresentationModel& model, int& pendingPurchaseOfferIndex, DeckState& deck)
 {
     using namespace IllustratedUi;
+    using DeckGalleryPresentation::Mode;
     ClearRewardPresentationIntent intent{
         model.selectedRelicOfferIndex, model.selectedRewardIndex,
         model.selectedRewardBallIndex, false,
     };
+    const bool relics = model.midBossRelicSelectionActive;
+    const bool chosen = model.clearRewardChosen;
+    const auto canUpgrade = [&](const ClearRewardBallView& target)
+    {
+        return target.ball && target.upgradeCost >= 0 && target.upgradeCost <= model.playerMoney;
+    };
+    const auto drawGallery = [&]()
+    {
+        const bool upgrading = deck.mode == Mode::Upgrade;
+        std::vector<DeckGalleryPresentation::Entry> entries;
+        entries.reserve(model.upgradeTargets.size());
+        for (const auto& target : model.upgradeTargets)
+        {
+            entries.push_back({target.ball, !upgrading || canUpgrade(target),
+                upgrading ? target.upgradeCost : -1});
+        }
+        const auto gallery = DeckGalleryPresentation::Draw(
+            "##reward_deck_gallery", deck.mode, entries, deck.gallery, model.playerMoney);
+        const int index = gallery.confirmedIndex;
+        if (upgrading && index >= 0 && index < static_cast<int>(model.upgradeTargets.size()) &&
+            canUpgrade(model.upgradeTargets[index]))
+        {
+            intent.selectedRewardIndex = 1;
+            intent.selectedRewardBallIndex = index;
+            intent.confirm = true;
+        }
+        intent.modalOpen = deck.gallery.open;
+    };
+    if (deck.gallery.open)
+    {
+        // The reward can also be completed by a non-UI caller between frames.
+        if (deck.mode != Mode::Upgrade || (!chosen && !relics))
+        {
+            drawGallery();
+            return intent;
+        }
+        deck.gallery = {};
+    }
+
     Canvas ui("clear_reward_art", RewardFieldLayout::CanvasWidth, RewardFieldLayout::CanvasHeight, IM_COL32(0, 0, 0, 72));
     if (model.fieldBounds.valid)
     {
@@ -47,8 +85,17 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     panel->AddRect(ui.At(106, 64), ui.At(1336, 946), IM_COL32(88, 100, 72, 255), 12 * ui.scale);
     panel->AddLine(ui.At(220, 223), ui.At(1228, 223), IM_COL32(155, 124, 76, 110), ui.scale);
     ui.Text("バトル報酬", 190, 91, 1050, 58, 40);
-    const bool relics = model.midBossRelicSelectionActive;
-    const bool chosen = model.clearRewardChosen;
+    const bool deckClicked = ui.Hit("reward_deck", 1061, 98, 214, 44);
+    panel->AddRectFilled(ui.At(1061, 98), ui.At(1275, 142), IM_COL32(32, 35, 31, 240), 7 * ui.scale);
+    ui.Highlight(1061, 98, 214, 44, false, ImGui::IsItemHovered());
+    ui.Text("デッキ詳細", 1061, 98, 214, 44, 23);
+    if (deckClicked)
+    {
+        deck.mode = Mode::Inspect;
+        deck.gallery = {true};
+        drawGallery();
+        return intent;
+    }
     const bool purchased = model.rewardBallAcquired && !relics;
     const bool keyboardConfirm = !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
         (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false));
@@ -120,8 +167,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         else ui.Text("候補がありません", x + 24, 360, 282, 48, 25, Ink);
     }
 
-    const bool upgradeAvailable = std::any_of(model.upgradeTargets.begin(), model.upgradeTargets.end(),
-        [&](const auto& item) { return item.ball && item.upgradeCost >= 0 && item.upgradeCost <= model.playerMoney; });
+    const bool upgradeAvailable = std::any_of(model.upgradeTargets.begin(), model.upgradeTargets.end(), canUpgrade);
     ui.Text(relics ? "レリックを1つ選択" : "追加報酬（強化・ゴールドから1つ）", 458, 553, 532, 43, 27);
     ui.Art("assets/UI/Lounge/reward_upgrade.png", 190, 612, 470, 127);
     const bool upgradeClicked = ui.Hit("upgrade_reward", 190, 612, 470, 127);
@@ -130,15 +176,14 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         (upgradeClicked || (keyboardConfirm && intent.selectedRewardIndex == 1)))
     {
         intent.selectedRewardIndex = 1;
-        const int selected = intent.selectedRewardBallIndex;
-        if (selected < 0 || selected >= static_cast<int>(model.upgradeTargets.size()) ||
-            !model.upgradeTargets[selected].ball || model.upgradeTargets[selected].upgradeCost < 0 ||
-            model.upgradeTargets[selected].upgradeCost > model.playerMoney)
-            for (int i = 0; i < static_cast<int>(model.upgradeTargets.size()); ++i)
-                if (model.upgradeTargets[i].ball && model.upgradeTargets[i].upgradeCost >= 0 &&
-                    model.upgradeTargets[i].upgradeCost <= model.playerMoney)
-                { intent.selectedRewardBallIndex = i; break; }
-        ImGui::OpenPopup(UpgradePopup);
+        deck.mode = Mode::Upgrade;
+        deck.gallery = {true};
+        const int focused = intent.selectedRewardBallIndex;
+        if (focused >= 0 && focused < static_cast<int>(model.upgradeTargets.size()) &&
+            canUpgrade(model.upgradeTargets[focused]))
+            deck.gallery.focusedIndex = focused;
+        drawGallery();
+        return intent;
     }
     ui.Highlight(190, 612, 470, 127, false, upgradeHovered && !chosen, upgradeAvailable && !relics && !chosen);
     if (upgradeHovered && !upgradeAvailable && !relics)
@@ -220,48 +265,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         ImGui::EndPopup();
     }
 
-    ImGui::SetNextWindowSize(ImVec2((std::min)(650.0f, ImGui::GetMainViewport()->WorkSize.x - 24),
-        (std::min)(640.0f, ImGui::GetMainViewport()->WorkSize.y - 24)), ImGuiCond_Appearing);
-    ImGui::SetNextWindowPos(ui.At(724, 530), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
-    if (ImGui::BeginPopupModal(UpgradePopup, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
-    {
-        ImGui::TextUnformatted("強化するボールを選択");
-        GoldUi::Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), model.playerMoney, 28, 22);
-        ImGui::Dummy(ImVec2(180, 34));
-        ImGui::BeginChild("upgrade_list", ImVec2(0, -58));
-        for (int i = 0; i < static_cast<int>(model.upgradeTargets.size()); ++i)
-        {
-            const auto& item = model.upgradeTargets[i];
-            if (!item.ball) continue;
-            ImGui::PushID(i);
-            const bool disabled = item.upgradeCost < 0 || item.upgradeCost > model.playerMoney;
-            ImGui::BeginDisabled(disabled);
-            if (PlayerBallUI::Select(*item.ball, i == intent.selectedRewardBallIndex)) intent.selectedRewardBallIndex = i;
-            ImGui::EndDisabled();
-            if (item.upgradeCost < 0) ImGui::TextUnformatted(UiText::BallAlreadyMax);
-            else
-            {
-                GoldUi::Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), item.upgradeCost, 25, 20);
-                ImGui::Dummy(ImVec2(150, 30));
-            }
-            if (i == intent.selectedRewardBallIndex) ImGui::TextWrapped("%s", PlayerBallText::GetUpgradePreview(*item.ball).c_str());
-            ImGui::Separator();
-            ImGui::PopID();
-        }
-        ImGui::EndChild();
-        const int selected = intent.selectedRewardBallIndex;
-        const bool canUpgrade = !chosen && selected >= 0 && selected < static_cast<int>(model.upgradeTargets.size()) &&
-            model.upgradeTargets[selected].ball && model.upgradeTargets[selected].upgradeCost >= 0 &&
-            model.upgradeTargets[selected].upgradeCost <= model.playerMoney;
-        ImGui::BeginDisabled(!canUpgrade);
-        if (ImGui::Button("強化する", ImVec2(220, 42)))
-        { intent.selectedRewardIndex = 1; intent.confirm = true; ImGui::CloseCurrentPopup(); }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (ImGui::Button("戻る", ImVec2(180, 42))) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-    }
-    intent.modalOpen = ImGui::IsPopupOpen(PurchasePopup) || ImGui::IsPopupOpen(UpgradePopup) || ImGui::IsPopupOpen(DetailPopup);
+    intent.modalOpen = ImGui::IsPopupOpen(PurchasePopup) || ImGui::IsPopupOpen(DetailPopup);
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(5);
     return intent;

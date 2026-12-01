@@ -397,16 +397,17 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 }
 
 	/// <summary>
-	/// ボール選択カードに能力やステータスを表示し、選択や詳細表示の操作を返す。
+	/// ボールカードを描画し、操作可能な場合は選択と詳細表示の入力を受け取る。
 	/// </summary>
-	BallCardInteraction DrawBallSelectionCard(
+	static BallCardInteraction DrawBallCard(
 		const PlayerBallData& ball,
 		int index,
 		int attack,
 		const ImVec2& position,
 		const ImVec2& size,
 		bool selected,
-		bool held)
+		bool held,
+		bool interactive)
 	{
 		BallCardInteraction interaction;
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
@@ -482,15 +483,18 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 		}
 		drawList->PopClipRect();
 
-		ImGui::PushID(index);
-		ImGui::SetCursorScreenPos(position);
-		ImGui::InvisibleButton(
-			"ball_card_select",
-			ImVec2(size.x, size.y));
-		const bool cardHovered = ImGui::IsItemHovered();
-		interaction.select = ImGui::IsItemClicked(ImGuiMouseButton_Left);
-		interaction.openDetails = cardHovered &&
-			ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+		bool cardHovered = false;
+		if (interactive)
+		{
+			ImGui::PushID(index);
+			ImGui::SetCursorScreenPos(position);
+			ImGui::InvisibleButton("ball_card_select", size);
+			cardHovered = ImGui::IsItemHovered();
+			interaction.select = ImGui::IsItemClicked(ImGuiMouseButton_Left);
+			interaction.openDetails = cardHovered &&
+				ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+			ImGui::PopID();
+		}
 
 		const ImVec2 footerPosition(position.x, cardMax.y - footerHeight);
 		if (cardHovered)
@@ -718,6 +722,13 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			cornerRadius,
 			ImDrawFlags_RoundCornersBottom);
 		const char* footerText = PlayerBallText::Utf8(u8"左:決定 / 右:詳細");
+		if (!interactive)
+		{
+			const char* levelLabel = ball.CanUpgrade() ? PlayerBallText::Utf8(u8"強化 +%d")
+				: PlayerBallText::Utf8(u8"+%d 最大");
+			sprintf_s(text, levelLabel, ball.upgradeLevel);
+			footerText = text;
+		}
 		const float footerFontSize = fontSize * 0.78f * readableScale;
 		const ImVec2 footerTextSize = font->CalcTextSizeA(
 			footerFontSize,
@@ -733,9 +744,21 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			footerText);
 
 		drawList->PopClipRect();
-		ImGui::PopID();
 		return interaction;
 	}
+
+	void DrawBallCardArtwork(const PlayerBallData& ball, int attack,
+		const ImVec2& position, const ImVec2& size, bool selected)
+	{
+		DrawBallCard(ball, 0, attack, position, size, selected, false, false);
+	}
+
+	BallCardInteraction DrawBallSelectionCard(const PlayerBallData& ball, int index, int attack,
+		const ImVec2& position, const ImVec2& size, bool selected, bool held)
+	{
+		return DrawBallCard(ball, index, attack, position, size, selected, held, true);
+	}
+
 	/// <summary>
 	/// 用語を強調表示し、マウスを重ねたときに説明を表示する。
 	/// </summary>

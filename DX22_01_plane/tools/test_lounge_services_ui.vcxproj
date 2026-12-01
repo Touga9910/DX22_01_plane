@@ -35,6 +35,7 @@
   <ItemGroup>
     <ClCompile Include="test_lounge_services_ui.cpp" />
     <ClCompile Include="../LoungeServicePresentation.cpp" />
+    <ClCompile Include="../DeckGalleryPresentation.cpp" />
     <ClCompile Include="../ShopScene.cpp" />
     <ClCompile Include="../RestSiteScene.cpp" />
     <ClCompile Include="../MenuSelection.cpp" />

@@ -31,6 +31,11 @@ using DirectX::SimpleMath::Matrix;
 using DirectX::SimpleMath::Vector3;
 using namespace GamePresentationPrimitives;
 
+std::unique_ptr<GamePresentation> GamePresentation::Create()
+{
+	return std::make_unique<GamePresentation>();
+}
+
 /// <summary>
 /// 戦闘UIのアイコンとダッシュボードの設定を読み込む。
 /// </summary>

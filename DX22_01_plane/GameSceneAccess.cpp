@@ -174,6 +174,11 @@ RunEventViewSnapshot GameView::CaptureRunEvent()
     return Game::GetInstance()->CaptureRunEvent();
 }
 
+const PlayerBallData* GameView::RunEventBallOffer(int catalogIndex)
+{
+    return Game::GetInstance()->GetShopBall(catalogIndex);
+}
+
 bool GameSceneCommands::ChooseRunEvent(int choiceIndex, int targetIndex)
 {
     return Game::GetInstance()->ChooseRunEvent(choiceIndex, targetIndex);

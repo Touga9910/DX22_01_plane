@@ -1,16 +1,19 @@
 ﻿#pragma execution_character_set("utf-8")
 #include "RunEventScene.h"
 
+#include "BallCardPresentation.h"
 #include "GameSceneCommands.h"
 #include "GameView.h"
 #include "GoldUi.h"
 #include "IllustratedUi.h"
+#include "PlayerBallText.h"
 #include "RunEventView.h"
 #include "input.h"
 
 #include <algorithm>
 #include <cfloat>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -22,6 +25,8 @@ namespace
     constexpr float ListY = 270.0f;
     constexpr float ListWidth = 1064.0f;
     constexpr float ListHeight = 466.0f;
+    constexpr float OfferListWidth = 394.0f;
+    constexpr float OfferPreviewGap = 12.0f;
     constexpr float RowInset = 10.0f;
     constexpr float DetailSize = 22.0f;
 
@@ -43,23 +48,36 @@ namespace
         return Input::GetKeyTrigger(VK_BACK) || Input::GetButtonTrigger(XINPUT_B);
     }
 
-    float DetailHeight(const Canvas& ui, const std::string& detail, float width)
+    float TextHeight(const Canvas& ui, const std::string& text, float width, float size)
     {
-        if (detail.empty()) return 0.0f;
+        if (text.empty()) return 0.0f;
         const auto bounds = ImGui::GetFont()->CalcTextSizeA(
-            DetailSize * ui.scale, FLT_MAX, width * ui.scale, detail.c_str());
+            size * ui.scale, FLT_MAX, width * ui.scale, text.c_str());
         return bounds.y / ui.scale;
     }
 
-    bool DrawChoice(const Canvas& ui, int index, float& offset,
+    struct ChoiceInteraction
+    {
+        bool clicked;
+        bool hovered;
+    };
+
+    ChoiceInteraction DrawChoice(const Canvas& ui, int index, float& offset,
         const std::string& label, const std::string& detail,
-        bool enabled, bool focused, bool scrollToFocus)
+        bool enabled, bool focused, bool scrollToFocus, float listWidth = ListWidth)
     {
         const float x = ListX + RowInset;
         const float y = ListY + RowInset + offset - ImGui::GetScrollY() / ui.scale;
-        const float width = ListWidth - 3.0f * RowInset;
-        const float detailHeight = DetailHeight(ui, detail, width - 48.0f);
-        const float height = (std::max)(76.0f, 62.0f + detailHeight);
+        const float width = listWidth - 3.0f * RowInset;
+        const bool compact = listWidth < ListWidth;
+        const float minimumSize = compact ? 14.0f / ui.scale : 0.0f;
+        const float labelSize = (std::max)(27.0f, minimumSize);
+        const float detailSize = (std::max)(DetailSize, minimumSize);
+        const float textWidth = width - 48.0f;
+        const float labelHeight = compact ? (std::max)(34.0f, TextHeight(ui, label, textWidth, labelSize)) : 34.0f;
+        const float detailHeight = TextHeight(ui, detail, textWidth, detailSize);
+        const float detailTop = 17.0f + labelHeight;
+        const float height = (std::max)(76.0f, detailTop + 11.0f + detailHeight);
         auto* draw = ImGui::GetWindowDrawList();
         draw->AddRectFilled(ui.At(x, y), ui.At(x + width, y + height),
             IM_COL32(54, 39, 33, 255), 10 * ui.scale);
@@ -69,21 +87,82 @@ namespace
         ImGui::PushID(index);
         ImGui::BeginDisabled(!enabled);
         const bool clicked = ui.Hit("choice", x, y, width, height);
-        const bool hovered = ImGui::IsItemHovered();
+        const bool hovered = ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled);
         if (focused && scrollToFocus) ImGui::SetScrollHereY(0.5f);
         ImGui::EndDisabled();
         ImGui::PopID();
 
         ui.Highlight(x, y, width, height, focused, hovered, enabled);
         const ImU32 labelColor = enabled ? Cream : IM_COL32(185, 178, 160, 255);
-        ui.Text(label.c_str(), x + 24, y + 12, width - 48, 34, 27, labelColor, false);
+        ui.Text(label.c_str(), x + 24, y + 12, textWidth, labelHeight, labelSize, labelColor, false);
         if (!detail.empty())
         {
-            ui.Text(detail.c_str(), x + 24, y + 51, width - 48, detailHeight + 2,
-                DetailSize, enabled ? Gold : IM_COL32(175, 166, 150, 255), false);
+            ui.Text(detail.c_str(), x + 24, y + detailTop, textWidth, detailHeight + 2,
+                detailSize, enabled ? Gold : IM_COL32(175, 166, 150, 255), false);
         }
         offset += height + 12.0f;
-        return clicked;
+        return { clicked, hovered };
+    }
+
+    std::string OfferCost(const RunEventChoice& choice, int money)
+    {
+        std::string text = std::to_string(choice.moneyCost) + " Money";
+        if (choice.effectId == "trade") text += " ＋ 所持球1個";
+        if (choice.moneyCost > money) text += "\n所持Money不足";
+        if (choice.effectId == "trade" && choice.targets.empty()) text += "\n対象の球がない";
+        return text;
+    }
+
+    void DrawOfferPreview(const Canvas& ui, const RunEventChoice& choice, int money)
+    {
+        if (choice.catalogIndex < 0) return;
+        const auto* ball = GameView::RunEventBallOffer(choice.catalogIndex);
+        if (ball == nullptr) return;
+
+        constexpr float x = ListX + OfferListWidth + OfferPreviewGap;
+        constexpr float width = ListWidth - OfferListWidth - OfferPreviewGap;
+        const float padding = (std::max)(7.0f, 15.0f * ui.scale);
+        ImGui::SetCursorScreenPos(ui.At(x, ListY));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(padding, padding));
+        ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(42, 32, 29, 245));
+        if (ImGui::BeginChild("event_offer_preview", ui.Size(width, ListHeight), ImGuiChildFlags_Borders))
+        {
+            const float availableWidth = ImGui::GetContentRegionAvail().x;
+            const float cardWidth = (std::min)(234.0f * ui.scale, availableWidth * 0.37f);
+            const ImVec2 cardSize(cardWidth, cardWidth * (4.0f / 3.0f));
+            const float gap = (std::max)(7.0f, 14.0f * ui.scale);
+            ImGui::PushFont(nullptr, (std::max)(16.0f, 22.0f * ui.scale));
+            BallCardPresentation::DrawBallCardArtwork(*ball, ball->status.attack,
+                ImGui::GetCursorScreenPos(), cardSize);
+            ImGui::Dummy(cardSize);
+            ImGui::SameLine(0.0f, gap);
+            ImGui::BeginGroup();
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + availableWidth - cardWidth - gap);
+            ImGui::PushStyleColor(ImGuiCol_Text, Gold);
+            ImGui::TextWrapped("%s +%d",
+                PlayerBallText::GetName(ball->definitionId), ball->upgradeLevel);
+            const auto cost = OfferCost(choice, money);
+            ImGui::TextWrapped("%s", cost.c_str());
+            ImGui::PopStyleColor();
+            ImGui::Spacing();
+            ImGui::TextUnformatted(PlayerBallText::GetRoles(ball->definitionId));
+            const auto stats = PlayerBallText::GetStats(*ball, ball->status);
+            ImGui::TextWrapped("%s", stats.c_str());
+            ImGui::Spacing();
+            ImGui::TextWrapped("%s", PlayerBallText::GetDescription(ball->definitionId));
+            if (ball->CanUpgrade())
+            {
+                ImGui::Spacing();
+                const auto nextStats = PlayerBallText::GetStats(*ball, ball->upgradeTable[ball->upgradeLevel]);
+                ImGui::TextWrapped("強化 +%d　%s", ball->upgradeLevel + 1, nextStats.c_str());
+            }
+            ImGui::PopTextWrapPos();
+            ImGui::EndGroup();
+            ImGui::PopFont();
+        }
+        ImGui::EndChild();
+        ImGui::PopStyleColor();
+        ImGui::PopStyleVar();
     }
 
     bool DrawButton(const Canvas& ui, const char* id, const char* label,
@@ -126,6 +205,11 @@ namespace
     }
 }
 
+std::unique_ptr<Scene> RunEventScene::Create()
+{
+    return std::make_unique<RunEventScene>();
+}
+
 void RunEventScene::SelectChoice(int choiceIndex, int targetIndex, bool requiresConfirmation)
 {
     m_SelectionRejected = false;
@@ -156,7 +240,9 @@ void RunEventScene::Update()
             m_Result = {};
             m_ActiveChoice = -1;
             m_ConfirmChoice = -1;
-            m_ShowDeck = false;
+            m_DeckGallery = {};
+            m_HoveredOffer = -1;
+            m_OfferPreviewByKeyboard = false;
             return;
         }
         // The click or Enter that paid for an action cannot leave its result.
@@ -182,19 +268,7 @@ void RunEventScene::Update()
         return;
     }
 
-    if (m_ShowDeck)
-    {
-        if (!m_DeckInputReady)
-        {
-            m_DeckInputReady = !ConfirmHeld();
-            return;
-        }
-        const int count = static_cast<int>(view.deck.size());
-        const bool confirmed = m_Deck.UpdateVertical(count + 1);
-        m_ScrollToFocus = m_Deck.WasMoved();
-        if (BackTriggered() || (confirmed && m_Deck.GetIndex() == count)) m_ShowDeck = false;
-        return;
-    }
+    if (m_DeckGallery.open) return;
 
     if (m_ConfirmChoice >= 0)
     {
@@ -242,10 +316,8 @@ void RunEventScene::Update()
         }
         else if (target == targetCount + 1)
         {
-            m_ShowDeck = true;
-            m_Deck = {};
-            m_DeckInputReady = false;
-            m_ScrollToFocus = true;
+            m_DeckGallery = {};
+            m_DeckGallery.open = true;
         }
         else
         {
@@ -260,14 +332,13 @@ void RunEventScene::Update()
     m_Choices.SetIndex(m_Choices.GetIndex(), count + 1);
     const bool confirmed = m_Choices.UpdateVertical(count + 1);
     m_ScrollToFocus = m_Choices.WasMoved();
+    if (m_ScrollToFocus) m_OfferPreviewByKeyboard = true;
     if (!confirmed) return;
     const int index = m_Choices.GetIndex();
     if (index == count)
     {
-        m_ShowDeck = true;
-        m_Deck = {};
-        m_DeckInputReady = false;
-        m_ScrollToFocus = true;
+        m_DeckGallery = {};
+        m_DeckGallery.open = true;
         return;
     }
     const auto& choice = view.choices[index];
@@ -286,6 +357,15 @@ void RunEventScene::Update()
 void RunEventScene::DrawUI()
 {
     const auto view = GameView::CaptureRunEvent();
+    if (m_DeckGallery.open && !view.result.pending)
+    {
+        std::vector<DeckGalleryPresentation::Entry> entries;
+        entries.reserve(view.deck.size());
+        for (const auto& ball : view.deck) entries.push_back({ GameView::DeckBall(ball.index) });
+        DeckGalleryPresentation::Draw("event_deck", DeckGalleryPresentation::Mode::Inspect, entries, m_DeckGallery);
+        return;
+    }
+
     const Canvas ui("run_event", 1672, 941, IM_COL32(20, 24, 22, 255));
     if (ui.scale <= 0.0f) return;
 
@@ -342,37 +422,21 @@ void RunEventScene::DrawUI()
         return;
     }
 
-    if (m_ShowDeck)
-    {
-        const auto heading = "現在のデッキ（" + std::to_string(view.deck.size()) + "球）";
-        ui.Text(heading.c_str(), 320, 222, 1024, 40, 30, Gold, false);
-        ImGui::SetCursorScreenPos(ui.At(ListX, ListY));
-        if (ImGui::BeginChild("event_deck", ui.Size(ListWidth, ListHeight)))
-        {
-            float offset = 0.0f;
-            for (int index = 0; index < static_cast<int>(view.deck.size()); ++index)
-            {
-                const auto& ball = view.deck[index];
-                if (DrawChoice(ui, index, offset, ball.label, ball.detail, true,
-                    index == m_Deck.GetIndex(), m_ScrollToFocus))
-                    m_Deck.SetIndex(index, static_cast<int>(view.deck.size()) + 1);
-            }
-        }
-        ImGui::EndChild();
-        if (DrawButton(ui, "event_deck_back", "戻る", 320, 220,
-            m_Deck.GetIndex() == static_cast<int>(view.deck.size()), m_DeckInputReady))
-            m_Deck.Confirm(static_cast<int>(view.deck.size()), static_cast<int>(view.deck.size()) + 1);
-        ui.Text("W/S・上下キー：球を確認    BACKSPACE：戻る    マウスホイール：スクロール",
-            320, 850, 1024, 32, 21, Cream, false);
-        return;
-    }
-
     const auto* active = ActiveChoice(view, m_ActiveChoice);
+    const bool hasBallOffers = active == nullptr && std::any_of(view.choices.begin(), view.choices.end(),
+        [](const auto& choice) {
+            return choice.catalogIndex >= 0 && GameView::RunEventBallOffer(choice.catalogIndex) != nullptr;
+        });
+    const float listWidth = hasBallOffers ? OfferListWidth : ListWidth;
+    const auto mouseDelta = ImGui::GetIO().MouseDelta;
+    if (!m_ScrollToFocus && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f ||
+        ImGui::IsMouseClicked(ImGuiMouseButton_Left)))
+        m_OfferPreviewByKeyboard = false;
     ui.Text(active != nullptr ? "対象のボールを選択" : "行動を選択",
         320, 222, 1024, 38, 28, Gold, false);
     ImGui::SetCursorScreenPos(ui.At(ListX, ListY));
     if (ImGui::BeginChild(active == nullptr ? "event_choices" : "event_targets",
-        ui.Size(ListWidth, ListHeight)))
+        ui.Size(listWidth, ListHeight)))
     {
         float offset = 0.0f;
         if (active == nullptr)
@@ -381,8 +445,12 @@ void RunEventScene::DrawUI()
             for (int index = 0; index < count; ++index)
             {
                 const auto& choice = view.choices[index];
-                if (DrawChoice(ui, index, offset, choice.label, choice.detail,
-                    choice.enabled, index == m_Choices.GetIndex(), m_ScrollToFocus))
+                const auto detail = hasBallOffers && choice.catalogIndex >= 0
+                    ? OfferCost(choice, view.money) : choice.detail;
+                const auto interaction = DrawChoice(ui, index, offset, choice.label, detail,
+                    choice.enabled, index == m_Choices.GetIndex(), m_ScrollToFocus, listWidth);
+                if (interaction.hovered && !m_OfferPreviewByKeyboard) m_HoveredOffer = index;
+                if (interaction.clicked)
                     m_Choices.Confirm(index, count + 1);
             }
         }
@@ -392,14 +460,23 @@ void RunEventScene::DrawUI()
             for (int index = 0; index < count; ++index)
             {
                 const auto& target = active->targets[index];
-                if (DrawChoice(ui, index, offset, target.label, target.detail,
-                    true, index == m_Targets.GetIndex(), m_ScrollToFocus))
+                const auto interaction = DrawChoice(ui, index, offset, target.label, target.detail,
+                    true, index == m_Targets.GetIndex(), m_ScrollToFocus);
+                if (interaction.clicked)
                     m_Targets.Confirm(index, count + 2);
             }
         }
     }
     ImGui::EndChild();
     m_ScrollToFocus = false;
+
+    if (hasBallOffers)
+    {
+        const int previewIndex = m_OfferPreviewByKeyboard || m_HoveredOffer < 0
+            ? m_Choices.GetIndex() : m_HoveredOffer;
+        if (previewIndex >= 0 && previewIndex < static_cast<int>(view.choices.size()))
+            DrawOfferPreview(ui, view.choices[previewIndex], view.money);
+    }
 
     if (active != nullptr)
     {

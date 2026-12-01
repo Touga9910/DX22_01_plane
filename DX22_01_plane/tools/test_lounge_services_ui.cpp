@@ -12,6 +12,7 @@
 #include "../GameRuntime.h"
 #include "../input.h"
 #include "../imgui/imgui_internal.h"
+#include <algorithm>
 #include <cassert>
 #include <crtdbg.h>
 #include <iostream>
@@ -30,6 +31,7 @@ namespace BallCardPresentation
     /// テスト画面で球アイコン描画の空のスタブを提供する。
     /// </summary>
     void DrawBallIcon(const PlayerBallData&,const ImVec2&,const ImVec2&,bool) {}
+    void DrawBallCardArtwork(const PlayerBallData&,int,const ImVec2&,const ImVec2&,bool) {}
     /// <summary>
     /// テスト用の球詳細画面に固定のラベルを描画する。
     /// </summary>
@@ -74,7 +76,14 @@ bool GameSceneCommands::BuyShopBallOffer(int index,int cost) { assert(cost==20);
 bool GameSceneCommands::RemoveShopBall(int index,int cost) { assert(cost==15); applied.emplace_back(1,index); return true; }
 bool GameSceneCommands::BuyShopRelicOffer(int index) { applied.emplace_back(2,index); return true; }
 void GameSceneCommands::LeaveShop() { applied.emplace_back(3,-1); }
-bool GameSceneCommands::RestHeal() { applied.emplace_back(4,-1); return true; }
+bool GameSceneCommands::RestHeal()
+{
+    if(!rest.canHeal) return false;
+    rest.hp=(std::min)(rest.hp+rest.healAmount,rest.maxHp);
+    rest.canHeal=rest.hp<rest.maxHp;
+    applied.emplace_back(4,rest.hp);
+    return true;
+}
 bool GameSceneCommands::RestUpgradeBall(int index) { applied.emplace_back(5,index); return true; }
 void GameSceneCommands::LeaveRestSite() { applied.emplace_back(6,-1); }
 void GameRuntime::DestroyObject(GameObject*) {}
@@ -96,6 +105,15 @@ Intent Click(float x,float y,int button=0)
 {
     x*=screenScale; y*=screenScale;
     Frame(x,y,false,button); Frame(x,y,true,button); return Frame(x,y,false,button);
+}
+Intent Press(ImGuiKey key)
+{
+    Frame();
+    ImGui::GetIO().AddKeyEvent(key,true);
+    const auto intent=Frame();
+    ImGui::GetIO().AddKeyEvent(key,false);
+    Frame();
+    return intent;
 }
 /// <summary>
 /// 確認画面の配置を確定し、肯定またはキャンセルのボタンをクリックする。
@@ -204,50 +222,53 @@ namespace
 
         RestSiteScene restScene;
         SceneFrame(restScene); SceneFrame(restScene);
-        ScenePress(restScene,VK_RETURN,ImGuiKey_Enter);
-        assert(applied.size()==2);
-        ScenePopupKey(restScene,"休息の確認###lounge_heal","戻る");
-        assert(applied.size()==2&&!restScene.HasUsedAction());
         SceneFrame(restScene,VK_DOWN);
         SceneFrame(restScene,VK_RIGHT); SceneFrame(restScene,VK_RIGHT);
         ScenePress(restScene,VK_SPACE,ImGuiKey_Space);
         assert(applied.size()==2);
-        ScenePopup(restScene,"ボールを選択###lounge_deck",true);
-        assert((applied.back()==std::pair<int,int>{5,2})&&applied.size()==3&&restScene.HasUsedAction());
         ScenePress(restScene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==2&&!restScene.HasUsedAction());
+        ScenePress(restScene,VK_RETURN,ImGuiKey_Enter);
+        assert((applied.back()==std::pair<int,int>{5,2})&&applied.size()==3&&restScene.HasUsedAction());
+        SceneFrame(restScene); SceneFrame(restScene);
         assert(applied.size()==3);
 
+        rest.hp=40;
         RestSiteScene healScene;
         SceneFrame(healScene); SceneFrame(healScene);
         ScenePress(healScene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
-        assert(applied.size()==3);
-        ScenePopupKey(healScene,"休息の確認###lounge_heal","休息する",true);
-        assert((applied.back()==std::pair<int,int>{4,-1})&&applied.size()==4&&healScene.HasUsedAction());
+        assert((applied.back()==std::pair<int,int>{4,45})&&applied.size()==4&&healScene.HasUsedAction());
+        const auto* healWindow=ImGui::FindWindowByName("休息の確認###lounge_heal");
+        assert(!healWindow||!healWindow->Active);
         SceneFrame(healScene); SceneFrame(healScene);
         assert(applied.size()==4);
+        ScenePress(healScene,VK_RETURN,ImGuiKey_Enter);
+        assert((applied.back()==std::pair<int,int>{6,-1})&&applied.size()==5);
 
         ShopScene keyboardShop;
         SceneFrame(keyboardShop); SceneFrame(keyboardShop);
+        SceneFrame(keyboardShop,VK_UP);
         ScenePress(keyboardShop,VK_RETURN,ImGuiKey_Enter);
-        assert(applied.size()==4);
+        assert(applied.size()==5);
+        ScenePress(keyboardShop,0,ImGuiKey_Escape);
+        SceneFrame(keyboardShop,VK_DOWN);
+        ScenePress(keyboardShop,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==5);
         ScenePopupKey(keyboardShop,"購入の確認###lounge_purchase","購入する");
-        assert((applied.back()==std::pair<int,int>{0,0})&&applied.size()==5);
+        assert((applied.back()==std::pair<int,int>{0,0})&&applied.size()==6);
 
-        for(const bool isRest:{false,true})
-        {
-            atRest=isRest; state={};
-            state.requestedAction=1; state.requestedIndex=2;
-            Frame(); Frame();
-            auto* modal=ImGui::FindWindowByName("ボールを選択###lounge_deck");
-            assert(modal&&modal->Active&&!modal->DC.ChildWindows.empty());
-            auto* list=modal->DC.ChildWindows[0];
-            const float x=list->Pos.x+list->WindowPadding.x+80;
-            const float y=list->Pos.y+list->WindowPadding.y+10;
-            Frame(x,y); Frame(x,y,true); const auto selection=Frame(x,y);
-            assert(state.deckIndex==0&&state.modalOpen&&selection.action==-1);
-            Popup("ボールを選択###lounge_deck",false);
-            assert(!state.modalOpen);
-        }
+        atRest=false; state={};
+        state.requestedAction=1; state.requestedIndex=2;
+        Frame(); Frame();
+        auto* modal=ImGui::FindWindowByName("ボールを選択###lounge_deck");
+        assert(modal&&modal->Active&&!modal->DC.ChildWindows.empty());
+        auto* list=modal->DC.ChildWindows[0];
+        const float x=list->Pos.x+list->WindowPadding.x+80;
+        const float y=list->Pos.y+list->WindowPadding.y+10;
+        Frame(x,y); Frame(x,y,true); const auto selection=Frame(x,y);
+        assert(state.deckIndex==0&&state.modalOpen&&selection.action==-1);
+        Popup("ボールを選択###lounge_deck",false);
+        assert(!state.modalOpen);
     }
 }
 /// <summary>
@@ -279,6 +300,10 @@ int main()
     shop.money=120;
     Click(450,820); intent=Popup("ボールを選択###lounge_deck",true); assert(intent.action==1&&intent.index==0);
     shop.deck.resize(5); intent=Click(450,820); assert(intent.action==-1&&!state.modalOpen);
+    intent=Click(835,820); assert(intent.action==-1&&state.gallery.open);
+    Press(ImGuiKey_Enter); assert(state.gallery.open&&state.gallery.selectedIndex==0);
+    Press(ImGuiKey_Escape); assert(state.gallery.open&&state.gallery.selectedIndex==-1);
+    Press(ImGuiKey_Escape); assert(!state.gallery.open);
     intent=Click(1350,820); assert(intent.action==3);
     Click(370,350,1); assert(state.modalOpen);
     Frame(); Frame();
@@ -289,21 +314,26 @@ int main()
     rest.healAmount=12; rest.healPercent=25; rest.deck=shop.deck;
     Frame(); Frame();
     intent=Click(1400,860); assert(intent.action==-1); // cannot discard available rest bonus
-    Click(500,685); intent=Popup("休息の確認###lounge_heal",false); assert(intent.action==-1&&!state.modalOpen);
-    Click(500,685); intent=Popup("休息の確認###lounge_heal",true); assert(intent.action==0);
+    intent=Click(500,685); assert(intent.action==0&&!state.modalOpen);
     rest.used=true;
     intent=Click(500,685); assert(intent.action==-1&&!state.modalOpen);
     intent=Click(1130,685); assert(intent.action==-1&&!state.modalOpen);
     intent=Click(1400,860); assert(intent.action==2);
     rest.used=false; rest.hp=45; rest.canHeal=false;
     intent=Click(500,685); assert(intent.action==-1&&!state.modalOpen);
-    Click(1130,685); intent=Popup("ボールを選択###lounge_deck",true); assert(intent.action==1);
+    intent=Click(1130,685); assert(intent.action==-1&&state.gallery.open);
+    intent=Press(ImGuiKey_Enter); assert(intent.action==-1&&state.gallery.selectedIndex==0);
+    intent=Press(ImGuiKey_Enter); assert(intent.action==1&&intent.index==0&&!state.gallery.open);
     rest.availableBenefit=false; for(auto& b:balls) b.upgradeLevel=PlayerBallData::MaxUpgradeLevel;
     intent=Click(1130,685); assert(intent.action==-1&&!state.modalOpen);
     intent=Click(1400,860); assert(intent.action==2);
+    rest.bossPreparation=true; rest.hp=28; rest.canHeal=true; rest.availableBenefit=true;
+    Click(500,685); intent=Popup("休息の確認###lounge_heal",false); assert(intent.action==-1&&!state.modalOpen);
+    Click(500,685); intent=Popup("休息の確認###lounge_heal",true); assert(intent.action==0);
+    rest.bossPreparation=false;
     atRest=false; io.DisplaySize={1003.2f,564.6f}; screenScale=.6f; Frame(); Frame();
     Click(370,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0);
     CheckSceneConfirmation(balls);
     ImGui::DestroyContext();
-    std::cout<<"PASS: shop multi-buy, owned/funds/deck guards, details, rest exclusivity, scaled input, keyboard/gamepad scene confirmation\n";
+    std::cout<<"PASS: shop purchase/removal, shared deck details and upgrades, immediate and capped rest healing, boss preparation confirmation, keyboard/gamepad input\n";
 }

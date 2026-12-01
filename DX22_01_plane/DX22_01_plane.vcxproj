@@ -449,6 +449,7 @@
     <ClInclude Include="MeshRenderer.h" />
     <ClInclude Include="PlayerBallData.h" />
     <ClInclude Include="PlayerBallText.h" />
+    <ClInclude Include="BallUpgradePresentationData.h" />
     <ClInclude Include="PlayerBallUI.h" />
     <ClInclude Include="GameUi.h" />
     <ClInclude Include="IllustratedUi.h" />
@@ -585,6 +586,8 @@
   <ItemGroup>
     <ClCompile Include="BallCardPresentation.cpp" />
     <ClInclude Include="BallCardPresentation.h" />
+    <ClCompile Include="DeckGalleryPresentation.cpp" />
+    <ClInclude Include="DeckGalleryPresentation.h" />
     <ClCompile Include="CombatOverlayDrawing.cpp" />
     <ClInclude Include="CombatOverlayDrawing.h" />
     <ClCompile Include="GameBallSelection.cpp" />

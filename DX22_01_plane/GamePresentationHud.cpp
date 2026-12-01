@@ -235,7 +235,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 		ImGui::TextUnformatted(progressText);
 
 		const float relicWidth = compact ? 58.0f : 92.0f;
-		const float deckWidth = compact ? 54.0f : 76.0f;
+		const float deckWidth = compact ? 54.0f : 106.0f;
 		const float settingsWidth = compact ? 50.0f : 64.0f;
 #if defined(_DEBUG)
 		const char* debugLabel = compact
@@ -271,11 +271,12 @@ void GamePresentation::DrawBattleHud(Game& game)
 			m_RelicListOpen = !m_RelicListOpen;
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(compact ? "DECK##deck_list" : PresentationUtf8(u8"デッキ##deck_list"),
+		if (ImGui::Button(compact ? "DECK##deck_list" : PresentationUtf8(u8"デッキ詳細##deck_list"),
 			ImVec2(deckWidth, 28.0f)))
 		{
 			m_DeckListView = DeckListView::All;
-			m_DeckListOpen = !m_DeckListOpen;
+			m_DeckListOpen = true;
+			m_BattleDeckGallery = {true};
 		}
 		ImGui::SameLine();
 		if (ImGui::Button(PresentationUtf8(u8"設定##settings"),
@@ -311,6 +312,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 		{
 			m_DeckListView = DeckListView::DrawPile;
 			m_DeckListOpen = true;
+			m_BattleDeckGallery = {true};
 		}
 	}
 	ImGui::End();
@@ -331,6 +333,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 		{
 			m_DeckListView = DeckListView::DiscardPile;
 			m_DeckListOpen = true;
+			m_BattleDeckGallery = {true};
 		}
 	}
 	ImGui::End();
@@ -371,7 +374,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 	{
 		DrawDeckList(game);
 	}
-	if (m_RelicListOpen)
+	if (m_RelicListOpen && !m_DeckListOpen)
 	{
 		DrawRelicList(game);
 	}
@@ -382,94 +385,42 @@ void GamePresentation::DrawBattleHud(Game& game)
 /// </summary>
 void GamePresentation::DrawDeckList(Game& game)
 {
-	const ImGuiViewport* viewport = ImGui::GetMainViewport();
-	const float overlayWidth = std::clamp(
-		viewport->WorkSize.x - 32.0f, 280.0f, 372.0f);
-	const float overlayHeight = std::clamp(
-		viewport->WorkSize.y - 128.0f, 220.0f, 440.0f);
-	ImGui::SetNextWindowViewport(viewport->ID);
-	ImGui::SetNextWindowPos(ImVec2(
-		viewport->WorkPos.x + viewport->WorkSize.x - overlayWidth - 16.0f,
-		viewport->WorkPos.y + 96.0f));
-	ImGui::SetNextWindowSize(ImVec2(overlayWidth, overlayHeight));
-	ImGui::SetNextWindowBgAlpha(0.96f);
-	ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 10.0f);
-	ImGui::PushStyleColor(ImGuiCol_Border, IM_COL32(88, 113, 143, 255));
-	const ImGuiWindowFlags flags =
-		ImGuiWindowFlags_NoDecoration |
-		ImGuiWindowFlags_NoMove |
-		ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoDocking;
-	if (ImGui::Begin("##deck_list_overlay", nullptr, flags))
+	int count = 0;
+	const auto ballAt = [&](int index) -> const PlayerBallData*
 	{
-		ImGui::TextUnformatted("デッキ確認");
-		ImGui::SameLine(ImGui::GetWindowContentRegionMax().x - 26.0f);
-		if (ImGui::SmallButton("X##close_deck"))
-		{
-			m_DeckListOpen = false;
-		}
-		ImGui::Separator();
-
-		if (ImGui::Selectable("すべて", m_DeckListView == DeckListView::All, 0, ImVec2(88.0f, 24.0f)))
-			m_DeckListView = DeckListView::All;
-		ImGui::SameLine();
-		if (ImGui::Selectable("残り札", m_DeckListView == DeckListView::DrawPile, 0, ImVec2(88.0f, 24.0f)))
-			m_DeckListView = DeckListView::DrawPile;
-		ImGui::SameLine();
-		if (ImGui::Selectable("捨て札", m_DeckListView == DeckListView::DiscardPile, 0, ImVec2(88.0f, 24.0f)))
-			m_DeckListView = DeckListView::DiscardPile;
-
-		int count = 0;
-		auto ballAt = [&](int index) -> const PlayerBallData*
-			{
-				switch (m_DeckListView)
-				{
-				case DeckListView::DrawPile:
-					return game.GetDrawPileBall(index);
-				case DeckListView::DiscardPile:
-					return game.GetDiscardPileBall(index);
-				default:
-					return game.GetDeckBall(index);
-				}
-			};
 		switch (m_DeckListView)
 		{
-		case DeckListView::DrawPile: count = game.GetPlayerDeckCount(); break;
-		case DeckListView::DiscardPile: count = game.GetPlayerDiscardCount(); break;
-		default: count = game.GetDeckBallCount(); break;
+		case DeckListView::DrawPile: return game.GetDrawPileBall(index);
+		case DeckListView::DiscardPile: return game.GetDiscardPileBall(index);
+		default: return game.GetDeckBall(index);
 		}
-		ImGui::TextDisabled("%d枚", count);
-		ImGui::BeginChild("deck_list_rows", ImVec2(0.0f, 0.0f), ImGuiChildFlags_Borders);
-		if (count == 0)
-		{
-			ImGui::TextDisabled("ここにはまだカードがありません。");
-		}
-		for (int index = 0; index < count; ++index)
-		{
-			const PlayerBallData* ball = ballAt(index);
-			if (ball == nullptr) continue;
-			ImGui::PushID(index);
-			const auto color = PlayerBallText::GetColor(*ball);
-			ImGui::ColorButton(
-				"ball_color",
-				ImVec4(color[0], color[1], color[2], 1.0f),
-				ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_NoDragDrop,
-				ImVec2(18.0f, 18.0f));
-			ImGui::SameLine();
-			ImGui::Text("%s  Lv.%d", PlayerBallText::GetName(ball->definitionId), ball->upgradeLevel);
-			ImGui::TextDisabled("%s", PlayerBallText::GetTrait(*ball));
-			if (ImGui::IsItemHovered())
-			{
-				ImGui::SetTooltip("%s", PlayerBallText::GetDescription(ball->definitionId));
-			}
-			ImGui::Separator();
-			ImGui::PopID();
-		}
-		ImGui::EndChild();
+	};
+	switch (m_DeckListView)
+	{
+	case DeckListView::DrawPile: count = game.GetPlayerDeckCount(); break;
+	case DeckListView::DiscardPile: count = game.GetPlayerDiscardCount(); break;
+	default: count = game.GetDeckBallCount(); break;
 	}
-	ImGui::End();
-	ImGui::PopStyleColor();
-	ImGui::PopStyleVar();
+	std::vector<DeckGalleryPresentation::Entry> entries;
+	entries.reserve(count);
+	for (int index = 0; index < count; ++index)
+	{
+		entries.push_back({ballAt(index)});
+	}
+	const char* tabs[] = {"すべて", "残り札", "捨て札"};
+	ImGui::BeginDisabled(game.IsPaused() || game.IsDebugEditorOpen());
+	const auto intent = DeckGalleryPresentation::Draw(
+		"##battle_deck_gallery", DeckGalleryPresentation::Mode::Inspect,
+		entries, m_BattleDeckGallery, -1,
+		{tabs, IM_ARRAYSIZE(tabs), static_cast<int>(m_DeckListView)});
+	ImGui::EndDisabled();
+	m_DeckListOpen = m_BattleDeckGallery.open;
+	if (intent.filterIndex >= 0 && intent.filterIndex < IM_ARRAYSIZE(tabs))
+	{
+		m_DeckListView = static_cast<DeckListView>(intent.filterIndex);
+		m_BattleDeckGallery.selectedIndex = -1;
+		m_BattleDeckGallery.focusedIndex = -1;
+	}
 }
 
 /// <summary>

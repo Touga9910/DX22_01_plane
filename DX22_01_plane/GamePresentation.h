@@ -10,6 +10,7 @@
 #include <SimpleMath.h>
 
 #include <array>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -86,6 +87,7 @@ struct BallSelectionPresentationIntent
 class GamePresentation final
 {
 public:
+	static std::unique_ptr<GamePresentation> Create();
 	void Initialize(Game& game);
 	void Update(Game& game, float deltaSeconds);
 	void Draw(Game& game);
@@ -97,7 +99,7 @@ public:
 	/// </summary>
 	ClearRewardPresentationIntent DrawClearReward(
 		const ClearRewardPresentationModel& model)
-	{ return ClearRewardUi::Draw(model, m_RewardPurchaseOfferIndex); }
+	{ return ClearRewardUi::Draw(model, m_RewardPurchaseOfferIndex, m_RewardDeckGallery); }
 	/// <summary>
 	/// デッキ、レリック一覧、ダッシュボードのいずれかが開いているかを返す。
 	/// </summary>
@@ -105,6 +107,7 @@ public:
 	{
 		return m_DeckListOpen || m_RelicListOpen || m_DashboardOpen;
 	}
+	bool IsBattleDeckGalleryOpen() const noexcept { return m_DeckListOpen; }
 
 	void OnBattleStarted(bool firstBattleOfRun);
 	void OnShotFired(int ballCategory);
@@ -400,4 +403,6 @@ private:
 	float m_MultiDefeatDisplayTotalLifetime = 1.0f;
 	CombatReactionDiagnostics m_CombatReactionDiagnostics{};
 	DashboardData m_Dashboard;
+	DeckGalleryPresentation::State m_BattleDeckGallery;
+	ClearRewardUi::DeckState m_RewardDeckGallery;
 };

@@ -93,7 +93,8 @@ int Game::GetDeckBallCount() const { assert(false); return 0; }
 const PlayerBallData* Game::GetDeckBall(int) const { assert(false); return nullptr; }
 int Game::GetMidBossRelicOfferCount() const { assert(false); return 0; }
 const RelicDefinition* Game::GetMidBossRelicOffer(int) const { assert(false); return nullptr; }
-ClearRewardPresentationIntent ClearRewardUi::Draw(const ClearRewardPresentationModel&, int&)
+ClearRewardPresentationIntent ClearRewardUi::Draw(
+    const ClearRewardPresentationModel&, int&, DeckState&)
 { assert(false); return {}; }
 PausePresentationIntent GamePresentation::DrawPause(const PausePresentationModel&)
 { assert(false); return {}; }

@@ -184,7 +184,7 @@ bool Game::Init()
 		std::make_unique<GameMcpBridge>();
 	m_Instance->m_GameMcpBridge->Initialize(*m_Instance);
 	m_Instance->m_GamePresentation =
-		std::make_unique<GamePresentation>();
+		GamePresentation::Create();
 	m_Instance->m_GamePresentation->Initialize(*m_Instance);
 	m_Instance->m_PhaseTestRunRequested =
 		std::wstring(GetCommandLineW()).find(L"--phase-test-run") !=
@@ -259,7 +259,8 @@ void Game::Update(double elapsedSeconds)
 	{
 		m_Instance->m_SettingsRuntime->ToggleFullscreen();
 	}
-	if ((m_Instance->m_PauseState->ConsumePauseToggleRequest() || Input::GetKeyTrigger(VK_ESCAPE)) &&
+	if ((m_Instance->m_PauseState->ConsumePauseToggleRequest() ||
+		(!DeckGalleryPresentation::OwnsBackShortcut() && Input::GetKeyTrigger(VK_ESCAPE))) &&
 		m_Instance->CanPause() &&
 		!m_Instance->m_BalanceRuntime->autoPlayer.IsEnabled())
 	{
@@ -480,6 +481,7 @@ void Game::Draw()
 	ImGui::BeginDisabled(m_Instance->IsPaused() || m_Instance->m_DebugController->IsEditorOpen());
 	if (dynamic_cast<BattleScene*>(m_Instance->GetCurrentScene()) != nullptr &&
 		!m_Instance->IsClearRewardActive() &&
+		(!m_Instance->m_GamePresentation || !m_Instance->m_GamePresentation->IsBattleDeckGalleryOpen()) &&
 		m_Instance->m_RunController->Deck().GetOfferCount() > 0)
 	{
 		m_Instance->DrawBallSelectionUI();

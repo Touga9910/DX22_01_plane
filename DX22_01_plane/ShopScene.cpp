@@ -25,6 +25,11 @@ ShopScene::~ShopScene()
 	Uninit();
 }
 
+std::unique_ptr<Scene> ShopScene::Create()
+{
+	return std::make_unique<ShopScene>();
+}
+
 /// <summary>
 /// ショップに並べる球とレリックの候補を抽選する。
 /// </summary>
@@ -40,10 +45,10 @@ void ShopScene::Init()
 /// </summary>
 void ShopScene::Update()
 {
-	if (m_UiState.modalOpen) return;
+	if (m_UiState.modalOpen || m_UiState.gallery.open) return;
 	const bool confirmedByUi = m_ConfirmedByUi;
 	m_ConfirmedByUi = false;
-	const bool confirmed = confirmedByUi || m_Menu.UpdateVertical(4);
+	const bool confirmed = confirmedByUi || m_Menu.UpdateVertical(LoungeServiceUi::ShopMenuCount);
 	const ShopViewSnapshot view = GameView::CaptureShop();
 
 	const bool moveLeft = !confirmedByUi && (Input::GetKeyTrigger(VK_LEFT) ||
@@ -81,10 +86,11 @@ void ShopScene::Update()
 	}
 	if (!confirmedByUi)
 	{
-		// Every input method must show the target and cost before changing the deck.
+		// Open the secondary screen before applying any purchase or removal.
 		m_UiState.requestedAction = m_Menu.GetIndex();
 		m_UiState.requestedIndex = m_Menu.GetIndex() == 0 ? m_SelectedBuyBall
-			: m_Menu.GetIndex() == 1 ? m_SelectedRemoveBall : m_SelectedRelic;
+			: m_Menu.GetIndex() == 1 ? m_SelectedRemoveBall
+			: m_Menu.GetIndex() == 2 ? m_SelectedRelic : -1;
 		return;
 	}
 	if (m_Menu.GetIndex() == 2)
@@ -157,7 +163,7 @@ void ShopScene::DrawUI()
     if(intent.action==0) m_SelectedBuyBall=intent.index;
     if(intent.action==1) m_SelectedRemoveBall=intent.index;
     if(intent.action==2) m_SelectedRelic=intent.index;
-    m_Menu.SetIndex(intent.action,4);
+    m_Menu.SetIndex(intent.action,LoungeServiceUi::ShopMenuCount);
     m_ConfirmedByUi=true;
 }
 

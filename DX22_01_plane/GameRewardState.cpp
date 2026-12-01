@@ -181,6 +181,8 @@ void GameRewardState::MarkChosen(
 	int rewardBallIndex,
 	std::string message)
 {
+	// A committed external choice can replace the selected reward and its target.
+	m_ConfirmationRequested = false;
 	m_SelectedRewardIndex = rewardIndex;
 	m_SelectedRewardBallIndex = rewardBallIndex;
 	m_Message = std::move(message);
@@ -209,6 +211,7 @@ void GameRewardState::StartMidBossRelicSelection(bool hasOffers)
 void GameRewardState::FinishMidBossRelicSelection()
 {
 	m_MidBossRelicSelectionActive = false;
+	m_ConfirmationRequested = false;
 }
 
 /// <summary>

@@ -96,11 +96,11 @@ std::unique_ptr<Scene> SceneManager::Create(SceneType sceneType) const
 			? m_BattleSceneFactory()
 			: nullptr;
 	case SceneType::RestSite:
-		return std::make_unique<RestSiteScene>();
+		return RestSiteScene::Create();
 	case SceneType::Shop:
-		return std::make_unique<ShopScene>();
+		return ShopScene::Create();
 	case SceneType::Event:
-		return std::make_unique<RunEventScene>();
+		return RunEventScene::Create();
 	case SceneType::Result:
 		return std::make_unique<ResultScene>();
 	default:

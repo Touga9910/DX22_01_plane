@@ -15,6 +15,7 @@ public:
 	ShopScene();
 	~ShopScene() override;
 
+	static std::unique_ptr<Scene> Create();
 	void Update() override;
 	void DrawUI() override;
 

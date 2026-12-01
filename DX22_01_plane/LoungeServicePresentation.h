@@ -1,4 +1,5 @@
 #pragma once
+#include "DeckGalleryPresentation.h"
 #include <string>
 #include <vector>
 struct PlayerBallData;
@@ -6,6 +7,9 @@ struct RelicDefinition;
 
 namespace LoungeServiceUi
 {
+    inline constexpr int ShopInspectDeck = 4;
+    inline constexpr int ShopMenuCount = ShopInspectDeck + 1;
+
     // Presentation returns the existing scene menu's action; it never spends
     // money, upgrades a ball, or changes scene state directly.
     struct State
@@ -14,10 +18,11 @@ namespace LoungeServiceUi
         int pendingIndex = -1;
         int detailIndex = -1;
         int deckIndex = 0;
-        // Scene navigation opens the same confirmation used by mouse input.
+        // Scene navigation requests the same secondary screen as mouse input.
         int requestedAction = -1;
         int requestedIndex = -1;
         bool modalOpen = false;
+        DeckGalleryPresentation::State gallery;
     };
     struct Intent { int action = -1; int index = -1; };
     struct ShopModel

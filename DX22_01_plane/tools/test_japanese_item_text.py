@@ -66,7 +66,9 @@ class JapaneseItemTextTests(unittest.TestCase):
             self.assertIn("BallCardPresentation::DrawBallDetailPopup", text)
         lounge = (ROOT / "LoungeServicePresentation.cpp").read_text(encoding="utf-8-sig")
         self.assertIn("PlayerBallText::GetDescription", lounge)
-        self.assertIn("PlayerBallText::GetUpgradePreview", lounge)
+        for file_name in ("GameRewardPresentation.cpp", "LoungeServicePresentation.cpp"):
+            text = (ROOT / file_name).read_text(encoding="utf-8-sig")
+            self.assertIn("DeckGalleryPresentation::Draw", text)
         for scene, renderer in (("ShopScene.cpp", "DrawShop"), ("RestSiteScene.cpp", "DrawRest")):
             self.assertIn("LoungeServiceUi::" + renderer,
                           (ROOT / scene).read_text(encoding="utf-8-sig"))

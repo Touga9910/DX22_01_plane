@@ -1,3 +1,4 @@
+#include "../BallUpgradePresentationData.h"
 #include "../PlayerBallDataLoader.h"
 #include "../PlayerBallText.h"
 
@@ -5,6 +6,7 @@
 #include <cassert>
 #include <iostream>
 #include <string>
+#include <string_view>
 
 namespace
 {
@@ -13,12 +15,12 @@ namespace
 	/// </summary>
 	const PlayerBallData& FindBall(
 		const std::vector<PlayerBallData>& definitions,
-		const std::string& definitionId)
+		std::string_view definitionId)
 	{
 		const auto found = std::find_if(
 			definitions.begin(),
 			definitions.end(),
-			[&definitionId](const PlayerBallData& ball)
+			[definitionId](const PlayerBallData& ball)
 			{
 				return ball.definitionId == definitionId;
 			});
@@ -71,6 +73,19 @@ namespace
 			offset = next;
 		}
 	}
+
+	void ExpectUpgradeChange(const PlayerBallData& ball, const char8_t* label,
+		const char* before, const char* after)
+	{
+		const auto changes = BallUpgradePresentationData::GetChanges(ball);
+		const auto found = std::find_if(changes.begin(), changes.end(), [label](const auto& change)
+		{
+			return std::string_view(change.label) == PlayerBallText::Utf8(label);
+		});
+		assert(found != changes.end());
+		assert(found->before == before);
+		assert(found->after == after);
+	}
 }
 
 /// <summary>
@@ -88,10 +103,42 @@ int main()
 	{
 		for (int level = 0; level <= PlayerBallData::MaxUpgradeLevel; ++level)
 		{
-			ExpectSentenceBreaks(PlayerBallText::GetShortDescription(
-				AtLevel(definition, level)));
+			const PlayerBallData ball = AtLevel(definition, level);
+			ExpectSentenceBreaks(PlayerBallText::GetShortDescription(ball));
+			const auto changes = BallUpgradePresentationData::GetChanges(ball);
+			assert(changes.empty() == !ball.CanUpgrade());
+			for (const auto& change : changes)
+				assert(change.before != change.after);
 		}
 	}
+
+	const auto& balls = loaded.ballDefinitions;
+	const auto& heavyUpgrade = FindBall(balls, "player_heavy");
+	assert(BallUpgradePresentationData::GetChanges(heavyUpgrade).size() == 3);
+	ExpectUpgradeChange(heavyUpgrade, u8"質量", "4", "5");
+	ExpectUpgradeChange(heavyUpgrade, u8"距離で重量を生成できた時の追加数", "0", "1");
+	ExpectUpgradeChange(FindBall(balls, "player_guard"), u8"追突力", "0", "1");
+	ExpectUpgradeChange(AtLevel(FindBall(balls, "player_guard"), 1),
+		u8"敵同士の有効衝突で得るシールド", "0", "1");
+	ExpectUpgradeChange(FindBall(balls, "player_cushion_charge"),
+		u8"反射スタックを生成できる回数", "3", "6");
+	ExpectUpgradeChange(FindBall(balls, "player_lightweight"),
+		u8"敵に当たった際の自球の減速軽減", "0%", "50%");
+	ExpectUpgradeChange(AtLevel(FindBall(balls, "player_ricochet_finisher"), 1),
+		u8"跳弾の速度維持率", "90%", "98%");
+	ExpectUpgradeChange(FindBall(balls, "player_anchor"),
+		u8"錨付与を1個増やすのに必要な自分の錨", "4", "3");
+	ExpectUpgradeChange(AtLevel(FindBall(balls, "player_pierce_finisher"), 1),
+		u8"2体目以降の貫通1体ごとの追加ダメージ", "1", "2");
+
+	PlayerBallData unlock = FindBall(balls, "player_standard");
+	unlock.upgradeTable[0] = unlock.status;
+	unlock.upgradeTable[0].abilities.pierce = true;
+	unlock.upgradeTable[0].pierceMaxUses = 99;
+	unlock.upgradeTable[0].pierceSpeedRetention = 0.7525f;
+	ExpectUpgradeChange(unlock, u8"敵を貫通", PlayerBallText::Utf8(u8"なし"), PlayerBallText::Utf8(u8"あり"));
+	ExpectUpgradeChange(unlock, u8"1ショットで貫通できる基本回数", "0", "16");
+	ExpectUpgradeChange(unlock, u8"貫通後の速度維持率", PlayerBallText::Utf8(u8"—"), "75.25%");
 
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 0, u8"×1.25");
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 1, u8"×1.50");
