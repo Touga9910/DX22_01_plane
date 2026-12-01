@@ -40,7 +40,9 @@ void GamePresentation::Initialize(Game& game)
 	// calls only reuse the cached shader-resource views.
 	CombatOverlayDrawing::LoadIcons();
 	m_PreviousBattleState = static_cast<int>(game.GetBattleState());
+#if defined(_DEBUG)
 	LoadDashboard();
+#endif
 }
 
 /// <summary>
@@ -68,6 +70,7 @@ void GamePresentation::Update(Game& game, float deltaSeconds)
 			StartTutorial(true);
 		}
 	}
+#if defined(_DEBUG)
 	if (Input::GetKeyTrigger(VK_F2))
 	{
 		m_DashboardOpen = !m_DashboardOpen;
@@ -76,6 +79,7 @@ void GamePresentation::Update(Game& game, float deltaSeconds)
 			LoadDashboard();
 		}
 	}
+#endif
 
 	const auto liveEnemies = GameRuntime::World().GetComponents<EnemyBall>();
 	for (FloatingFeedback& feedback : m_Feedback)
@@ -184,6 +188,13 @@ void GamePresentation::Draw(Game& game)
 {
     // Reward artwork owns the screen, including the explanation of its choices.
     if (game.IsClearRewardActive()) return;
+#if !defined(_DEBUG)
+	if (game.GetCurrentSceneType() == SceneType::Title)
+	{
+		if (m_TutorialActive) DrawTutorial(game);
+		return;
+	}
+#endif
 	DrawPlayerAura(game);
     if (m_AttackFlightAge >= 0.0f)
     {
@@ -203,7 +214,9 @@ void GamePresentation::Draw(Game& game)
         }
     }
 	DrawFeedback(game);
-	if (GameUi::showDebugger && IsBattleScene(game))
+	const bool battleScene = IsBattleScene(game);
+#if defined(_DEBUG)
+	if (GameUi::showDebugger && battleScene)
 	{
 		m_CollisionVfx.DrawDebugTuning();
 	}
@@ -212,7 +225,6 @@ void GamePresentation::Draw(Game& game)
 		DrawDashboard();
 	}
 
-	const bool battleScene = IsBattleScene(game);
 	if (!battleScene && ImGui::BeginMainMenuBar())
 	{
 		ImGui::BeginDisabled(!game.CanOpenPauseMenu());
@@ -232,6 +244,7 @@ void GamePresentation::Draw(Game& game)
 		}
 		ImGui::EndMainMenuBar();
 	}
+#endif
 	if (battleScene)
 	{
 		DrawPierceTraces(game);

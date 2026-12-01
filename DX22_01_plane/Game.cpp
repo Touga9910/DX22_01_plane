@@ -189,13 +189,13 @@ bool Game::Init()
 	m_Instance->m_PhaseTestRunRequested =
 		std::wstring(GetCommandLineW()).find(L"--phase-test-run") !=
 			std::wstring::npos;
+#if defined(_DEBUG)
 	// 保存済みの実験条件を直接開くための任意起動引数。
 	if (std::wstring(GetCommandLineW()).find(L"--debug-battle") != std::wstring::npos)
 	{
 		m_Instance->OpenDebugMode();
 		if (m_Instance->LoadDebugPreset()) m_Instance->m_DebugController->RequestStart();
 	}
-#if defined(_DEBUG)
 	// Isolated save round-trip tests use the same restore path as Continue.
 	const char* resumeRun = std::getenv("DX22_TEST_RESUME_RUN");
 	if (resumeRun != nullptr && std::string(resumeRun) == "1" &&
@@ -465,7 +465,9 @@ void Game::Draw()
 		m_Instance->GetCurrentScene()->DrawUI();
 	}
 
+#if defined(_DEBUG)
 	m_Instance->m_DebugController->DrawDiagnostics(*m_Instance);
+#endif
 	ImGui::EndDisabled();
 
 	// Submit world-linked presentation before interactive card windows so an

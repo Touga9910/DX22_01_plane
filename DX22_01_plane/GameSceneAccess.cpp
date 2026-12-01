@@ -345,6 +345,14 @@ void GameSceneCommands::OpenDebugMode()
 }
 
 /// <summary>
+/// タイトルからステージ練習の設定を開く。
+/// </summary>
+void GameSceneCommands::OpenStagePractice()
+{
+    Game::GetInstance()->OpenStagePractice();
+}
+
+/// <summary>
 /// 次のランで使用するアセンション段階の変更を要求する。
 /// </summary>
 void GameSceneCommands::SetSelectedAscension(int level)

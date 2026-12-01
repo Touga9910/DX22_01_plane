@@ -29,6 +29,9 @@ void Game::DrawPauseUI()
 	PausePresentationModel model{};
 	model.settings = m_SettingsRuntime->Current();
 	model.debugMode = IsDebugMode();
+#if !defined(_DEBUG)
+	model.stagePractice = IsStagePracticeMode();
+#endif
 	model.confirmReturnToTitle =
 		m_PauseState->IsReturnToTitleConfirmationActive();
 	model.battleScene = GetCurrentSceneType() == SceneType::Battle;

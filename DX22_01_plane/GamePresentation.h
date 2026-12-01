@@ -47,6 +47,7 @@ struct PausePresentationModel
 	bool battleScene = false;
 	bool clearRewardActive = false;
     bool titleScene = false;
+	bool stagePractice = false;
 };
 
 struct PausePresentationIntent

@@ -35,6 +35,7 @@ public:
 	/// デバッグモードでランが進行中かを返す。
 	/// </summary>
 	bool IsRunActive() const { return m_DebugMode && m_DebugRunActive; }
+	bool IsPracticeMode() const { return m_PracticeMode; }
 	/// <summary>
 	/// デバッグエディターが開いているかを返す。
 	/// </summary>
@@ -45,6 +46,7 @@ public:
 	bool IsBattleFinished() const { return m_DebugBattleFinished; }
 
 	void Open(Game& game);
+	void OpenPractice(Game& game);
 	bool Update(Game& game);
 	void Draw(Game& game);
 	void DrawDiagnostics(Game& game);
@@ -142,6 +144,8 @@ private:
 	};
 
 	bool StartBattle(Game& game);
+	bool PreparePracticeDeck();
+	void DrawPractice(Game& game);
 	void DrawStageEditor(Game& game);
 	void TestStageEditorLayout();
 	void RequestReplay();
@@ -160,6 +164,11 @@ private:
 	bool LoadRunPreset(bool startRun);
 
 	bool m_DebugMode = false;
+	static constexpr std::size_t PracticeMaximumDeckSize = 64;
+	bool m_PracticeMode = false;
+	std::size_t m_PracticeStageIndex = 0;
+	std::size_t m_PracticeActiveStageIndex = 0;
+	std::vector<PlayerBallData> m_PracticeDefaultDeck;
 	bool m_DebugRunActive = false;
 	DebugRunSetup m_DebugRunSetup;
 	bool m_DebugRunInfiniteMoneyActive = false;

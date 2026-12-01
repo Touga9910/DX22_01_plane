@@ -67,7 +67,15 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryStageEditor(
 	const nlohmann::json& command)
 {
 	using namespace GameMcpJson;
-
+#if !defined(_DEBUG)
+	(void)game;
+	(void)command;
+	if (action == "open_stage_editor" || action == "validate_stage_layout" ||
+		action == "propose_stage_layout")
+	{
+		return CommandResult(false, "The stage editor is available only in Debug builds.");
+	}
+#else
 	if (action == "open_stage_editor")
 	{
 		if (dynamic_cast<TitleScene*>(game.GetCurrentScene()) == nullptr) return CommandResult(false, "Open the stage editor from the title screen.");
@@ -98,6 +106,7 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryStageEditor(
 		}
 		return result;
 	}
+#endif
 
 	return std::nullopt;
 }

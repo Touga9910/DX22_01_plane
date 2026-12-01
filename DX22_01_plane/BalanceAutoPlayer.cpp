@@ -75,7 +75,9 @@ void BalanceAutoPlayer::LoadConfig(
 		std::cout
 			<< "[BalanceAutoPlay] "
 			<< (m_Enabled ? "Enabled" : "Disabled")
+#if defined(_DEBUG)
 			<< " / F8 toggles auto play / F9 stops at run end"
+#endif
 			<< std::endl;
 	}
 	catch (const nlohmann::json::exception& error)
@@ -92,6 +94,7 @@ void BalanceAutoPlayer::LoadConfig(
 bool BalanceAutoPlayer::Update(Game& game)
 {
 	if (game.IsDebugMode() || game.IsDebugEditorOpen()) return false;
+#if defined(_DEBUG)
 	if (Input::GetKeyTrigger(VK_F8))
 	{
 		const bool startAutoPlay = !m_Enabled;
@@ -114,6 +117,7 @@ bool BalanceAutoPlayer::Update(Game& game)
 			<< (m_StopAfterCurrentRunRequested ? "ON" : "OFF")
 			<< std::endl;
 	}
+#endif
 
 	if (!m_Enabled || game.GetCurrentScene() == nullptr)
 	{

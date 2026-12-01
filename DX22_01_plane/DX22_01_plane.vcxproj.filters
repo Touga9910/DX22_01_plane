@@ -1219,6 +1219,9 @@
     <ClCompile Include="GameDebugMode.cpp">
       <Filter>ソース ファイル\08_Tools\Debug</Filter>
     </ClCompile>
+    <ClCompile Include="GameStagePractice.cpp">
+      <Filter>ソース ファイル\05_UI</Filter>
+    </ClCompile>
     <ClCompile Include="DebugRunPreset.cpp">
       <Filter>ソース ファイル\08_Tools\Debug</Filter>
     </ClCompile>

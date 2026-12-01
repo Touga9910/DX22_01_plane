@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdio>
 
+#if defined(_DEBUG)
 namespace
 {
 
@@ -50,6 +51,7 @@ namespace
         return FindEffectIndex(enemy, "status_effects", type);
     }
 }
+#endif
 
 /// <summary>
 /// 既定の半径とデバッグ用デッキの球の半径を比較し、配置検証に使う最大値を返す。
@@ -61,6 +63,7 @@ float GameDebugController::StageEditorPlayerRadius() const
     return radius;
 }
 
+#if defined(_DEBUG)
 /// <summary>
 /// 編集中の配置を検証し、問題がなければその配置のデバッグ試遊を要求する。
 /// </summary>
@@ -489,3 +492,4 @@ void GameDebugController::DrawStageEditor(Game&)
     if (!editor.message.empty()) ImGui::TextWrapped("%s", editor.message.c_str());
     ImGui::EndChild();
 }
+#endif

@@ -237,6 +237,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 		const float relicWidth = compact ? 58.0f : 92.0f;
 		const float deckWidth = compact ? 54.0f : 76.0f;
 		const float settingsWidth = compact ? 50.0f : 64.0f;
+#if defined(_DEBUG)
 		const char* debugLabel = compact
 			? "DBG##battle_debug"
 			: PresentationUtf8(u8"デバッグ##battle_debug");
@@ -246,10 +247,15 @@ void GamePresentation::DrawBattleHud(Game& game)
 		const float debugWidth = ImGui::GetFrameHeight() +
 			ImGui::GetStyle().ItemInnerSpacing.x +
 			ImGui::CalcTextSize(debugVisibleLabel).x;
+		constexpr float rightItemGaps = 4.0f;
+#else
+		constexpr float debugWidth = 0.0f;
+		constexpr float rightItemGaps = 3.0f;
+#endif
 		const float moneyWidth = GoldUi::Width(game.GetPlayerMoney(), 26.0f, ImGui::GetFontSize());
 		const float rightWidth = moneyWidth +
 			relicWidth + deckWidth + settingsWidth + debugWidth +
-			ImGui::GetStyle().ItemSpacing.x * 4.0f;
+			ImGui::GetStyle().ItemSpacing.x * rightItemGaps;
 		ImGui::SameLine((std::max)(ImGui::GetCursorPosX() + 8.0f,
 			workSize.x - rightWidth - 10.0f));
 		GoldUi::Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(),
@@ -277,8 +283,10 @@ void GamePresentation::DrawBattleHud(Game& game)
 		{
 			game.RequestPauseToggle();
 		}
+#if defined(_DEBUG)
 		ImGui::SameLine();
 		ImGui::Checkbox(debugLabel, &GameUi::showDebugger);
+#endif
 	}
 	ImGui::End();
 	ImGui::PopStyleVar(2);

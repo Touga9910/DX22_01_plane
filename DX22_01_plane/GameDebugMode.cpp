@@ -24,6 +24,7 @@
 #include "PlayerBall.h"
 #include "PlayerBallText.h"
 #include "EnemyText.h"
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -298,7 +299,10 @@ void GameDebugHost::PrepareSession(
     Game& game,
     const DebugBattleSetup& setup)
 {
-    setup.ApplyProgressionTo(game.m_PersistenceRuntime->Profile());
+    if (!game.IsStagePracticeMode())
+    {
+        setup.ApplyProgressionTo(game.m_PersistenceRuntime->Profile());
+    }
     game.m_BalanceRuntime->SetAutoPlayEnabled(false);
     game.m_BalanceRuntime->SetValidationEnabled(false);
 }
@@ -311,6 +315,15 @@ void GameDebugHost::ApplyRunSettings(
     const DebugBattleSetup& setup,
     const std::vector<PlayerBallData>& ballCatalog)
 {
+    if (game.IsStagePracticeMode())
+    {
+        auto& deck = game.m_RunController->Deck();
+        deck.SetCatalog(ballCatalog);
+        deck.SetDefaultDeck(setup.deck);
+        deck.ResetToDefault();
+        game.m_RunController->Relics() = setup.relics;
+        return;
+    }
     setup.ApplyProgressionTo(game.m_PersistenceRuntime->Profile());
     game.m_PersistenceRuntime->ActiveAscension() = setup.selectedAscension;
     std::vector<PlayerBallData> unlockedCatalog;
@@ -345,7 +358,25 @@ void GameDebugHost::StartBattle(
     const StageType stageType = stage.stageType;
     game.m_BossShotPlanner->Reset();
     game.m_StageOverrideState->ClearQueued();
-    game.StartNewRun("debug_sandbox", "manual_debug", "", "", seed);
+    const bool practice = game.IsStagePracticeMode();
+    game.StartNewRun("debug_sandbox", practice ? "stage_practice" : "manual_debug", "", "", seed);
+    if (practice)
+    {
+        auto& run = *game.m_RunController;
+        if (stageType == StageType::Boss)
+        {
+            DebugRunSetup bossEntry;
+            bossEntry.destination = DebugRunDestination::FinalBoss;
+            auto& progress = run.Progress();
+            progress.Restore(bossEntry.BuildProgress(progress.GetMap().Seed()));
+            progress.BeginFinalBoss();
+            run.Status().progress = kNormalRouteAreaGoal;
+        }
+        // ステージIDから本編と同じ配置・敵性能の初期化を行う。
+        run.Status().SetSelectedStageId(stage.id);
+        game.ChangeScene(SceneType::Battle);
+        return;
+    }
     game.m_StageOverrideState->Queue(std::move(stage));
     game.StartNextBattle(stageType);
 }
@@ -454,6 +485,7 @@ void GameDebugHost::SaveSnapshot(Game& game)
 /// </summary>
 void GameDebugController::Open(Game& game)
 {
+#if defined(_DEBUG)
     if (!m_DebugMode && !GameDebugHost::CanOpenEditor(game)) return;
     if (m_DebugBallCatalog.empty())
     {
@@ -496,6 +528,83 @@ void GameDebugController::Open(Game& game)
         catch (const std::exception& e) { m_DebugMessage = e.what(); }
     }
     Game::ResetFrameTiming();
+#else
+    (void)game;
+#endif
+}
+
+/// <summary>
+/// ステージ練習で使う本編データを読み込み、直前の選択内容から設定画面を開く。
+/// </summary>
+void GameDebugController::OpenPractice(Game& game)
+{
+#if defined(NDEBUG) && !defined(_DEBUG)
+    if (!m_PracticeMode && !GameDebugHost::CanOpenEditor(game)) return;
+    if (m_DebugBallCatalog.empty())
+    {
+        m_DebugBallCatalog = PlayerBallDataLoader::Load(
+            "assets/data/player_status.json", {}, {}).ballDefinitions;
+        m_PracticeDefaultDeck = PlayerBallDataLoader::LoadDeck(
+            "assets/data/player_deck.json", m_DebugBallCatalog);
+        m_DebugSetup.deck = m_PracticeDefaultDeck;
+    }
+    if (m_DebugStages.empty())
+    {
+        m_DebugStages = StageDataLoader::LoadAll(
+            "assets/data/stage_01.json", "assets/data/enemy_data.json");
+        std::erase_if(m_DebugStages, [](const StageData& stage) { return stage.prototypeOnly; });
+    }
+    if (!m_PracticeMode)
+    {
+        m_DebugMessage.clear();
+    }
+    m_PracticeMode = true;
+    m_DebugEditorOpen = true;
+    Game::ResetFrameTiming();
+#else
+    (void)game;
+#endif
+}
+
+/// <summary>
+/// 選択した球種と強化段階から、ステージ練習用のデッキを組み立てる。
+/// </summary>
+bool GameDebugController::PreparePracticeDeck()
+{
+    if (m_PracticeStageIndex >= m_DebugStages.size())
+    {
+        m_DebugMessage = "練習するステージを選んでください。";
+        return false;
+    }
+    if (m_DebugSetup.deck.size() < PlayerDeck::MinimumDeckSize || m_DebugSetup.deck.size() > PracticeMaximumDeckSize)
+    {
+        m_DebugMessage = "デッキは" + std::to_string(PlayerDeck::MinimumDeckSize) +
+            "～" + std::to_string(PracticeMaximumDeckSize) + "球にしてください。";
+        return false;
+    }
+
+    std::vector<PlayerBallData> deck;
+    deck.reserve(m_DebugSetup.deck.size());
+    for (const PlayerBallData& selected : m_DebugSetup.deck)
+    {
+        const auto definition = std::find_if(
+            m_DebugBallCatalog.begin(), m_DebugBallCatalog.end(),
+            [&](const PlayerBallData& ball) { return ball.definitionId == selected.definitionId; });
+        const int level = selected.upgradeLevel;
+        if (definition == m_DebugBallCatalog.end() || level < 0 || level > PlayerBallData::MaxUpgradeLevel)
+        {
+            m_DebugMessage = "デッキの球種と強化段階を確認してください。";
+            return false;
+        }
+        auto& ball = deck.emplace_back(*definition);
+        ball.upgradeLevel = level;
+        if (level > 0)
+        {
+            ball.status = ball.upgradeTable[level - 1];
+        }
+    }
+    m_DebugSetup.deck = std::move(deck);
+    return true;
 }
 
 /// <summary>
@@ -511,11 +620,24 @@ void GameDebugController::ApplyRunSettings(Game& game)
 /// </summary>
 bool GameDebugController::StartBattle(Game& game)
 {
-    m_DebugMessage = m_DebugSetup.Validate();
-    if (!m_DebugMessage.empty()) return false;
+    const bool practice = m_PracticeMode;
+    if (practice)
+    {
+        if (!PreparePracticeDeck()) return false;
+    }
+    else
+    {
+        m_DebugMessage = m_DebugSetup.Validate();
+        if (!m_DebugMessage.empty()) return false;
+    }
     StageData stage;
     stage.id = "debug_battle";
-    if (m_DebugStageOverride.has_value())
+    if (practice)
+    {
+        stage = m_DebugStages[m_PracticeStageIndex];
+        m_PracticeActiveStageIndex = m_PracticeStageIndex;
+    }
+    else if (m_DebugStageOverride.has_value())
     {
         stage = *m_DebugStageOverride;
     }
@@ -561,6 +683,7 @@ bool GameDebugController::StartBattle(Game& game)
     m_DebugActiveStage = stage;
     // 描画中にSceneを破棄しない。再戦でも前の球を破棄してから初期状態を作る。
     if (m_DebugMode) game.ChangeScene(SceneType::Title);
+    m_PracticeMode = practice;
     m_DebugRunActive = false;
     m_DebugPreviousRun = GameDebugHost::CaptureRunSnapshot(game);
     GameDebugHost::PrepareSession(game, m_DebugSetup);
@@ -568,9 +691,12 @@ bool GameDebugController::StartBattle(Game& game)
     m_DebugActiveSetup = m_DebugSetup;
     m_DebugEditorOpen = m_DebugBattleFinished = false;
     GameDebugHost::StartBattle(game, m_DebugSetup.seed, std::move(stage));
-    for (auto* player : GameRuntime::World().GetComponents<PlayerBall>()) player->SetState(PlayerBall::State::Idle);
-    BalanceLogger::GetInstance().RecordEvent("debug_battle_setup", m_DebugSetup.ToJson());
-    m_DebugMessage = "設定した条件で戦闘を開始しました。";
+    if (!practice)
+    {
+        for (auto* player : GameRuntime::World().GetComponents<PlayerBall>()) player->SetState(PlayerBall::State::Idle);
+        BalanceLogger::GetInstance().RecordEvent("debug_battle_setup", m_DebugSetup.ToJson());
+    }
+    m_DebugMessage = practice ? "練習を開始しました。" : "設定した条件で戦闘を開始しました。";
     Game::ResetFrameTiming();
     return true;
 }
@@ -608,7 +734,14 @@ bool GameDebugController::StartRun(Game& game)
 void GameDebugController::RequestReplay()
 {
     m_DebugSetup = m_DebugActiveSetup;
-    m_DebugStageOverride = m_DebugActiveStage;
+    if (m_PracticeMode)
+    {
+        m_PracticeStageIndex = m_PracticeActiveStageIndex;
+    }
+    else
+    {
+        m_DebugStageOverride = m_DebugActiveStage;
+    }
     m_DebugRequest = 1;
 }
 
@@ -617,7 +750,7 @@ void GameDebugController::RequestReplay()
 /// </summary>
 void GameDebugController::ApplyBattlePlayer(PlayerBall* player)
 {
-    if (!m_DebugMode || m_DebugRunActive || !player) return;
+    if (!m_DebugMode || m_PracticeMode || m_DebugRunActive || !player) return;
     player->GetBall()->ResetAtPosition(m_DebugSetup.playerPosition);
     player->GetBall()->SetInitialPosition(m_DebugSetup.playerPosition);
 }
@@ -627,7 +760,7 @@ void GameDebugController::ApplyBattlePlayer(PlayerBall* player)
 /// </summary>
 void GameDebugController::ApplyBattleEnemy(EnemyBall* enemy, std::size_t index)
 {
-    if (!m_DebugMode || m_DebugRunActive || !enemy) return;
+    if (!m_DebugMode || m_PracticeMode || m_DebugRunActive || !enemy) return;
     if (m_DebugActiveSetup.enemyValidation.enabled)
     {
         enemy->SetHP(enemy->GetMaxHP());
@@ -661,6 +794,7 @@ void GameDebugController::End(Game& game)
         game.GetPlayerMaxHp(),
         0);
     m_DebugMode = m_DebugEditorOpen = m_DebugBattleFinished = false;
+    m_PracticeMode = false;
     m_DebugRunActive = false;
     if (m_DebugPreviousRun.has_value())
     {
@@ -686,7 +820,14 @@ void GameDebugController::FinishBattle(Game& game, bool victory)
     logger.EndRun(victory ? "debug_clear" : "debug_game_over", currentHp, maximumHp, victory ? 1 : 0);
     m_DebugBattleFinished = m_DebugEditorOpen = true;
     GameDebugHost::SetPaused(game, false);
-    m_DebugMessage = victory ? "戦闘クリア。条件を変えるか、同じ条件で再戦できます。" : "戦闘終了（HP 0）。条件を変えるか、同じ条件で再戦できます。";
+    if (m_PracticeMode)
+    {
+        m_DebugMessage = victory ? "練習クリア。" : "練習終了（HP 0）。";
+    }
+    else
+    {
+        m_DebugMessage = victory ? "戦闘クリア。条件を変えるか、同じ条件で再戦できます。" : "戦闘終了（HP 0）。条件を変えるか、同じ条件で再戦できます。";
+    }
     Game::ResetFrameTiming();
 }
 
@@ -695,6 +836,7 @@ void GameDebugController::FinishBattle(Game& game, bool victory)
 /// </summary>
 bool GameDebugController::Update(Game& game)
 {
+#if defined(_DEBUG)
     // Handle this before the editor's early return so it also works while paused.
     if (ImGui::IsKeyPressed(ImGuiKey_F3, false) && (m_DebugMode || GameDebugHost::CanOpenEditor(game)))
     {
@@ -705,7 +847,11 @@ bool GameDebugController::Update(Game& game)
         }
         else Open(game);
     }
+#else
+    if (!m_PracticeMode) return false;
+#endif
     const int request = std::exchange(m_DebugRequest, 0);
+#if defined(_DEBUG)
     if (request == 3) { StartRun(game); return true; }
     if (request == 4)
     {
@@ -732,11 +878,13 @@ bool GameDebugController::Update(Game& game)
     }
     if (request == 6) { GameDebugHost::WinBattle(game); Game::ResetFrameTiming(); return true; }
     if (IsRunActive()) GameDebugHost::SetInfiniteMoney(game, m_DebugRunInfiniteMoneyActive);
+#endif
     if (request == 1) { StartBattle(game); Game::ResetFrameTiming(); return true; }
     if (request == 2)
     {
         m_DebugEditorOpen = false;
         if (m_DebugMode) game.ChangeScene(SceneType::Title);
+        else m_PracticeMode = false;
         Game::ResetFrameTiming(); return true;
     }
     if (m_DebugEditorOpen)
@@ -1261,6 +1409,7 @@ void GameDebugController::DrawRunTools(Game& game)
 /// </summary>
 void GameDebugController::Draw(Game& game)
 {
+#if defined(_DEBUG)
     if (m_DebugEditorOpen || m_DebugMode) DrawRunPresetComparison();
     if (m_DebugMode && !m_DebugEditorOpen && game.GetCurrentSceneType() != SceneType::Event)
     {
@@ -1655,6 +1804,14 @@ void GameDebugController::Draw(Game& game)
         ImGui::EndTabBar();
     }
     ImGui::End();
+#elif defined(NDEBUG)
+    if (m_PracticeMode)
+    {
+        DrawPractice(game);
+    }
+#else
+    (void)game;
+#endif
 }
 
 // Gameは呼び出し窓口だけを保ち、デバッグの手順はControllerへ委譲
@@ -1662,6 +1819,14 @@ void GameDebugController::Draw(Game& game)
 /// デバッグコントローラーにエディターを開くよう依頼する。
 /// </summary>
 void Game::OpenDebugMode() { m_DebugController->Open(*this); }
+/// <summary>
+/// ステージ練習の条件画面を開く。
+/// </summary>
+void Game::OpenStagePractice() { m_DebugController->OpenPractice(*this); }
+/// <summary>
+/// ステージ練習の設定または戦闘を表示しているかを返す。
+/// </summary>
+bool Game::IsStagePracticeMode() const { return m_DebugController->IsPracticeMode(); }
 /// <summary>
 /// デバッグモードが有効かを返す。
 /// </summary>

@@ -633,7 +633,7 @@ void Game::ApplyEnemyDifficultyScaling(
 		m_BalanceRuntime->baselineEnemyAttackDelta,
 		m_RunController->Status().progress,
 		m_PersistenceRuntime->ActiveAscension(),
-		IsDebugMode() && !IsDebugRunMode());
+		IsDebugMode() && !IsDebugRunMode() && !IsStagePracticeMode());
 }
 
 // Balance Auto Full Hp Enemy Survivedを通知する。

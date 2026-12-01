@@ -35,6 +35,7 @@ void BattleDebugHotReload::Initialize(
 /// </summary>
 void BattleDebugHotReload::Update()
 {
+#if defined(_DEBUG)
     if (m_Services.IsDebugMode())
     {
         return;
@@ -45,6 +46,7 @@ void BattleDebugHotReload::Update()
     {
         ReloadEnemyStatusFromJson();
     }
+#endif
 }
 
 /// <summary>

@@ -188,7 +188,7 @@ void GamePresentation::DrawHeavyChainBanner(Game& game)
 			FLT_MAX,
 			0.0f,
 			chainText.c_str());
-		const bool avoidDebugWindow = game.IsDebugMode() || GameUi::showDebugger;
+		const bool avoidDebugWindow = (game.IsDebugMode() && !game.IsStagePracticeMode()) || GameUi::showDebugger;
 		const float centerX = avoidDebugWindow
 			? viewport->Pos.x + viewport->Size.x * 0.405f
 			: viewport->Pos.x + viewport->Size.x * 0.5f;
@@ -317,7 +317,7 @@ void GamePresentation::DrawMultiDefeatBanner(Game& game)
 		m_CurrentShotDefeatCount >= 2 &&
 		game.IsMultiDefeatEffectsEnabled())
 	{
-		const bool avoidDebugWindow = game.IsDebugMode() || GameUi::showDebugger;
+		const bool avoidDebugWindow = (game.IsDebugMode() && !game.IsStagePracticeMode()) || GameUi::showDebugger;
 		const float centerX = avoidDebugWindow
 			? viewport->Pos.x + viewport->Size.x * 0.70f
 			: viewport->Pos.x + viewport->Size.x * 0.5f;
@@ -440,7 +440,7 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 	if (m_HeavyChainDisplayLifetime > 0.0f &&
 		CollisionPresentationRules::ChainTier(m_HeavyPhysicsChainCount) >= 2)
 	{
-		const bool avoidDebugWindow = game.IsDebugMode() || GameUi::showDebugger;
+		const bool avoidDebugWindow = (game.IsDebugMode() && !game.IsStagePracticeMode()) || GameUi::showDebugger;
 		const float protectedCenterX = avoidDebugWindow
 			? viewport->Pos.x + viewport->Size.x * 0.405f
 			: viewport->Pos.x + viewport->Size.x * 0.5f;
@@ -455,7 +455,7 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 	if (m_MultiDefeatDisplayLifetime > 0.0f &&
 		m_CurrentShotDefeatCount >= 2)
 	{
-		const bool avoidDebugWindow = game.IsDebugMode() || GameUi::showDebugger;
+		const bool avoidDebugWindow = (game.IsDebugMode() && !game.IsStagePracticeMode()) || GameUi::showDebugger;
 		const float centerX = avoidDebugWindow
 			? viewport->Pos.x + viewport->Size.x * 0.70f
 			: viewport->Pos.x + viewport->Size.x * 0.5f;

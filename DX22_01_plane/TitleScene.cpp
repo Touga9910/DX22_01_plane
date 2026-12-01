@@ -18,6 +18,21 @@
 #include "ProgressionProfile.h"
 #include "imgui/imgui.h"
 
+namespace
+{
+#if defined(NDEBUG) && !defined(_DEBUG)
+    constexpr int PracticeMenuIndex = 3;
+    constexpr int QuitMenuIndex = 4;
+    constexpr float MenuRowSpacing = 72.0f;
+    constexpr float MenuRowHeight = 64.0f;
+#else
+    constexpr int QuitMenuIndex = 3;
+    constexpr float MenuRowSpacing = 88.0f;
+    constexpr float MenuRowHeight = 72.0f;
+#endif
+    constexpr int TitleMenuCount = QuitMenuIndex + 1;
+}
+
 /// <summary>
 /// タイトル画面を初期化する。
 /// </summary>
@@ -73,7 +88,7 @@ void TitleScene::Update()
     }
     m_Table->Step(dt,false);
     if(m_ShowProgression||m_ShowQuit||ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId))return;
-    const bool confirmed=m_Menu.UpdateVertical(4,false);
+    const bool confirmed=m_Menu.UpdateVertical(TitleMenuCount,false);
     if(m_Menu.WasMoved()){m_ConfirmNewRun=false;m_HoverFlash=.35f;GameSceneCommands::PlayTitleCue(false,.3f);}
     if(!confirmed)return;
     switch(m_Menu.GetIndex())
@@ -91,7 +106,10 @@ void TitleScene::Update()
         }
         return;
     case 2: GameSceneCommands::OpenTitleSettings();return;
-    case 3: m_ShowQuit=true;return;
+#if defined(NDEBUG) && !defined(_DEBUG)
+    case PracticeMenuIndex: GameSceneCommands::OpenStagePractice();return;
+#endif
+    case QuitMenuIndex: m_ShowQuit=true;return;
     }
 }
 
@@ -113,35 +131,45 @@ void TitleScene::DrawUI()
     if(m_Logo) ui.Art("assets/UI/Title/logo.png",42,108,492,112);
     else {ui.Text("CAROMINO",42,108,492,112,64,Gold,false);}
     ui.Text("BILLIARDS × ROGUELIKE",48,222,472,40,23,Cream,false);
-    const char* names[]={m_ConfirmNewRun?"START (overwrite)":"START","CONTINUE","SETTINGS","QUIT"};
+    const char* names[TitleMenuCount]={
+        m_ConfirmNewRun?"START (overwrite)":"START","CONTINUE","SETTINGS",
+#if defined(NDEBUG) && !defined(_DEBUG)
+        "ステージ練習",
+#endif
+        "QUIT"
+    };
     if(!m_Sequence.Active()&&m_QuitFade<0)
     {
-        for(int i=0;i<4;++i)
+        for(int i=0;i<TitleMenuCount;++i)
         {
-            const float y=335+i*88.0f;
+            const float y=335+i*MenuRowSpacing;
             const bool enabled=i!=1||m_CanContinue;
-            const bool clicked=ui.Hit(names[i],48,y,452,72);
+            const bool clicked=ui.Hit(names[i],48,y,452,MenuRowHeight);
             const bool hovered=ImGui::IsItemHovered();
             if(i==1&&hovered)ImGui::SetTooltip("%s\n%s",UiText::ContinueRun,m_SaveSummary.c_str());
             if(enabled&&hovered&&(ImGui::GetIO().MouseDelta.x!=0||ImGui::GetIO().MouseDelta.y!=0)&&m_Menu.GetIndex()!=i)
-            {m_Menu.SetIndex(i,4);m_HoverFlash=.35f;GameSceneCommands::PlayTitleCue(false,.3f);m_ConfirmNewRun=false;}
+            {m_Menu.SetIndex(i,TitleMenuCount);m_HoverFlash=.35f;GameSceneCommands::PlayTitleCue(false,.3f);m_ConfirmNewRun=false;}
             const bool selected=m_Menu.GetIndex()==i;
             if(selected)
             {
-                d->AddRectFilled(ui.At(44,y),ui.At(504,y+72),IM_COL32(213,177,96,26),8*ui.scale);
-                d->AddCircleFilled(ui.At(62,y+36),4*ui.scale,Gold);
+                d->AddRectFilled(ui.At(44,y),ui.At(504,y+MenuRowHeight),IM_COL32(213,177,96,26),8*ui.scale);
+                d->AddCircleFilled(ui.At(62,y+MenuRowHeight*.5f),4*ui.scale,Gold);
             }
-            ui.Text(names[i],86,y+10,400,52,35,!enabled?IM_COL32(95,101,110,255):selected?Gold:Cream,false);
-            if(enabled&&clicked&&!m_ShowProgression&&!m_ShowQuit)m_Menu.Confirm(i,4);
+            ui.Text(names[i],86,y+(MenuRowHeight-52.0f)*.5f,400,52,35,!enabled?IM_COL32(95,101,110,255):selected?Gold:Cream,false);
+            if(enabled&&clicked&&!m_ShowProgression&&!m_ShowQuit)m_Menu.Confirm(i,TitleMenuCount);
         }
         ui.Text(m_Message.c_str(),48,705,465,66,18,Cream,false);
         if(ui.Hit("progression",48,784,240,36)&&!m_ShowQuit)m_ShowProgression=true;
         ui.Text("アセンション・実績",48,784,250,36,19,Cream,false);
+#if !defined(NDEBUG) || defined(_DEBUG)
         if(ui.Hit("title_debug",320,784,180,36)&&!m_ShowQuit)GameSceneCommands::OpenDebugMode();
         ui.Text("DEBUG",320,784,180,36,18,Cream,false);
+#endif
     }
     else ui.Text("START",86,345,400,52,40,Gold,false);
+#if !defined(NDEBUG) || defined(_DEBUG)
     ui.Text("CAROMINO / DEVELOPMENT",48,849,470,30,16,Cream,false);
+#endif
     m_Table->DrawEffects(d);
     if(m_Sequence.Active())
     {

@@ -66,8 +66,9 @@ bool Game::SaveRunCheckpoint(
 	{
 		if (showNotification)
 		{
-			SetSaveLoadMessage(
-				"デバッグ中は通常のランセーブを使用できません。");
+			SetSaveLoadMessage(IsStagePracticeMode()
+				? "ステージ練習の進行は保存されません。"
+				: "デバッグ中は通常のランセーブを使用できません。");
 		}
 		return false;
 	}
@@ -116,7 +117,13 @@ bool Game::SaveRunCheckpoint(
 /// </summary>
 bool Game::SaveCurrentRun()
 {
-	if (IsDebugMode()) { SetSaveLoadMessage("デバッグ条件は専用画面の「条件を保存」で保存できます。"); return false; }
+	if (IsDebugMode())
+	{
+		SetSaveLoadMessage(IsStagePracticeMode()
+			? "ステージ練習の進行は保存されません。"
+			: "デバッグ条件は専用画面の「条件を保存」で保存できます。");
+		return false;
+	}
 	SceneType sceneType = SceneType::Max;
 	if (GetCurrentSceneType() == SceneType::Select)
 	{

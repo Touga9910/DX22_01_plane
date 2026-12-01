@@ -250,8 +250,12 @@ void RestrictDebugActions(Game& game, const GameMcpReadSnapshot& snapshot, nlohm
 {
 	if (snapshot.debug.editorOpen)
 	{
+#if defined(_DEBUG)
 		state["available_actions"] = {
 			"validate_stage_layout", "propose_stage_layout" };
+#else
+		state["available_actions"] = nlohmann::json::array();
+#endif
 	}
 	else if (snapshot.debug.active && !game.IsDebugRunMode())
 	{
@@ -261,9 +265,11 @@ void RestrictDebugActions(Game& game, const GameMcpReadSnapshot& snapshot, nlohm
 				allowed.push_back(action);
 		state["available_actions"] = std::move(allowed);
 	}
+#if defined(_DEBUG)
 	if (dynamic_cast<TitleScene*>(game.GetCurrentScene()) != nullptr &&
 		!snapshot.debug.editorOpen)
 		state["available_actions"].push_back("open_stage_editor");
+#endif
 }
 
 }

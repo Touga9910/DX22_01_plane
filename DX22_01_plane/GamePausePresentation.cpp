@@ -104,9 +104,11 @@ PausePresentationIntent GamePresentation::DrawPause(
 	settingsChanged |= ImGui::Checkbox(
 		"複数撃破表示",
 		&settings.multiDefeatEffectsEnabled);
+#if defined(_DEBUG)
 	settingsChanged |= ImGui::Checkbox(
 		"ショット中フレーム時間計測",
 		&settings.frameTimeMeasurementEnabled);
+#endif
 	settingsChanged |= ImGui::SliderInt(
 		"衝突エフェクト量",
 		&settings.decorativeRingAmount,
@@ -221,11 +223,20 @@ PausePresentationIntent GamePresentation::DrawPause(
 	{
 		intent.applyDisplay = true;
 	}
+#if !defined(_DEBUG)
+	if (ImGui::Button("UIを画面内へ戻す", ImVec2(-1.0f, 34.0f)))
+	{
+		GameUi::ResetWindows();
+	}
+#endif
 
-	if (!model.titleScene) ImGui::SeparatorText("ランを中断");
+	if (!model.titleScene)
+		ImGui::SeparatorText(model.stagePractice ? "ステージ練習を中断" : "ランを中断");
 	if (model.debugMode)
 	{
-		if (ImGui::Button("デバッグを終了してタイトルへ", ImVec2(-1, 40)))
+		const char* exitLabel = model.stagePractice
+			? "練習を終了してタイトルへ" : "デバッグを終了してタイトルへ";
+		if (ImGui::Button(exitLabel, ImVec2(-1, 40)))
 			intent.requestDebugExit = true;
 	}
 	else if (!model.titleScene && !model.confirmReturnToTitle)

@@ -264,6 +264,8 @@ public:
 	// ===== デバッグ機能の公開操作 =====
 	// デバッグモードの起動・状態取得と、検証用のプレイヤー・敵・ブレイクボール設定を反映
 	void OpenDebugMode();
+	void OpenStagePractice();
+	bool IsStagePracticeMode() const;
 	// デバッグモードが有効かを返す。
 	bool IsDebugMode() const;
 	bool IsDebugRunMode() const;

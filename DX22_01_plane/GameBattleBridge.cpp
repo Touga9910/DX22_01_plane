@@ -59,8 +59,12 @@ bool GameBattleView::AcceptsHumanInput()
 /// </summary>
 bool GameBattleView::AcceptsDebugMovement()
 {
+#if defined(_DEBUG)
 	const Game* game = Game::GetInstance();
 	return game->IsDebugMode() && !game->IsBalanceAutoPlayEnabled();
+#else
+	return false;
+#endif
 }
 
 /// <summary>

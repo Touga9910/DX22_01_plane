@@ -14,6 +14,7 @@ public:
     static bool LoadSavedRun();
     static bool IsCurrentScene(const Scene* scene);
     static void OpenDebugMode();
+    static void OpenStagePractice();
     static void OpenTitleSettings();
     static void PlayTitleCue(bool shot, float strength);
     static bool TitleShakeEnabled();

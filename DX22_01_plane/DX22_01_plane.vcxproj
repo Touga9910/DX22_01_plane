@@ -284,6 +284,7 @@
     </ClCompile>
     <ClCompile Include="GameBalanceConfig.cpp" />
     <ClCompile Include="GameDebugMode.cpp" />
+    <ClCompile Include="GameStagePractice.cpp" />
     <ClCompile Include="DebugRunPreset.cpp" />
     <ClCompile Include="GameStageEditor.cpp" />
     <ClCompile Include="StageLayoutEditor.cpp" />
