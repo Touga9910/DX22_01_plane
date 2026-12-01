@@ -4,7 +4,6 @@
 #include "BallCardPresentation.h"
 #include "PlayerBallData.h"
 #include "PlayerBallText.h"
-#include "PlayerBallUI.h"
 #include "GameTypes.h"
 #include <algorithm>
 #include <string>
@@ -16,7 +15,6 @@ namespace
     using namespace IllustratedUi;
     constexpr const char* Purchase = "購入の確認###lounge_purchase";
     constexpr const char* Details = "ボール詳細###lounge_details";
-    constexpr const char* Deck = "ボールを選択###lounge_deck";
     constexpr const char* Heal = "休息の確認###lounge_heal";
     constexpr ImU32 Paper = IM_COL32(235, 222, 187, 255);
     constexpr ImU32 Brown = IM_COL32(61, 39, 25, 255);
@@ -122,60 +120,28 @@ namespace
         for(int i=0;i<static_cast<int>(deck.size());++i) if(deck[i]&&allowed(*deck[i])) return i;
         return -1;
     }
-    /// <summary>
-    /// デッキから削除するボールを選ぶモーダルを表示し、確定の有無を返す。
-    /// </summary>
-    bool RemovalModal(const std::vector<const PlayerBallData*>& deck, LoungeServiceUi::State& state,bool allowed,int price)
-    {
-        bool confirmed=false;
-        ModalSize(670,680);
-        if(ImGui::BeginPopupModal(Deck,nullptr,ImGuiWindowFlags_NoSavedSettings))
-        {
-            ImGui::TextUnformatted("削除するボールを1個選んでください。");
-            ImGui::Text("削除費用：%d ゴールド",price);
-            ImGui::BeginChild("deck_options",ImVec2(0,-115));
-            for(int i=0;i<static_cast<int>(deck.size());++i)
-            {
-                const auto* ball=deck[i]; if(!ball) continue;
-                ImGui::PushID(i);
-                if(PlayerBallUI::Select(*ball,i==state.deckIndex)) state.deckIndex=i;
-                if(i==state.deckIndex) ImGui::SetItemDefaultFocus();
-                if(i==state.deckIndex)
-                    ImGui::TextWrapped("%s",PlayerBallText::GetDescription(ball->definitionId));
-                ImGui::Separator(); ImGui::PopID();
-            }
-            ImGui::EndChild();
-            const auto* selected=state.deckIndex>=0&&state.deckIndex<static_cast<int>(deck.size())?deck[state.deckIndex]:nullptr;
-            if(ModalButton("このボールを削除",allowed&&selected))
-            { confirmed=true; ImGui::CloseCurrentPopup(); }
-            ImGui::SameLine();
-            if(ModalButton("戻る")) ImGui::CloseCurrentPopup();
-            ImGui::EndPopup();
-        }
-        return confirmed;
-    }
-
     DeckGalleryPresentation::Intent DrawServiceDeck(
         const char* id, const std::vector<const PlayerBallData*>& deck,
-        DeckGalleryPresentation::Mode mode, DeckGalleryPresentation::State& state)
+        DeckGalleryPresentation::Mode mode, DeckGalleryPresentation::State& state,
+        bool available = true, int price = -1, int money = -1)
     {
         using namespace DeckGalleryPresentation;
         std::vector<Entry> entries;
         entries.reserve(deck.size());
         for (const auto* ball : deck)
         {
-            const bool eligible = ball != nullptr &&
-                (mode == Mode::Inspect || ball->CanUpgrade());
-            entries.push_back({ball, eligible, 0});
+            const bool eligible = available && ball != nullptr &&
+                (mode != Mode::Upgrade || ball->CanUpgrade());
+            entries.push_back({ball, eligible, price});
         }
-        return DeckGalleryPresentation::Draw(id, mode, entries, state);
+        return DeckGalleryPresentation::Draw(id, mode, entries, state, money);
     }
     /// <summary>
     /// モーダルの開閉状態を保存し、適用したスタイルを戻す。
     /// </summary>
     void FinishModals(LoungeServiceUi::State& state)
     {
-        state.modalOpen=ImGui::IsPopupOpen(Purchase)||ImGui::IsPopupOpen(Details)||ImGui::IsPopupOpen(Deck)||ImGui::IsPopupOpen(Heal);
+        state.modalOpen=ImGui::IsPopupOpen(Purchase)||ImGui::IsPopupOpen(Details)||ImGui::IsPopupOpen(Heal);
         ImGui::PopStyleVar(2); ImGui::PopStyleColor(6);
     }
 }
@@ -185,13 +151,24 @@ namespace
 /// </summary>
 LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& state)
 {
+    using DeckGalleryPresentation::Mode;
+    const bool canRemove = m.money >= m.removePrice && static_cast<int>(m.deck.size()) > m.minimumDeck;
     if (state.gallery.open)
     {
-        DrawServiceDeck("shop_deck_gallery", m.deck,
-            DeckGalleryPresentation::Mode::Inspect, state.gallery);
-        return {};
+        const bool removing = state.galleryMode == Mode::Remove;
+        const auto gallery = DrawServiceDeck("shop_deck_gallery", m.deck, state.galleryMode,
+            state.gallery, !removing || canRemove, removing ? m.removePrice : -1,
+            removing ? m.money : -1);
+        return removing && canRemove && gallery.confirmedIndex >= 0
+            ? Intent{1, gallery.confirmedIndex} : Intent{};
     }
 
+    const auto openDeck = [&](Mode mode, int focusedIndex = -1)
+    {
+        state.galleryMode = mode;
+        state.gallery = {true};
+        state.gallery.focusedIndex = focusedIndex;
+    };
     Canvas ui("lounge_shop",1672,941,IM_COL32(20,24,22,255));
     Intent intent;
     Background(ui,"ショップ","所持金の範囲で、自由に購入できます。",m.money);
@@ -207,12 +184,11 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
             state.pendingIndex=requestedIndex;
             OpenKeyboardPopup(Purchase);
         }
-        else if(requestedAction==1&&m.money>=m.removePrice&&static_cast<int>(m.deck.size())>m.minimumDeck)
+        else if(requestedAction==1&&canRemove)
         {
-            state.deckIndex=FirstEligible(m.deck,requestedIndex,[](const auto&){return true;});
-            OpenKeyboardPopup(Deck);
+            openDeck(Mode::Remove, requestedIndex);
         }
-        else if(requestedAction==ShopInspectDeck&&!m.deck.empty()) state.gallery={true};
+        else if(requestedAction==ShopInspectDeck&&!m.deck.empty()) openDeck(Mode::Inspect);
     }
     // The opening Enter/Space/A may still activate the previously focused card.
     // Keep that input from replacing the requested confirmation with another one.
@@ -265,18 +241,14 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
         if(relicClicked&&relic&&!owned)
         { state.pendingAction=2; state.pendingIndex=i; ImGui::OpenPopup(Purchase); }
     }
-    const bool canRemove=m.money>=m.removePrice&&static_cast<int>(m.deck.size())>m.minimumDeck;
     ui.Art("assets/UI/Lounge/service_remove.png",110,765,165,115);
     if(Button(ui,"remove_ball","",292,790,320,60,canRemove,m.selectedAction==1))
-    {
-        state.deckIndex=FirstEligible(m.deck,state.deckIndex,[](const auto&){return true;});
-        ImGui::OpenPopup(Deck);
-    }
+        openDeck(Mode::Remove);
     ui.Text("ボール削除",300,800,195,38,26);
     GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(500,803),m.removePrice,32*ui.scale,26*ui.scale);
     if(ImGui::IsItemHovered()&&!canRemove) ImGui::SetTooltip("所持金が不足しているか、デッキが最低枚数です（最低%d個）。",m.minimumDeck);
     if(Button(ui,"inspect_deck","デッキ詳細",704,790,265,60,!m.deck.empty(),m.selectedAction==ShopInspectDeck))
-        state.gallery={true};
+        openDeck(Mode::Inspect);
     ui.Text(m.message.empty()?"購入後も、続けて別の商品を選べます。":m.message.c_str(),480,858,712,38,23);
     if(Button(ui,"leave_shop","マップへ戻る",1190,790,330,60,true,m.selectedAction==3)) intent.action=3;
     ui.Text("上下：行動 / 左右：商品 / Enter/Space/A・クリック：確認 / 右クリック：球詳細",350,750,972,30,22);
@@ -302,7 +274,6 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
         ImGui::EndPopup();
     }
     DetailModal(m.balls,state.detailIndex);
-    if(RemovalModal(m.deck,state,canRemove,m.removePrice)) intent={1,state.deckIndex};
     FinishModals(state);
     return intent;
 }

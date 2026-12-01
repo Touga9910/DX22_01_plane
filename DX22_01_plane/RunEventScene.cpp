@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace
@@ -35,6 +36,12 @@ namespace
         if (index < 0 || index >= static_cast<int>(view.choices.size())) return nullptr;
         const auto& choice = view.choices[index];
         return choice.enabled && !choice.targets.empty() ? &choice : nullptr;
+    }
+
+    const RunEventChoice* RemovalChoice(const RunEventViewSnapshot& view, int index)
+    {
+        const auto* choice = ActiveChoice(view, index);
+        return choice != nullptr && choice->effectId == "remove" ? choice : nullptr;
     }
 
     bool ConfirmHeld()
@@ -226,6 +233,34 @@ void RunEventScene::SelectChoice(int choiceIndex, int targetIndex, bool requires
     if (!GameSceneCommands::ChooseRunEvent(choiceIndex, targetIndex)) m_SelectionRejected = true;
 }
 
+void RunEventScene::DrawRemovalGallery(const RunEventViewSnapshot& view, const RunEventChoice& choice)
+{
+    const std::string hpCost = choice.hpCost > 0
+        ? "費用　HP −" + std::to_string(choice.hpCost) + "（" + std::to_string(view.hp) + " → " +
+            std::to_string(view.hp - choice.hpCost) + "）"
+        : std::string{};
+    std::vector<DeckGalleryPresentation::Entry> entries;
+    entries.reserve(choice.targets.size());
+    for (const auto& target : choice.targets)
+    {
+        entries.push_back({ GameView::DeckBall(target.index), true,
+            choice.moneyCost > 0 ? choice.moneyCost : -1 });
+    }
+
+    const auto intent = DeckGalleryPresentation::Draw("event_remove_ball", DeckGalleryPresentation::Mode::Remove,
+        entries, m_DeckGallery, view.money, {}, hpCost.empty() ? nullptr : hpCost.c_str());
+    if (!intent.closed) return;
+    const int selected = intent.confirmedIndex;
+    if (selected >= 0 && selected < static_cast<int>(entries.size()) && entries[selected].ball != nullptr)
+    {
+        m_ConfirmedRemoval = RemovalTarget{ choice.targets[selected].index, entries[selected].ball->instanceId };
+    }
+    else
+    {
+        m_RemovalChoice = -1;
+    }
+}
+
 void RunEventScene::Update()
 {
     const auto view = GameView::CaptureRunEvent();
@@ -241,6 +276,8 @@ void RunEventScene::Update()
             m_ActiveChoice = -1;
             m_ConfirmChoice = -1;
             m_DeckGallery = {};
+            m_ConfirmedRemoval.reset();
+            m_RemovalChoice = -1;
             m_HoveredOffer = -1;
             m_OfferPreviewByKeyboard = false;
             return;
@@ -268,7 +305,35 @@ void RunEventScene::Update()
         return;
     }
 
-    if (m_DeckGallery.open) return;
+    if (const auto removal = std::exchange(m_ConfirmedRemoval, std::nullopt))
+    {
+        const int choiceIndex = std::exchange(m_RemovalChoice, -1);
+        const auto* choice = RemovalChoice(view, choiceIndex);
+        const auto* ball = GameView::DeckBall(removal->index);
+        if (choice != nullptr && ball != nullptr && removal->instanceId != 0 &&
+            ball->instanceId == removal->instanceId &&
+            std::any_of(choice->targets.begin(), choice->targets.end(),
+                [&removal](const auto& target) { return target.index == removal->index; }))
+        {
+            // The gallery already presented the final confirmation.
+            SelectChoice(choiceIndex, removal->index, false);
+        }
+        else
+        {
+            m_SelectionRejected = true;
+        }
+        return;
+    }
+    if (m_DeckGallery.open)
+    {
+        if (m_RemovalChoice >= 0 && RemovalChoice(view, m_RemovalChoice) == nullptr)
+        {
+            m_DeckGallery = {};
+            m_RemovalChoice = -1;
+            m_SelectionRejected = true;
+        }
+        return;
+    }
 
     if (m_ConfirmChoice >= 0)
     {
@@ -346,9 +411,18 @@ void RunEventScene::Update()
     if (!choice.enabled) return;
     if (!choice.targets.empty())
     {
-        m_ActiveChoice = index;
-        m_Targets = {};
-        m_ScrollToFocus = true;
+        if (choice.effectId == "remove")
+        {
+            m_RemovalChoice = index;
+            m_DeckGallery = {};
+            m_DeckGallery.open = true;
+        }
+        else
+        {
+            m_ActiveChoice = index;
+            m_Targets = {};
+            m_ScrollToFocus = true;
+        }
         return;
     }
     SelectChoice(index, -1, choice.requiresConfirmation);
@@ -359,11 +433,19 @@ void RunEventScene::DrawUI()
     const auto view = GameView::CaptureRunEvent();
     if (m_DeckGallery.open && !view.result.pending)
     {
-        std::vector<DeckGalleryPresentation::Entry> entries;
-        entries.reserve(view.deck.size());
-        for (const auto& ball : view.deck) entries.push_back({ GameView::DeckBall(ball.index) });
-        DeckGalleryPresentation::Draw("event_deck", DeckGalleryPresentation::Mode::Inspect, entries, m_DeckGallery);
-        return;
+        if (const auto* choice = RemovalChoice(view, m_RemovalChoice))
+        {
+            DrawRemovalGallery(view, *choice);
+            return;
+        }
+        if (m_RemovalChoice < 0)
+        {
+            std::vector<DeckGalleryPresentation::Entry> entries;
+            entries.reserve(view.deck.size());
+            for (const auto& ball : view.deck) entries.push_back({ GameView::DeckBall(ball.index) });
+            DeckGalleryPresentation::Draw("event_deck", DeckGalleryPresentation::Mode::Inspect, entries, m_DeckGallery);
+            return;
+        }
     }
 
     const Canvas ui("run_event", 1672, 941, IM_COL32(20, 24, 22, 255));

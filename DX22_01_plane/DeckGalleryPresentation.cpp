@@ -132,9 +132,10 @@ namespace
         state.selectedInstanceId = 0;
     }
 
-    bool CanUpgrade(const Entry& entry, int money)
+    bool CanConfirm(const Entry& entry, Mode mode, int money)
     {
-        return entry.ball->CanUpgrade() && entry.available && (money < 0 || entry.cost <= money);
+        return entry.available && (money < 0 || entry.cost <= money) &&
+            (mode != Mode::Upgrade || entry.ball->CanUpgrade());
     }
 
     void LabelCost(ImDrawList* draw, ImVec2 center, int cost, float scale)
@@ -199,7 +200,7 @@ namespace
                 {
                     BallCardPresentation::DrawBallCardArtwork(*entry.ball, entry.ball->status.attack,
                         cardPosition, cardSize, hovered || index == state.focusedIndex || index == state.selectedIndex);
-                    if (mode == Mode::Upgrade && !CanUpgrade(entry, money))
+                    if (mode != Mode::Inspect && !CanConfirm(entry, mode, money))
                         ImGui::GetWindowDrawList()->AddRectFilled(cardPosition,
                             Offset(cardPosition, cardWidth, cardHeight), IM_COL32(8, 17, 18, 102), 7 * scale);
                     if (showPrices && entry.cost >= 0)
@@ -220,6 +221,21 @@ namespace
         return clicked;
     }
 
+    void DrawBallDetails(const PlayerBallData& ball, float availableWidth, float scale)
+    {
+        const ImVec2 start = ImGui::GetCursorScreenPos();
+        const float width = (std::max)(1.0f, availableWidth - ImGui::GetStyle().ScrollbarSize);
+        const float cardWidth = std::clamp(width - 4 * scale, 1.0f, 184 * scale);
+        const float cardHeight = cardWidth * 4 / 3;
+        BallCardPresentation::DrawBallCardArtwork(ball, ball.status.attack,
+            Offset(start, (width - cardWidth) * 0.5f, 0), ImVec2(cardWidth, cardHeight));
+        ImGui::Dummy(ImVec2(1, cardHeight + 8 * scale));
+        ImGui::TextWrapped("%s", PlayerBallText::GetStats(ball, ball.status).c_str());
+        ImGui::Separator();
+        ImGui::TextWrapped("%s", PlayerBallText::GetShortDescription(ball).c_str());
+        ImGui::TextWrapped("%s", PlayerBallText::GetDescription(ball.definitionId));
+    }
+
     bool DrawInspector(const PlayerBallData& ball, ImVec2 position, ImVec2 size, float scale, bool keyboard)
     {
         ImGui::SetCursorScreenPos(position);
@@ -235,17 +251,7 @@ namespace
             if (ImGui::BeginChild("##card_details", contentSize, ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs))
             {
                 ImGui::PushFont(nullptr, 18 * scale);
-                const ImVec2 start = ImGui::GetCursorScreenPos();
-                const float width = (std::max)(1.0f, contentSize.x - ImGui::GetStyle().ScrollbarSize);
-                const float cardWidth = std::clamp(width - 4 * scale, 1.0f, 184 * scale);
-                const float cardHeight = cardWidth * 4 / 3;
-                BallCardPresentation::DrawBallCardArtwork(ball, ball.status.attack,
-                    Offset(start, (width - cardWidth) * 0.5f, 0), ImVec2(cardWidth, cardHeight));
-                ImGui::Dummy(ImVec2(1, cardHeight + 8 * scale));
-                ImGui::TextWrapped("%s", PlayerBallText::GetStats(ball, ball.status).c_str());
-                ImGui::Separator();
-                ImGui::TextWrapped("%s", PlayerBallText::GetShortDescription(ball).c_str());
-                ImGui::TextWrapped("%s", PlayerBallText::GetDescription(ball.definitionId));
+                DrawBallDetails(ball, contentSize.x, scale);
                 if (keyboard)
                 {
                     if (ImGui::IsKeyPressed(ImGuiKey_PageUp) || ImGui::IsKeyPressed(ImGuiKey_GamepadRStickUp))
@@ -318,38 +324,43 @@ namespace
 
     enum class ConfirmResult { None, Back, Confirm };
 
-    ConfirmResult DrawConfirmation(const Entry& entry, int money, const ImGuiViewport& viewport,
-        float scale, bool keyboard, bool opened)
+    ConfirmResult DrawConfirmation(const Entry& entry, Mode mode, int money, const char* costText,
+        const ImGuiViewport& viewport, float scale, bool keyboard, bool opened)
     {
         ImGui::SetCursorScreenPos(viewport.WorkPos);
         ImGui::PushStyleColor(ImGuiCol_ChildBg, IM_COL32(6, 12, 12, 165));
         ImGui::BeginChild("##comparison_shade", viewport.WorkSize, ImGuiChildFlags_None,
             ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoNavInputs);
         ImGui::PopStyleColor();
-        const ImVec2 size((std::min)(viewport.WorkSize.x - 30 * scale, 750 * scale),
+        const bool removing = mode == Mode::Remove;
+        const ImVec2 size((std::min)(viewport.WorkSize.x - 30 * scale, (removing ? 566 : 750) * scale),
             (std::min)(viewport.WorkSize.y - 38 * scale, 692 * scale));
         const ImVec2 position = Offset(viewport.WorkPos,
             (viewport.WorkSize.x - size.x) * 0.5f, (viewport.WorkSize.y - size.y) * 0.5f);
-        const bool canUpgrade = entry.ball->CanUpgrade();
-        const bool allowed = CanUpgrade(entry, money);
-        const bool showCost = entry.cost >= 0 && money >= 0;
+        const bool atUpgradeLimit = !removing && !entry.ball->CanUpgrade();
+        const bool allowed = CanConfirm(entry, mode, money);
+        const bool showCostText = removing && costText && costText[0] != '\0';
+        const bool showGold = !showCostText && entry.cost >= 0 && (money >= 0 || (removing && entry.cost > 0));
+        const bool showCost = showCostText || showGold;
         ImGui::SetCursorScreenPos(position);
         ImGui::BeginDisabled(opened);
         ConfirmResult result = ConfirmResult::None;
-        if (ImGui::BeginChild("##upgrade_confirm", size,
+        if (ImGui::BeginChild(removing ? "##remove_confirm" : "##upgrade_confirm", size,
             ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNavInputs))
         {
             CenteredText(ImGui::GetWindowDrawList(), Offset(position, size.x * 0.5f, 27 * scale),
-                30 * scale, "ボール強化");
+                30 * scale, removing ? "ボール削除" : "ボール強化");
             const float margin = 16 * scale;
-            const float footer = (showCost || !allowed ? 94 : 62) * scale;
+            const bool separateCostRow = showCostText && !allowed;
+            const float footer = (separateCostRow ? 122 : (showCost || !allowed ? 94 : 62)) * scale;
             ImGui::SetCursorScreenPos(Offset(position, margin, 53 * scale));
             if (opened) ImGui::SetNextWindowScroll(ImVec2(0, 0));
             if (ImGui::BeginChild("##comparison_contents", ImVec2(size.x - 2 * margin,
                 (std::max)(1.0f, size.y - footer - 53 * scale)), ImGuiChildFlags_None, ImGuiWindowFlags_NoNavInputs))
             {
                 ImGui::PushFont(nullptr, 18 * scale);
-                if (canUpgrade) DrawComparison(*entry.ball, scale);
+                if (removing) DrawBallDetails(*entry.ball, size.x - 2 * margin, scale);
+                else if (!atUpgradeLimit) DrawComparison(*entry.ball, scale);
                 else
                 {
                     ImGui::TextUnformatted(PlayerBallText::GetName(entry.ball->definitionId));
@@ -366,7 +377,10 @@ namespace
             ImGui::EndChild();
 
             auto* panel = ImGui::GetWindowDrawList();
-            if (showCost)
+            if (showCostText)
+                Text(panel, Offset(position, margin, size.y - (separateCostRow ? 108 : 80) * scale),
+                    17 * scale, costText, Gold);
+            if (showGold)
             {
                 Text(panel, Offset(position, margin, size.y - 80 * scale), 17 * scale, "費用");
                 GoldUi::Draw(panel, Offset(position, margin + 48 * scale, size.y - 83 * scale),
@@ -374,15 +388,17 @@ namespace
             }
             if (!allowed)
             {
-                const char* reason = !canUpgrade ? "最大強化" :
-                    showCost && entry.cost > money ? "ゴールドが足りません" : "このボールは選べません";
-                Text(panel, Offset(position, margin + (showCost ? 150 * scale : 0), size.y - 80 * scale),
+                const char* reason = atUpgradeLimit ? "最大強化" :
+                    money >= 0 && entry.cost > money ? "ゴールドが足りません" :
+                    removing ? "この球は削除できません" : "このボールは選べません";
+                Text(panel, Offset(position, margin + (showGold ? 150 * scale : 0), size.y - 80 * scale),
                     17 * scale, reason, Muted);
             }
             const float buttonY = size.y - 48 * scale;
             if (Button("##back", "戻る", Offset(position, margin, buttonY), ImVec2(125 * scale, 34 * scale), scale))
                 result = ConfirmResult::Back;
-            if (allowed && (Button("##confirm_upgrade", "この球を強化",
+            if (allowed && (Button(removing ? "##confirm_remove" : "##confirm_upgrade",
+                removing ? "この球を削除" : "この球を強化",
                 Offset(position, size.x - margin - 196 * scale, buttonY),
                 ImVec2(196 * scale, 34 * scale), scale, true) || (keyboard && !opened && ActivatePressed())))
                 result = ConfirmResult::Confirm;
@@ -404,6 +420,12 @@ bool DeckGalleryPresentation::OwnsBackShortcut()
 
 DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mode mode,
     const std::vector<Entry>& entries, State& state, int money, Filters filters)
+{
+    return Draw(id, mode, entries, state, money, filters, nullptr);
+}
+
+DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mode mode,
+    const std::vector<Entry>& entries, State& state, int money, Filters filters, const char* costText)
 {
     Intent intent;
     if (!state.open) return intent;
@@ -451,7 +473,8 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
         const float height = viewport->WorkSize.y;
         const float padding = 35 * scale;
         const ImVec2 origin = viewport->WorkPos;
-        const char* title = mode == Mode::Inspect ? "デッキ詳細" : "強化する球を選ぶ";
+        const char* title = mode == Mode::Inspect ? "デッキ詳細" :
+            mode == Mode::Remove ? "削除する球を選ぶ" : "強化する球を選ぶ";
         Text(draw, Offset(origin, padding, 30 * scale), 34 * scale, title);
         const auto count = std::to_string(visible.size()) + "球";
         Text(draw, Offset(origin, padding, 72 * scale), 18 * scale, count.c_str(), Muted);
@@ -462,7 +485,7 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
                 money, 27 * scale, 20 * scale);
         }
 
-        const bool covered = mode == Mode::Upgrade && state.selectedIndex >= 0;
+        const bool covered = mode != Mode::Inspect && state.selectedIndex >= 0;
         ImGui::BeginDisabled(covered || firstFrame);
         const bool exit = Button("##exit_gallery", "戻る", Offset(origin, width - padding - 103 * scale, 30 * scale),
             ImVec2(103 * scale, 35 * scale), scale);
@@ -534,9 +557,9 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
             state.focusedIndex = clicked;
             state.selectedInstanceId = entries[clicked].ball->instanceId;
         }
-        if (mode == Mode::Upgrade && state.selectedIndex >= 0)
+        if (mode != Mode::Inspect && state.selectedIndex >= 0)
         {
-            const auto result = DrawConfirmation(entries[state.selectedIndex], money, *viewport,
+            const auto result = DrawConfirmation(entries[state.selectedIndex], mode, money, costText, *viewport,
                 scale, keyboard && !back, clicked >= 0);
             if (result == ConfirmResult::Back) ClearSelection(state);
             if (result == ConfirmResult::Confirm)

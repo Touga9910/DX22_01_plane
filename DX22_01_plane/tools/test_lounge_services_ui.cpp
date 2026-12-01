@@ -18,6 +18,17 @@
 #include <iostream>
 #include <utility>
 
+namespace
+{
+    struct GalleryCard
+    {
+        const PlayerBallData* ball;
+        ImVec2 position;
+        ImVec2 size;
+    };
+    std::vector<GalleryCard> galleryCards;
+}
+
 namespace IllustratedUi
 {
     /// <summary>
@@ -31,7 +42,10 @@ namespace BallCardPresentation
     /// テスト画面で球アイコン描画の空のスタブを提供する。
     /// </summary>
     void DrawBallIcon(const PlayerBallData&,const ImVec2&,const ImVec2&,bool) {}
-    void DrawBallCardArtwork(const PlayerBallData&,int,const ImVec2&,const ImVec2&,bool) {}
+    void DrawBallCardArtwork(const PlayerBallData& ball,int,const ImVec2& position,const ImVec2& size,bool)
+    {
+        galleryCards.push_back({&ball,position,size});
+    }
     /// <summary>
     /// テスト用の球詳細画面に固定のラベルを描画する。
     /// </summary>
@@ -73,7 +87,16 @@ bool GameView::IsShopRelicOfferOwned(int index) { return shop.relicOwned.at(inde
 void GameSceneCommands::RollShopBallOffers() {}
 void GameSceneCommands::RollShopRelicOffers() {}
 bool GameSceneCommands::BuyShopBallOffer(int index,int cost) { assert(cost==20); applied.emplace_back(0,index); return true; }
-bool GameSceneCommands::RemoveShopBall(int index,int cost) { assert(cost==15); applied.emplace_back(1,index); return true; }
+bool GameSceneCommands::RemoveShopBall(int index,int cost)
+{
+    assert(cost==15);
+    if (shop.money<cost||static_cast<int>(shop.deck.size())<=shop.minimumDeck||
+        index<0||index>=static_cast<int>(shop.deck.size())||!shop.deck[index]) return false;
+    shop.money-=cost;
+    shop.deck.erase(shop.deck.begin()+index);
+    applied.emplace_back(1,index);
+    return true;
+}
 bool GameSceneCommands::BuyShopRelicOffer(int index) { applied.emplace_back(2,index); return true; }
 void GameSceneCommands::LeaveShop() { applied.emplace_back(3,-1); }
 bool GameSceneCommands::RestHeal()
@@ -92,6 +115,7 @@ void GameRuntime::DestroyObject(GameObject*) {}
 /// </summary>
 Intent Frame(float x=-100,float y=-100,bool down=false,int button=0)
 {
+    galleryCards.clear();
     auto& io=ImGui::GetIO();
     io.AddMousePosEvent(x,y); io.AddMouseButtonEvent(button,down);
     ImGui::NewFrame();
@@ -128,8 +152,87 @@ Intent Popup(const char* name,bool confirm)
 }
 namespace
 {
+    ImGuiWindow* ShopGallery()
+    {
+        auto* window=ImGui::FindWindowByName("shop_deck_gallery");
+        return window&&window->Active?window:nullptr;
+    }
+    ImGuiWindow* GalleryChild(ImGuiWindow* parent,const char* name)
+    {
+        if (!parent) return nullptr;
+        const auto id=parent->GetID(name);
+        for (auto* child : parent->DC.ChildWindows)
+            if (child->Active&&child->ChildId==id) return child;
+        return nullptr;
+    }
+    ImGuiWindow* RemoveConfirmation()
+    {
+        return GalleryChild(GalleryChild(ShopGallery(),"##comparison_shade"),"##remove_confirm");
+    }
+    Intent ClickGalleryCard(const PlayerBallData* ball)
+    {
+        Frame(); Frame();
+        const auto match=std::find_if(galleryCards.begin(),galleryCards.end(),
+            [ball](const GalleryCard& card){return card.ball==ball;});
+        assert(match!=galleryCards.end());
+        return Click((match->position.x+match->size.x*.5f)/screenScale,
+            (match->position.y+match->size.y*.5f)/screenScale);
+    }
+    float GalleryScale()
+    {
+        const auto size=ImGui::GetMainViewport()->WorkSize;
+        return (std::min)({size.x/1440.0f,size.y/900.0f,1.4f});
+    }
+    Intent ClickRemoveConfirmation(bool confirm)
+    {
+        Frame(); Frame();
+        const auto* panel=RemoveConfirmation();
+        assert(panel);
+        const float scale=GalleryScale();
+        const float x=panel->Pos.x+(confirm?panel->Size.x-95*scale:65*scale);
+        const float y=panel->Pos.y+panel->Size.y-31*scale;
+        return Click(x/screenScale,y/screenScale);
+    }
+
+    void CheckShopRemovalWithMouse()
+    {
+        shop.money=shop.removePrice-1;
+        assert(Click(450,820).action==-1&&!state.gallery.open);
+        shop.money=shop.removePrice;
+        assert(Click(450,820).action==-1&&state.gallery.open);
+        Frame(); Frame();
+        const auto* gallery=ShopGallery();
+        const auto* view=ImGui::GetMainViewport();
+        assert(gallery&&gallery->Pos.x==view->WorkPos.x&&gallery->Pos.y==view->WorkPos.y);
+        assert(gallery->Size.x==view->WorkSize.x&&gallery->Size.y==view->WorkSize.y);
+        const auto* ball=shop.deck[1];
+        assert(ClickGalleryCard(ball).action==-1&&state.gallery.selectedIndex==1);
+        shop.money=shop.removePrice-1;
+        assert(Press(ImGuiKey_Enter).action==-1&&state.gallery.open);
+        shop.money=shop.removePrice;
+        const auto* lastBall=shop.deck.back();
+        shop.deck.pop_back();
+        assert(static_cast<int>(shop.deck.size())==shop.minimumDeck);
+        assert(Press(ImGuiKey_Enter).action==-1&&state.gallery.open);
+        shop.deck.push_back(lastBall);
+        assert(ClickRemoveConfirmation(false).action==-1&&state.gallery.selectedIndex==-1);
+        const float scale=GalleryScale();
+        assert(Click((gallery->Pos.x+gallery->Size.x-86*scale)/screenScale,
+            (gallery->Pos.y+47*scale)/screenScale).action==-1&&!state.gallery.open);
+
+        assert(Click(450,820).action==-1&&state.gallery.open);
+        assert(ClickGalleryCard(ball).action==-1&&state.gallery.selectedIndex==1);
+        const auto intent=ClickRemoveConfirmation(true);
+        assert(intent.action==1&&intent.index==1&&!state.gallery.open);
+        assert(shop.money==shop.removePrice&&static_cast<int>(shop.deck.size())==shop.minimumDeck+1);
+        shop.deck.pop_back();
+        assert(Click(450,820).action==-1&&!state.gallery.open);
+        shop.money=120;
+    }
+
     void SceneFrame(Scene& scene,int key=0,WORD button=0,float x=-100,float y=-100,bool down=false)
     {
+        galleryCards.clear();
         keyTrigger=key;
         buttonTrigger=button;
         auto& io=ImGui::GetIO();
@@ -199,13 +302,40 @@ namespace
         SceneFrame(scene,VK_DOWN);
         SceneFrame(scene,VK_RIGHT); SceneFrame(scene,VK_RIGHT);
         ScenePress(scene,VK_SPACE,ImGuiKey_Space);
-        assert(applied.empty());
-        ScenePopup(scene,"ボールを選択###lounge_deck",false);
-        assert(applied.empty());
+        assert(applied.empty()&&ShopGallery()&&!RemoveConfirmation());
         ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
-        assert(applied.empty());
-        ScenePopup(scene,"ボールを選択###lounge_deck",true);
-        assert((applied==std::vector<std::pair<int,int>>{{1,2}}));
+        assert(applied.empty()&&RemoveConfirmation());
+        ScenePress(scene,0,ImGuiKey_Escape);
+        assert(applied.empty()&&ShopGallery()&&!RemoveConfirmation());
+        ScenePress(scene,0,ImGuiKey_Escape);
+        assert(applied.empty()&&!ShopGallery());
+
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.empty()&&RemoveConfirmation());
+        io.AddKeyEvent(ImGuiKey_Enter,true);
+        SceneFrame(scene,VK_RETURN);
+        // Replace the confirmed instance before the scene applies the intent.
+        PlayerBallData replacement=balls[2];
+        replacement.instanceId=999;
+        shop.deck[2]=&replacement;
+        io.AddKeyEvent(ImGuiKey_Enter,false);
+        SceneFrame(scene);
+        assert(applied.empty()&&!ShopGallery());
+        shop.deck[2]=&balls[2];
+
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.empty()&&RemoveConfirmation());
+        io.AddKeyEvent(ImGuiKey_Enter,true);
+        SceneFrame(scene,VK_RETURN);
+        // Move that instance before the scene applies the next intent.
+        std::swap(shop.deck[2],shop.deck[3]);
+        io.AddKeyEvent(ImGuiKey_Enter,false);
+        SceneFrame(scene);
+        assert((applied==std::vector<std::pair<int,int>>{{1,3}}));
+        assert(shop.money==105&&shop.deck.size()==5&&
+            std::find(shop.deck.begin(),shop.deck.end(),&balls[2])==shop.deck.end());
         SceneFrame(scene); SceneFrame(scene);
         assert(applied.size()==1);
         SceneFrame(scene,VK_UP);
@@ -220,6 +350,7 @@ namespace
         ScenePopup(scene,"購入の確認###lounge_purchase",false);
         assert(applied.size()==2);
 
+        rest.deck=shop.deck;
         RestSiteScene restScene;
         SceneFrame(restScene); SceneFrame(restScene);
         SceneFrame(restScene,VK_DOWN);
@@ -256,19 +387,6 @@ namespace
         assert(applied.size()==5);
         ScenePopupKey(keyboardShop,"購入の確認###lounge_purchase","購入する");
         assert((applied.back()==std::pair<int,int>{0,0})&&applied.size()==6);
-
-        atRest=false; state={};
-        state.requestedAction=1; state.requestedIndex=2;
-        Frame(); Frame();
-        auto* modal=ImGui::FindWindowByName("ボールを選択###lounge_deck");
-        assert(modal&&modal->Active&&!modal->DC.ChildWindows.empty());
-        auto* list=modal->DC.ChildWindows[0];
-        const float x=list->Pos.x+list->WindowPadding.x+80;
-        const float y=list->Pos.y+list->WindowPadding.y+10;
-        Frame(x,y); Frame(x,y,true); const auto selection=Frame(x,y);
-        assert(state.deckIndex==0&&state.modalOpen&&selection.action==-1);
-        Popup("ボールを選択###lounge_deck",false);
-        assert(!state.modalOpen);
     }
 }
 /// <summary>
@@ -282,7 +400,12 @@ int main()
     ImGui::CreateContext(); auto& io=ImGui::GetIO();
     io.IniFilename=nullptr; io.DisplaySize={1672,941}; io.DeltaTime=1.0f/60;
     unsigned char* pixels; int w,h; io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
-    PlayerBallData balls[6]; for(auto& b:balls) { b.definitionId="player_standard"; }
+    PlayerBallData balls[6];
+    for(int i=0;i<6;++i)
+    {
+        balls[i].definitionId="player_standard";
+        balls[i].instanceId=i+1;
+    }
     shop.money=120; shop.minimumDeck=5; shop.balls={&balls[0],&balls[1],&balls[2]};
     for(auto& b:balls) shop.deck.push_back(&b);
     shop.relics={&RelicCatalog[0],&RelicCatalog[1],&RelicCatalog[2]}; shop.relicOwned={false,false,false};
@@ -297,9 +420,7 @@ int main()
     shop.relicOwned[2]=true; intent=Click(1300,620); assert(intent.action==-1&&!state.modalOpen);
     shop.money=0; Click(370,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==-1&&state.modalOpen);
     Popup("購入の確認###lounge_purchase",false);
-    shop.money=120;
-    Click(450,820); intent=Popup("ボールを選択###lounge_deck",true); assert(intent.action==1&&intent.index==0);
-    shop.deck.resize(5); intent=Click(450,820); assert(intent.action==-1&&!state.modalOpen);
+    CheckShopRemovalWithMouse();
     intent=Click(835,820); assert(intent.action==-1&&state.gallery.open);
     Press(ImGuiKey_Enter); assert(state.gallery.open&&state.gallery.selectedIndex==0);
     Press(ImGuiKey_Escape); assert(state.gallery.open&&state.gallery.selectedIndex==-1);

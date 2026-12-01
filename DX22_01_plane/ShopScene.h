@@ -4,6 +4,7 @@
 #include "MenuSelection.h"
 #include "LoungeServicePresentation.h"
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -34,4 +35,5 @@ private:
 	int m_SelectedRelic = 0;
 	bool m_ConfirmedByUi = false;
 	std::string m_Message;
+	std::uint64_t m_PendingRemovalInstanceId = 0;
 };

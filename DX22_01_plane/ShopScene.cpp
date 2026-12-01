@@ -6,8 +6,11 @@
 #include "GameView.h"
 #include "GameTypes.h"
 #include "Input.h"
+#include "PlayerBallData.h"
 #include "UiText.h"
 #include "imgui/imgui.h"
+
+#include <utility>
 
 /// <summary>
 /// ショップシーンを生成し、商品の初期化を呼び出す。
@@ -125,13 +128,24 @@ void ShopScene::Update()
 			m_Message = UiText::PurchaseFailed;
 		}
 	}
-	else
+	else if (m_Menu.GetIndex() == 1)
 	{
-		if (GameSceneCommands::RemoveShopBall(m_SelectedRemoveBall, kRemovePrice))
+		const auto instanceId = std::exchange(m_PendingRemovalInstanceId, 0);
+		int removeIndex = -1;
+		for (int index = 0; instanceId != 0 && index < view.deckBallCount; ++index)
+		{
+			const auto* ball = GameView::DeckBall(index);
+			if (ball && ball->instanceId == instanceId)
+			{
+				removeIndex = index;
+				break;
+			}
+		}
+		if (removeIndex >= 0 && GameSceneCommands::RemoveShopBall(removeIndex, kRemovePrice))
 		{
 			m_Message = UiText::BallRemoved;
 			const int count = GameView::CaptureShop().deckBallCount;
-			if (count > 0) m_SelectedRemoveBall %= count;
+			if (count > 0) m_SelectedRemoveBall = removeIndex % count;
 		}
 		else
 		{
@@ -161,7 +175,14 @@ void ShopScene::DrawUI()
     const auto intent=LoungeServiceUi::DrawShop(model,m_UiState);
     if(intent.action<0) return;
     if(intent.action==0) m_SelectedBuyBall=intent.index;
-    if(intent.action==1) m_SelectedRemoveBall=intent.index;
+    if(intent.action==1)
+    {
+        const auto* ball = intent.index >= 0 && intent.index < static_cast<int>(model.deck.size())
+            ? model.deck[intent.index] : nullptr;
+        if (!ball || ball->instanceId == 0) return;
+        m_SelectedRemoveBall = intent.index;
+        m_PendingRemovalInstanceId = ball->instanceId;
+    }
     if(intent.action==2) m_SelectedRelic=intent.index;
     m_Menu.SetIndex(intent.action,LoungeServiceUi::ShopMenuCount);
     m_ConfirmedByUi=true;

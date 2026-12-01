@@ -4,6 +4,12 @@
 #include "MenuSelection.h"
 #include "Scene.h"
 
+#include <cstdint>
+#include <optional>
+
+struct RunEventChoice;
+struct RunEventViewSnapshot;
+
 class RunEventScene final : public Scene
 {
 public:
@@ -12,11 +18,19 @@ public:
     void DrawUI() override;
 
 private:
+    struct RemovalTarget
+    {
+        int index;
+        std::uint64_t instanceId;
+    };
+
     MenuSelection m_Choices;
     MenuSelection m_Targets;
     MenuSelection m_Result;
     MenuSelection m_Confirmation;
     DeckGalleryPresentation::State m_DeckGallery;
+    std::optional<RemovalTarget> m_ConfirmedRemoval;
+    int m_RemovalChoice = -1;
     int m_ActiveChoice = -1;
     int m_ConfirmChoice = -1;
     int m_ConfirmTarget = -1;
@@ -29,4 +43,5 @@ private:
     bool m_OfferPreviewByKeyboard = false;
 
     void SelectChoice(int choiceIndex, int targetIndex, bool requiresConfirmation);
+    void DrawRemovalGallery(const RunEventViewSnapshot& view, const RunEventChoice& choice);
 };

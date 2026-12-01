@@ -17,7 +17,7 @@ namespace LoungeServiceUi
         int pendingAction = -1;
         int pendingIndex = -1;
         int detailIndex = -1;
-        int deckIndex = 0;
+        DeckGalleryPresentation::Mode galleryMode = DeckGalleryPresentation::Mode::Inspect;
         // Scene navigation requests the same secondary screen as mouse input.
         int requestedAction = -1;
         int requestedIndex = -1;
