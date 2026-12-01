@@ -36,7 +36,7 @@ BattleArenaObjects BattleSceneObjectFactory::CreateArena(
     GameObject* groundObject =
         GameRuntime::CreateObject(game, typeid(Ground).name());
     groundObject->AddComponent<TagComponent>(GameObjectTag::Ground);
-    groundObject->AddComponent<GroundRenderComponent>();
+    GroundRenderComponent::AttachTo(*groundObject, /*enableBallShadows=*/true);
     groundObject->AddComponent<Ground>();
     sceneObjects.emplace_back(groundObject);
 

@@ -23,6 +23,36 @@ namespace
 {
     constexpr UINT kShadowResourceSlot = 1;
     constexpr float kShadowRadiusScale = 1.65f;
+
+    // Battle arenas own these resources alongside the felt renderer.
+    class FeltBallShadows final : public Component
+    {
+    public:
+        void Awake() override;
+        bool Bind(ID3D11DeviceContext* deviceContext);
+
+    private:
+        bool Upload(ID3D11DeviceContext* deviceContext);
+        bool CreateBuffer(UINT count);
+
+        Shader m_Shader;
+        bool m_ShaderReady = false;
+        // The first entry holds the count; the rest hold world X/Z,
+        // model radius and inverse squared shadow radius.
+        std::vector<DirectX::XMFLOAT4> m_BallShadows;
+        Microsoft::WRL::ComPtr<ID3D11Buffer> m_ShadowBuffer;
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_ShadowView;
+        UINT m_ShadowBufferCount = 0;
+    };
+}
+
+void GroundRenderComponent::AttachTo(GameObject& owner, bool enableBallShadows)
+{
+    owner.AddComponent<GroundRenderComponent>();
+    if (enableBallShadows)
+    {
+        owner.AddComponent<FeltBallShadows>();
+    }
 }
 
 /// <summary>
@@ -57,8 +87,6 @@ void GroundRenderComponent::Awake()
     m_IndexBuffer.Create(m_Indices);
 
     m_Shader.Create("shader/litTextureVS.hlsl", "shader/litTexturePS.hlsl");
-    m_ShadowShaderReady = m_ShadowShader.CreateChecked(
-        "shader/feltVS.hlsl", "shader/feltPS.hlsl");
 
     const bool textureLoaded =
         m_Texture.Load("assets/texture/billiard_felt.png");
@@ -97,13 +125,11 @@ void GroundRenderComponent::Draw()
     ID3D11DeviceContext* deviceContext = Renderer::GetDeviceContext();
     deviceContext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-    const bool drawBallShadows =
-        m_ShadowShaderReady && UploadBallShadows(deviceContext);
-    (drawBallShadows ? m_ShadowShader : m_Shader).SetGPU();
-    if (drawBallShadows)
+    auto* shadows = GetGameObject()->GetComponent<FeltBallShadows>();
+    const bool drawBallShadows = shadows != nullptr && shadows->Bind(deviceContext);
+    if (!drawBallShadows)
     {
-        deviceContext->PSSetShaderResources(
-            kShadowResourceSlot, 1, m_ShadowView.GetAddressOf());
+        m_Shader.SetGPU();
     }
 
     m_VertexBuffer.SetGPU();
@@ -123,10 +149,28 @@ void GroundRenderComponent::Draw()
     }
 }
 
+void FeltBallShadows::Awake()
+{
+    m_ShaderReady = m_Shader.CreateChecked("shader/feltVS.hlsl", "shader/feltPS.hlsl");
+}
+
+bool FeltBallShadows::Bind(ID3D11DeviceContext* deviceContext)
+{
+    if (!m_ShaderReady || !Upload(deviceContext))
+    {
+        return false;
+    }
+
+    m_Shader.SetGPU();
+    deviceContext->PSSetShaderResources(
+        kShadowResourceSlot, 1, m_ShadowView.GetAddressOf());
+    return true;
+}
+
 /// <summary>
 /// 描画中の自球と敵球から、フェルトに投影する影の位置と半径を集める。
 /// </summary>
-bool GroundRenderComponent::UploadBallShadows(ID3D11DeviceContext* deviceContext)
+bool FeltBallShadows::Upload(ID3D11DeviceContext* deviceContext)
 {
     m_BallShadows.clear();
     m_BallShadows.emplace_back();
@@ -172,7 +216,7 @@ bool GroundRenderComponent::UploadBallShadows(ID3D11DeviceContext* deviceContext
     }
 
     m_BallShadows.front().x = static_cast<float>(count - 1);
-    if (m_ShadowBufferCount != count && !CreateShadowBuffer(count))
+    if (m_ShadowBufferCount != count && !CreateBuffer(count))
     {
         return false;
     }
@@ -193,7 +237,7 @@ bool GroundRenderComponent::UploadBallShadows(ID3D11DeviceContext* deviceContext
 /// <summary>
 /// 影を描く球の数が変わったとき、球ごとのデータを渡すバッファを作り直す。
 /// </summary>
-bool GroundRenderComponent::CreateShadowBuffer(UINT count)
+bool FeltBallShadows::CreateBuffer(UINT count)
 {
     D3D11_BUFFER_DESC bufferDesc{};
     bufferDesc.ByteWidth = count * static_cast<UINT>(sizeof(DirectX::XMFLOAT4));

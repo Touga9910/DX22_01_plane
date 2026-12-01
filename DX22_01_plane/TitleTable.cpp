@@ -72,7 +72,7 @@ void TitleTable::Awake()
         m_Vfx.Spawn(vfx);
     };
     m_Table=std::make_unique<GameObject>("TitleTableVisual");
-    m_Table->AddComponent<GroundRenderComponent>();
+    GroundRenderComponent::AttachTo(*m_Table);
     m_Table->AddComponent<Ground>();
     // Frame geometry is already in table coordinates; keep it on its own object.
     for(int i=0;i<16;++i)
