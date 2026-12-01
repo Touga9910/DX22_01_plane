@@ -138,6 +138,7 @@ public:
 	static bool CreateConstantBuffer(unsigned int bytesize, ID3D11Buffer** pConstantBuffer);
 	static bool CreateConstantBufferWrite(unsigned int bytesize, ID3D11Buffer** pConstantBuffer);
 
+	static void SetBattleLighting(bool battle);
 	static void SetLight(LIGHT Light);			//平行光源追加時に追記
 	static void SetMaterial(MATERIAL Material);	//マテリアル追加時に追記
 	static void SetUV(float u, float v, float uw, float vh);

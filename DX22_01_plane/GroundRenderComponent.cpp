@@ -14,7 +14,6 @@
 #include <algorithm>
 #include <cassert>
 #include <cmath>
-#include <cstring>
 #include <utility>
 
 using namespace DirectX::SimpleMath;
@@ -221,16 +220,8 @@ bool FeltBallShadows::Upload(ID3D11DeviceContext* deviceContext)
         return false;
     }
 
-    D3D11_MAPPED_SUBRESOURCE mapped{};
-    if (FAILED(deviceContext->Map(
-        m_ShadowBuffer.Get(), 0, D3D11_MAP_WRITE_DISCARD, 0, &mapped)))
-    {
-        return false;
-    }
-    std::memcpy(
-        mapped.pData, m_BallShadows.data(),
-        m_BallShadows.size() * sizeof(DirectX::XMFLOAT4));
-    deviceContext->Unmap(m_ShadowBuffer.Get(), 0);
+    deviceContext->UpdateSubresource(
+        m_ShadowBuffer.Get(), 0, nullptr, m_BallShadows.data(), 0, 0);
     return true;
 }
 
@@ -241,9 +232,8 @@ bool FeltBallShadows::CreateBuffer(UINT count)
 {
     D3D11_BUFFER_DESC bufferDesc{};
     bufferDesc.ByteWidth = count * static_cast<UINT>(sizeof(DirectX::XMFLOAT4));
-    bufferDesc.Usage = D3D11_USAGE_DYNAMIC;
+    bufferDesc.Usage = D3D11_USAGE_DEFAULT;
     bufferDesc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-    bufferDesc.CPUAccessFlags = D3D11_CPU_ACCESS_WRITE;
 
     ID3D11Device* device = Renderer::GetDevice();
     Microsoft::WRL::ComPtr<ID3D11Buffer> buffer;

@@ -28,18 +28,19 @@ float4 main(in PS_IN input)  : SV_Target
 
 #ifdef FELT_SHADOWS
     const uint shadowCount = (uint)BallShadows[0].x;
-    const float2 lightOffset = 0.5f * Light.Direction.xz;
+    // Project the ball center from one radius above the felt onto its surface.
+    const float2 shadowPerRadius = Light.Direction.xz / max(-Light.Direction.y, 0.01f);
     float closestDistanceSquared = 1.0f;
     for (uint i = 0; i < shadowCount; ++i)
     {
         const float4 ball = BallShadows[i + 1];
-        const float2 center = ball.xy + lightOffset * ball.z;
+        const float2 center = ball.xy + shadowPerRadius * ball.z;
         const float2 offset = input.worldXZ - center;
         const float distanceSquared = dot(offset, offset) * ball.w;
         closestDistanceSquared = min(closestDistanceSquared, distanceSquared);
     }
     const float shadow = 1.0f - smoothstep(0.10f, 1.0f, closestDistanceSquared);
-    color.rgb *= 1.0f - 0.55f * shadow;
+    color.rgb *= 1.0f - 0.68f * shadow;
 #endif
 
     return color;

@@ -11,6 +11,7 @@
 #include "ResultScene.h"
 #include "TitleScene.h"
 #include "Camera.h"
+#include "Renderer.h"
 #include "GameSettingsRuntime.h"
 
 #pragma execution_character_set("utf-8")
@@ -137,6 +138,8 @@ void Game::ChangeScene(SceneType sceneType)
 		std::cerr << "[Game] シーンの生成に失敗しました" << std::endl;
 		return;
 	}
+
+	Renderer::SetBattleLighting(sceneType == SceneType::Battle);
 
 	// ShopScene::Init rolls both offer lists. Persist the newly entered
 	// shop and its advanced RNG states, rather than the previous shop.

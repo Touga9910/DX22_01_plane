@@ -196,13 +196,7 @@ HRESULT Renderer::Init()
 	m_pDeviceContext->PSSetConstantBuffers(3, 1, &m_pLightBuffer);
 
 	// ライト初期化
-	LIGHT light{};
-	light.Enable = true;
-	light.Direction = Vector4(0.5f, -1.0f, 0.8f, 0.0f);//方向
-	light.Direction.Normalize();
-	light.Diffuse = Color(1.5f, 1.5f, 1.5f, 1.0f);	//平行光源の強さと色
-	light.Ambient = Color(0.2f, 0.2f, 0.2f, 1.0f);	//環境光の強さと色
-	SetLight(light);
+	SetBattleLighting(false);
 
 	bufferDesc.ByteWidth = sizeof(MATERIAL);
 	hr = m_pDevice->CreateBuffer(&bufferDesc, NULL, &m_pMaterialBuffer);
@@ -327,6 +321,22 @@ void Renderer::DrawEnd()
 {
 	// ダブルバッファの切り替えを行い画面を更新する
 	m_pSwapChain->Present(1, 0);
+}
+
+/// <summary>
+/// 戦闘では画面下から照らし、光が盤面の奥（ワールド +Z）へ進むようにする。
+/// </summary>
+void Renderer::SetBattleLighting(bool battle)
+{
+	LIGHT light{};
+	light.Enable = true;
+	light.Direction = battle
+		? Vector4(0.0f, -1.0f, 1.0f, 0.0f)
+		: Vector4(0.5f, -1.0f, 0.8f, 0.0f);
+	light.Direction.Normalize();
+	light.Diffuse = Color(1.5f, 1.5f, 1.5f, 1.0f);
+	light.Ambient = Color(0.2f, 0.2f, 0.2f, 1.0f);
+	SetLight(light);
 }
 
 /// <summary>
