@@ -5,6 +5,7 @@
 #include "json/json.hpp"
 #include "GameRunSaveState.h"
 #include "ProgressionProfile.h"
+#include "RelicSaveData.h"
 #include "RunProgressController.h"
 #include "PlayerBallSaveData.h"
 #include "UiText.h"
@@ -311,6 +312,7 @@ bool GameSaveManager::Save(
 		const StageSelectorSnapshot& stageSelector = snapshot.stageSelector;
 		const json payload = {
 			{ "ball_catalog_version", kBallCatalogVersion },
+			{ "relic_catalog_version", RelicSaveData::CurrentVersion },
 			{ "run_map", snapshot.progress.map.Save() },
 			{ "saved_at_utc", MakeUtcTimestamp() },
 			{ "resume_scene", SceneToId(resumeScene) },
@@ -588,22 +590,10 @@ bool GameSaveManager::Load(
 			resumeScene = SceneType::RestSite;
 		}
 
-		std::array<bool, static_cast<std::size_t>(RelicType::Count)> relics{};
 		const json& relicJson = run.at("owned_relics");
-		if (!relicJson.is_array() || relicJson.size() > relics.size() + 1)
-		{
-			throw std::runtime_error(UiText::InvalidSaveData);
-		}
-		// Legacy arrays contained the removed AllBallDefenseUp entry at index 1.
-		const bool legacyDefenseRelic = relicJson.size() == relics.size() + 1;
-		for (std::size_t index = 0; index < relicJson.size(); ++index)
-		{
-			if (legacyDefenseRelic && index == 1) continue;
-			const std::size_t target = legacyDefenseRelic && index > 1
-				? index - 1
-				: index;
-			if (target < relics.size()) relics[target] = relicJson[index].get<bool>();
-		}
+		const auto relicLayout = RelicSaveData::ResolveLayout(relicJson,
+			payload.value("relic_catalog_version", RelicSaveData::Unversioned), true);
+		const auto relics = RelicSaveData::ReadOwnedRelics(relicJson, relicLayout);
 
 		PlayerDeckSnapshot restoredDeck;
 		restoredDeck.drawPile = BallListFromJson(deckJson.at("draw_pile"));
@@ -709,19 +699,25 @@ bool GameSaveManager::Load(
 			}
 			for (int ballIndex : shopBallOffers)
 			{
-				if (ballIndex < 0 || ballIndex >= rules.ballCatalogCount)
+				// -1 preserves the position of a sold-out ball offer.
+				if (ballIndex < -1 || ballIndex >= rules.ballCatalogCount)
 				{
 					throw std::runtime_error(UiText::InvalidSaveData);
 				}
 			}
-			shopRelicOffers = sceneState.value(
+			const auto savedRelicOffers = sceneState.value(
 				"shop_relic_offers", std::vector<int>{});
-			for (int relicIndex : shopRelicOffers)
+			for (int index : savedRelicOffers)
 			{
-				if (relicIndex < 0 || relicIndex >= rules.relicCount)
+				if (index < 0) throw std::runtime_error(UiText::InvalidSaveData);
+				const int relicIndex = RelicSaveData::ResolveIndex(index, relicLayout);
+				if (relicIndex < 0) continue;
+				if (relicIndex >= rules.relicCount || (relicLayout != RelicSaveData::Layout::Current &&
+					relicIndex >= RelicSaveData::PreviousCount))
 				{
 					throw std::runtime_error(UiText::InvalidSaveData);
 				}
+				shopRelicOffers.push_back(relicIndex);
 			}
 		}
 

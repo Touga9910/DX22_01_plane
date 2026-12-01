@@ -9,6 +9,7 @@
 #include <cassert>
 #include <iostream>
 #include <limits>
+#include <utility>
 
 namespace
 {
@@ -39,6 +40,90 @@ int FindEffect(const RunEvents::Offer& offer, const char* effect)
 	for (int i = 0; i < static_cast<int>(offer.options.size()); ++i)
 		if (offer.options[i].choice.effectId == effect && offer.options[i].choice.enabled) return i;
 	return -1;
+}
+
+constexpr int ShopBallCost = 20;
+
+void ConfigureShop(RunController& run)
+{
+	Configure(run);
+	run.Deck().SetCatalog({
+		Ball("player_standard"), Ball("player_heavy"), Ball("player_pierce"),
+		Ball("player_bounce"), Ball("player_anchor")
+	});
+	run.ShopBallOffers() = {0, 1, 2};
+}
+
+void CheckRejectedShopPurchase(RunController& run, int offerIndex, int expectedCatalogIndex = -1)
+{
+	const auto offers = run.ShopBallOffers();
+	const auto rng = run.Deck().RandomEngine();
+	const int money = run.Status().money;
+	const int deckCount = run.Deck().GetRewardTargetCount();
+	assert(!run.BuyShopBallOffer(offerIndex, ShopBallCost, expectedCatalogIndex));
+	assert(run.ShopBallOffers() == offers && run.Deck().RandomEngine() == rng);
+	assert(run.Status().money == money && run.Deck().GetRewardTargetCount() == deckCount);
+}
+
+void CheckShopStock()
+{
+	RunController shop;
+	ConfigureShop(shop);
+	CheckRejectedShopPurchase(shop, -1);
+	CheckRejectedShopPurchase(shop, 3);
+	CheckRejectedShopPurchase(shop, 1, 2);
+	shop.ShopBallOffers()[0] = shop.Deck().GetCatalogCount();
+	CheckRejectedShopPurchase(shop, 0);
+	shop.ShopBallOffers()[0] = 0;
+	shop.Status().money = ShopBallCost - 1;
+	CheckRejectedShopPurchase(shop, 1, 1);
+	shop.Status().money = ShopBallCost * 3;
+	const auto startingRng = shop.Deck().RandomEngine();
+	assert(shop.BuyShopBallOffer(1, ShopBallCost, 1));
+	assert((shop.ShopBallOffers() == std::vector<int>{0, -1, 2}));
+	assert(shop.Deck().RandomEngine() == startingRng);
+	assert(shop.Status().money == ShopBallCost * 2 && shop.Deck().GetRewardTargetCount() == 6);
+	assert(shop.Deck().GetRewardTarget(5)->definitionId == "player_heavy");
+	CheckRejectedShopPurchase(shop, 1);
+	assert(shop.BuyShopBallOffer(2, ShopBallCost));
+	assert((shop.ShopBallOffers() == std::vector<int>{0, -1, -1}));
+	assert(shop.Deck().GetRewardTarget(6)->definitionId == "player_pierce");
+
+	const auto checkMerchant = []
+	{
+		RunController merchant;
+		ConfigureShop(merchant);
+		assert(merchant.GrantRelic(static_cast<int>(RelicType::BallMerchant)));
+		merchant.Status().money = ShopBallCost * 2;
+		assert(merchant.BuyShopBallOffer(1, ShopBallCost, 1));
+		const int replacement = merchant.ShopBallOffers()[1];
+		assert(replacement == 3 || replacement == 4);
+		assert((merchant.ShopBallOffers() == std::vector<int>{0, replacement, 2}));
+		assert(merchant.Status().money == ShopBallCost &&
+			merchant.Deck().GetRewardTargetCount() == 6);
+		CheckRejectedShopPurchase(merchant, 1, 1);
+		assert(merchant.BuyShopBallOffer(1, ShopBallCost, replacement));
+		const int secondReplacement = merchant.ShopBallOffers()[1];
+		assert(secondReplacement >= 0 && secondReplacement < merchant.Deck().GetCatalogCount());
+		assert(secondReplacement != 0 && secondReplacement != 2 && secondReplacement != replacement);
+		assert((merchant.ShopBallOffers() == std::vector<int>{0, secondReplacement, 2}));
+		assert(merchant.Status().money == 0 && merchant.Deck().GetRewardTargetCount() == 7);
+		assert(merchant.Deck().GetRewardTarget(6)->definitionId ==
+			merchant.Deck().GetCatalogBall(replacement)->definitionId);
+		CheckRejectedShopPurchase(merchant, 1, secondReplacement);
+		return std::pair{replacement, secondReplacement};
+	};
+	const auto merchantOffers = checkMerchant();
+	assert(checkMerchant() == merchantOffers);
+
+	RunController fullStock;
+	ConfigureShop(fullStock);
+	assert(fullStock.GrantRelic(static_cast<int>(RelicType::BallMerchant)));
+	fullStock.ShopBallOffers() = {0, 1, 2, 3, 4};
+	assert(fullStock.BuyShopBallOffer(1, ShopBallCost, 1));
+	assert((fullStock.ShopBallOffers() == std::vector<int>{0, -1, 2, 3, 4}));
+	assert(fullStock.Status().money == 100 - ShopBallCost &&
+		fullStock.Deck().GetRewardTargetCount() == 6);
 }
 }
 
@@ -194,5 +279,6 @@ int main()
 	assert(RunEvents::Apply(map, node, "pendulum_safe", run, actions, result,
 		static_cast<int>(safe.options.size()) - 1, -1, applied));
 	assert(result.pending && !result.repeatable && result.hpBefore == result.hpAfter && result.moneyBefore == result.moneyAfter);
-	std::cout << "PASS: six event effects, result barrier, costs, upgrades, exchange validation, fallback, seeded outcomes\n";
+	CheckShopStock();
+	std::cout << "PASS: run events and shop stock, including seeded Ball Merchant replacements\n";
 }

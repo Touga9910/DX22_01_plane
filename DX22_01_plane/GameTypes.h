@@ -140,6 +140,7 @@ enum class RelicType
 	AnchorBallChain,		// 停止中のアンカーボールへ敵が衝突した際のダメージを増やす
 	BountyList,				// 各バトルで最初に倒した敵から追加Moneyを得る
 	ExpandedBallOffer,		// ショット前に提示されるボールの選択肢を増やす
+	BallMerchant,			// ショップで購入したボールの枠に別の球種を補充する
 	Count					// RelicTypeの要素数。レリック定義配列のサイズとして使用する
 };
 
@@ -270,6 +271,12 @@ inline const std::array<
 		RelicType::ExpandedBallOffer,
 		RelicUtf8(u8"拡張ボールラック"),
 		RelicUtf8(u8"ショット前に提示されるボールの選択肢が5つから7つに増える。"),
+		20, RelicRarity::Common, 1, 1
+	},
+	{
+		RelicType::BallMerchant,
+		RelicUtf8(u8"販売人"),
+		RelicUtf8(u8"ショップで購入した枠に、買った球種や陳列中の球種と重ならない別の球種を補充する。候補がなければ売り切れになる。"),
 		20, RelicRarity::Common, 1, 1
 	}
 } };

@@ -1865,7 +1865,7 @@ def create_server(
         description=(
             "ショップでshop_ball_offersのoffer_indexを指定し、"
             "手動ショップと同じ20 Moneyで購入します。"
-            "現在入荷中の球だけが対象です。"
+            "売り切れた枠は一覧から消え、残りの在庫は元のoffer_indexを使います。"
         ),
         annotations=local_write,
         structured_output=True,

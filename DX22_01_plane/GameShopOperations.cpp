@@ -7,17 +7,36 @@
 #include <algorithm>
 
 /// <summary>
-/// 所持金と購入条件を確認し、価格を支払ってカタログの指定球をデッキへ加える。
+/// ショップで提示する球をカタログから重複なく抽選する。
 /// </summary>
-bool Game::BuyShopBall(int catalogIndex, int cost)
+void Game::RollShopBallOffers()
+{
+	m_RunController->ShopBallOffers() =
+		m_RunController->Deck().RollDistinctCatalogOfferIndices(kShopBallOfferSize);
+}
+
+bool Game::BuyShopBallOffer(int offerIndex, int cost)
+{
+	return BuyShopBallOffer(offerIndex, cost, -1);
+}
+
+/// <summary>
+/// 陳列中の球を購入し、元の球の獲得イベントを記録する。
+/// </summary>
+bool Game::BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex)
 {
 	cost = (std::max)(0, cost);
+	const int catalogIndex = GetShopBallOfferCatalogIndex(offerIndex);
 	const PlayerBallData* catalogBall =
 		m_RunController->Deck().GetCatalogBall(catalogIndex);
-	const std::string ballId =
-		catalogBall != nullptr ? catalogBall->definitionId : std::string();
+	if (catalogBall == nullptr)
+	{
+		return false;
+	}
+
+	const std::string ballId = catalogBall->definitionId;
 	const int moneyBefore = m_RunController->Status().money;
-	if (!m_RunController->BuyShopBall(catalogIndex, cost))
+	if (!m_RunController->BuyShopBallOffer(offerIndex, cost, expectedCatalogIndex))
 	{
 		return false;
 	}
@@ -33,27 +52,6 @@ bool Game::BuyShopBall(int catalogIndex, int cost)
 			{ "money_after", m_RunController->Status().money },
 		});
 	return true;
-}
-
-// Shop入店中に提示するBallを、重複なしで最大3枠抽選する。
-
-/// <summary>
-/// ショップで提示する球をカタログから重複なく抽選する。
-/// </summary>
-void Game::RollShopBallOffers()
-{
-	m_RunController->ShopBallOffers() =
-		m_RunController->Deck().RollDistinctCatalogOfferIndices(kShopBallOfferSize);
-}
-
-// Shopの提示位置から対応するCatalog Ballを購入する。
-
-/// <summary>
-/// 提示順の位置をカタログの位置へ変換し、ショップの球を購入する。
-/// </summary>
-bool Game::BuyShopBallOffer(int offerIndex, int cost)
-{
-	return BuyShopBall(GetShopBallOfferCatalogIndex(offerIndex), cost);
 }
 
 // Shop Ballを取り除く。

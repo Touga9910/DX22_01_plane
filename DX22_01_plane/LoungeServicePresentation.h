@@ -43,5 +43,7 @@ namespace LoungeServiceUi
         std::string message;
     };
     Intent DrawShop(const ShopModel& model, State& state);
+    Intent DrawShop(const ShopModel& model, State& state, const std::vector<int>& ballCatalogIndices,
+        int& pendingBallCatalogIndex);
     Intent DrawRest(const RestModel& model, State& state);
 }

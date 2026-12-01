@@ -36,4 +36,5 @@ private:
 	bool m_ConfirmedByUi = false;
 	std::string m_Message;
 	std::uint64_t m_PendingRemovalInstanceId = 0;
+	int m_PendingBallCatalogIndex = -1;
 };

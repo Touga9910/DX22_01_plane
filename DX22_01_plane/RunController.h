@@ -64,6 +64,7 @@ public:
     void SetDebugInfiniteMoney(bool enabled);
     bool UpgradeBall(int ballIndex);
     bool BuyShopBall(int catalogIndex, int cost);
+    bool BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex = -1);
     bool RemoveShopBall(int ballIndex, int cost);
 
     void BeginStageReward();

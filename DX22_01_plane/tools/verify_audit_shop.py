@@ -78,9 +78,15 @@ def running_game(exe: Path, work: Path, phase: str, report: dict):
                 child["exit"] = process.wait(timeout=10)
 
 
-def offers(state: dict) -> tuple[list[int], list[int]]:
-    return ([item["catalog_index"] for item in state["shop_ball_offers"]],
+def offers(state: dict) -> tuple[list[tuple[int, int]], list[int]]:
+    return ([(item["offer_index"], item["catalog_index"]) for item in state["shop_ball_offers"]],
         [item["index"] for item in state["relics"] if item["shop_offered"]])
+
+
+def saved_offers(scene_state: dict) -> tuple[list[tuple[int, int]], list[int]]:
+    return ([(offer_index, catalog_index)
+        for offer_index, catalog_index in enumerate(scene_state["shop_ball_offers"])
+        if catalog_index != -1], sorted(scene_state["shop_relic_offers"]))
 
 
 def verify(args) -> Path:
@@ -127,7 +133,7 @@ def verify(args) -> Path:
             before = entry["payload"]
             assert before["resume_scene"] == "shop"
             saved = before["scene_state"]
-            assert offers(state) == (saved["shop_ball_offers"], sorted(saved["shop_relic_offers"]))
+            assert offers(state) == saved_offers(saved)
             report["entry_offers_match"] = True
         with running_game(exe, work, "resume", report) as (store, process):
             state = wait_for(store, process, lambda s: s["scene"] == "shop")

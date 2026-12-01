@@ -12,6 +12,24 @@
 
 #include <utility>
 
+namespace
+{
+	int NextStockedBall(int index, int count, int movement)
+	{
+		if (count <= 0) return -1;
+		if (movement == 0 && index >= 0 && index < count && GameView::ShopBallOffer(index))
+			return index;
+		const int step = movement < 0 ? -1 : 1;
+		if (index < 0 || index >= count) index = step < 0 ? 0 : count - 1;
+		for (int offset = 0; offset < count; ++offset)
+		{
+			index = (index + count + step) % count;
+			if (GameView::ShopBallOffer(index)) return index;
+		}
+		return -1;
+	}
+}
+
 /// <summary>
 /// ショップシーンを生成し、商品の初期化を呼び出す。
 /// </summary>
@@ -58,11 +76,10 @@ void ShopScene::Update()
 		Input::GetKeyTrigger(VK_A) || Input::GetButtonTrigger(XINPUT_LEFT));
 	const bool moveRight = !confirmedByUi && (Input::GetKeyTrigger(VK_RIGHT) ||
 		Input::GetKeyTrigger(VK_D) || Input::GetButtonTrigger(XINPUT_RIGHT));
-	if (m_Menu.GetIndex() == 0 && view.shopBallOfferCount > 0)
+	if (m_Menu.GetIndex() == 0 && !confirmedByUi)
 	{
-		const int count = view.shopBallOfferCount;
-		if (moveLeft) m_SelectedBuyBall = (m_SelectedBuyBall + count - 1) % count;
-		if (moveRight) m_SelectedBuyBall = (m_SelectedBuyBall + 1) % count;
+		m_SelectedBuyBall = NextStockedBall(m_SelectedBuyBall, view.shopBallOfferCount,
+			static_cast<int>(moveRight) - static_cast<int>(moveLeft));
 	}
 	else if (m_Menu.GetIndex() == 1 && view.deckBallCount > 0)
 	{
@@ -89,6 +106,7 @@ void ShopScene::Update()
 	}
 	if (!confirmedByUi)
 	{
+		if (m_Menu.GetIndex() == 0 && m_SelectedBuyBall < 0) return;
 		// Open the secondary screen before applying any purchase or removal.
 		m_UiState.requestedAction = m_Menu.GetIndex();
 		m_UiState.requestedIndex = m_Menu.GetIndex() == 0 ? m_SelectedBuyBall
@@ -119,7 +137,8 @@ void ShopScene::Update()
 
 	if (m_Menu.GetIndex() == 0)
 	{
-		if (GameSceneCommands::BuyShopBallOffer(m_SelectedBuyBall, kBallPrice))
+		const int catalogIndex = std::exchange(m_PendingBallCatalogIndex, -1);
+		if (catalogIndex >= 0 && GameSceneCommands::BuyShopBallOffer(m_SelectedBuyBall, kBallPrice, catalogIndex))
 		{
 			m_Message = UiText::BallPurchased;
 		}
@@ -165,14 +184,19 @@ void ShopScene::DrawUI()
     model.removePrice=kRemovePrice; model.minimumDeck=view.minimumDeckSize;
     model.selectedAction=m_Menu.GetIndex(); model.selectedBall=m_SelectedBuyBall;
     model.selectedRelic=m_SelectedRelic; model.message=m_Message;
-    for(int index=0;index<view.shopBallOfferCount;++index) model.balls.push_back(GameView::ShopBallOffer(index));
+    std::vector<int> ballCatalogIndices;
+    for(int index=0;index<view.shopBallOfferCount;++index)
+    {
+        model.balls.push_back(GameView::ShopBallOffer(index));
+        ballCatalogIndices.push_back(GameView::ShopBallOfferCatalogIndex(index));
+    }
     for(int index=0;index<view.deckBallCount;++index) model.deck.push_back(GameView::DeckBall(index));
     for(int index=0;index<view.shopRelicOfferCount;++index)
     {
         model.relics.push_back(GameView::ShopRelicOffer(index));
         model.relicOwned.push_back(GameView::IsShopRelicOfferOwned(index));
     }
-    const auto intent=LoungeServiceUi::DrawShop(model,m_UiState);
+    const auto intent=LoungeServiceUi::DrawShop(model,m_UiState,ballCatalogIndices,m_PendingBallCatalogIndex);
     if(intent.action<0) return;
     if(intent.action==0) m_SelectedBuyBall=intent.index;
     if(intent.action==1)

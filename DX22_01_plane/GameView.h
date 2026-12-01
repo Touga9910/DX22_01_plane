@@ -60,6 +60,7 @@ public:
     static const PlayerBallData* RunEventBallOffer(int catalogIndex);
     static const PlayerBallData* ShopBall(int index);
     static const PlayerBallData* ShopBallOffer(int index);
+    static int ShopBallOfferCatalogIndex(int index);
     static int EffectivePlayerBallAttack(const PlayerBallData* ball);
     static const RelicDefinition* ShopRelicOffer(int index);
     static bool IsShopRelicOfferOwned(int index);

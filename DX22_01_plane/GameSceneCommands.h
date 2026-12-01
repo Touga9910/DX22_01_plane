@@ -26,7 +26,7 @@ public:
     static void RollShopBallOffers();
     static void RollShopRelicOffers();
     static bool BuyShopRelicOffer(int index);
-    static bool BuyShopBallOffer(int index, int cost);
+    static bool BuyShopBallOffer(int index, int cost, int expectedCatalogIndex);
     static bool RemoveShopBall(int index, int cost);
     static void LeaveShop();
 

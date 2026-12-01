@@ -154,7 +154,7 @@ int BalanceAutoPlayer::FindWeakestBall(const Game& game) const
 }
 
 /// <summary>
-/// デッキにない球を優先順で調べ、購入候補となるカタログ上の位置を返す。
+/// デッキにない球を優先順で調べ、購入候補のショップ枠番号を返す。
 /// </summary>
 int BalanceAutoPlayer::FindMissingCatalogBall(const Game& game) const
 {

@@ -51,8 +51,9 @@ class JapaneseItemTextTests(unittest.TestCase):
             "All owned balls gain",
         ):
             self.assertNotIn(old_text, text)
-        # RelicType::Countに対応する11種類の名称と説明が定義される。
-        self.assertEqual(text.count("RelicUtf8(u8"), 11 * 2)
+        # RelicType::Countに対応する12種類の名称と説明が定義される。
+        self.assertEqual(text.count("RelicUtf8(u8"), 12 * 2)
+        self.assertIn('RelicUtf8(u8"販売人")', text)
 
     def test_pierce_charger_description_adds_to_the_current_limit(self) -> None:
         text = (ROOT / "GameTypes.h").read_text(encoding="utf-8")

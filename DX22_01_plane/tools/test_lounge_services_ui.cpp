@@ -62,6 +62,11 @@ namespace
     int keyTrigger=0;
     WORD buttonTrigger=0;
     std::vector<std::pair<int,int>> applied;
+    std::vector<int> shopBallCatalogIndices;
+    int pendingCatalogIndex=-1;
+    bool useLegacyShopPresentation=false;
+    const PlayerBallData* replacementBall=nullptr;
+    int replacementCatalogIndex=-1;
 }
 bool Input::GetKeyTrigger(int key) { return key==keyTrigger; }
 bool Input::GetButtonTrigger(WORD button) { return (buttonTrigger&button)!=0; }
@@ -81,12 +86,23 @@ RestSiteViewSnapshot GameView::CaptureRestSite()
         rest.healPercent,rest.bossPreparation,rest.canHeal,rest.availableBenefit};
 }
 const PlayerBallData* GameView::ShopBallOffer(int index) { return shop.balls.at(index); }
+int GameView::ShopBallOfferCatalogIndex(int index) { return shopBallCatalogIndices.at(index); }
 const PlayerBallData* GameView::DeckBall(int index) { return shop.deck.at(index); }
 const RelicDefinition* GameView::ShopRelicOffer(int index) { return shop.relics.at(index); }
 bool GameView::IsShopRelicOfferOwned(int index) { return shop.relicOwned.at(index); }
 void GameSceneCommands::RollShopBallOffers() {}
 void GameSceneCommands::RollShopRelicOffers() {}
-bool GameSceneCommands::BuyShopBallOffer(int index,int cost) { assert(cost==20); applied.emplace_back(0,index); return true; }
+bool GameSceneCommands::BuyShopBallOffer(int index,int cost,int expectedCatalogIndex)
+{
+    assert(cost==20);
+    if(index<0||index>=static_cast<int>(shop.balls.size())||!shop.balls[index]||
+        shopBallCatalogIndices[index]!=expectedCatalogIndex||shop.money<cost) return false;
+    shop.money-=cost;
+    shop.balls[index]=std::exchange(replacementBall,nullptr);
+    shopBallCatalogIndices[index]=std::exchange(replacementCatalogIndex,-1);
+    applied.emplace_back(0,index);
+    return true;
+}
 bool GameSceneCommands::RemoveShopBall(int index,int cost)
 {
     assert(cost==15);
@@ -119,7 +135,8 @@ Intent Frame(float x=-100,float y=-100,bool down=false,int button=0)
     auto& io=ImGui::GetIO();
     io.AddMousePosEvent(x,y); io.AddMouseButtonEvent(button,down);
     ImGui::NewFrame();
-    const auto intent=atRest?DrawRest(rest,state):DrawShop(shop,state);
+    const auto intent=atRest?DrawRest(rest,state):useLegacyShopPresentation?DrawShop(shop,state):
+        DrawShop(shop,state,shopBallCatalogIndices,pendingCatalogIndex);
     ImGui::Render(); return intent;
 }
 /// <summary>
@@ -152,6 +169,52 @@ Intent Popup(const char* name,bool confirm)
 }
 namespace
 {
+    void CheckShopStockWithMouse(PlayerBallData* balls)
+    {
+        const auto countThirdSlotVertices=[]()
+        {
+            int count=0;
+            for(const auto* list:ImGui::GetDrawData()->CmdLists)
+                for(const auto& vertex:list->VtxBuffer)
+                    if(vertex.pos.x>1082&&vertex.pos.x<1522&&vertex.pos.y>265&&vertex.pos.y<465) ++count;
+            return count;
+        };
+
+        shop.balls={&balls[0],nullptr};
+        shopBallCatalogIndices={10,-1};
+        Frame(); Frame();
+        const int emptySlot=countThirdSlotVertices();
+        assert(Click(1300,350).action==-1&&!state.modalOpen);
+        shop.balls.push_back(nullptr);
+        shopBallCatalogIndices.push_back(-1);
+        Frame();
+        assert(countThirdSlotVertices()>emptySlot);
+        assert(Click(1300,350).action==-1&&!state.modalOpen);
+        assert(Click(1300,350,1).action==-1&&!state.modalOpen);
+        assert(Click(830,350).action==-1&&!state.modalOpen);
+
+        // A replacement between pointer down/up must never open the new item's popup.
+        Frame(370,350); Frame(370,350,true);
+        shop.balls[0]=&balls[3];
+        shopBallCatalogIndices[0]=13;
+        assert(Frame(370,350).action==-1&&!state.modalOpen);
+
+        // A replacement during confirmation must require a new choice.
+        Click(370,350);
+        assert(state.modalOpen&&pendingCatalogIndex==13);
+        shop.balls[0]=&balls[4];
+        shopBallCatalogIndices[0]=14;
+        assert(Popup("購入の確認###lounge_purchase",true).action==-1&&state.modalOpen);
+        Popup("購入の確認###lounge_purchase",false);
+        assert(!state.modalOpen);
+        Click(370,350);
+        const auto intent=Popup("購入の確認###lounge_purchase",true);
+        assert(intent.action==0&&intent.index==0&&pendingCatalogIndex==14);
+
+        shop.balls={&balls[0],&balls[1],&balls[2]};
+        shopBallCatalogIndices={10,11,12};
+    }
+
     ImGuiWindow* ShopGallery()
     {
         auto* window=ImGui::FindWindowByName("shop_deck_gallery");
@@ -388,6 +451,50 @@ namespace
         ScenePopupKey(keyboardShop,"購入の確認###lounge_purchase","購入する");
         assert((applied.back()==std::pair<int,int>{0,0})&&applied.size()==6);
     }
+
+    void CheckShopStockWithScene(PlayerBallData* balls)
+    {
+        shop.money=120;
+        shop.balls={nullptr,&balls[1],&balls[2]};
+        shopBallCatalogIndices={-1,11,12};
+        applied.clear();
+        ShopScene scene;
+        SceneFrame(scene); SceneFrame(scene);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        const char* purchasePopup="購入の確認###lounge_purchase";
+        const auto* window=ImGui::FindWindowByName(purchasePopup);
+        assert(window&&window->Active);
+        const float x=window->Pos.x+window->WindowPadding.x+85;
+        const float y=window->DC.CursorPosPrevLine.y+20;
+        SceneFrame(scene,0,0,x,y);
+        SceneFrame(scene,0,0,x,y,true);
+        SceneFrame(scene,0,0,x,y);
+        // Between confirmation and the next Update, another buyer took that catalog item.
+        shop.balls[1]=&balls[3];
+        shopBallCatalogIndices[1]=13;
+        SceneFrame(scene);
+        assert(applied.empty()&&shop.money==120&&shop.balls[1]==&balls[3]);
+
+        replacementBall=&balls[4];
+        replacementCatalogIndex=14;
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        ScenePopupKey(scene,purchasePopup,"購入する");
+        assert((applied==std::vector<std::pair<int,int>>{{0,1}}));
+        assert(shop.money==100&&shop.balls[0]==nullptr&&shop.balls[1]==&balls[4]&&shop.balls[2]==&balls[2]);
+
+        ScenePress(scene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
+        ScenePopupKey(scene,purchasePopup,"購入する",true);
+        assert((applied==std::vector<std::pair<int,int>>{{0,1},{0,1}}));
+        assert(shop.money==80&&shop.balls[1]==nullptr);
+
+        SceneFrame(scene,VK_LEFT);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        ScenePopupKey(scene,purchasePopup,"購入する");
+        assert((applied.back()==std::pair<int,int>{0,2})&&applied.size()==3);
+        assert(shop.money==60&&shop.balls==std::vector<const PlayerBallData*>(3,nullptr));
+        ScenePress(scene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
+        assert(applied.size()==3&&(!window||!window->Active));
+    }
 }
 /// <summary>
 /// ショップの販売制約、詳細表示、休憩所の選択制限と拡大表示時の入力を検証する。
@@ -407,13 +514,17 @@ int main()
         balls[i].instanceId=i+1;
     }
     shop.money=120; shop.minimumDeck=5; shop.balls={&balls[0],&balls[1],&balls[2]};
+    shopBallCatalogIndices={10,11,12};
     for(auto& b:balls) shop.deck.push_back(&b);
     shop.relics={&RelicCatalog[0],&RelicCatalog[1],&RelicCatalog[2]}; shop.relicOwned={false,false,false};
+    CheckShopStockWithMouse(balls);
+    useLegacyShopPresentation=true;
     Frame(); Frame();
     auto intent=Click(370,350); assert(state.modalOpen&&intent.action==-1);
     intent=Popup("購入の確認###lounge_purchase",false); assert(intent.action==-1&&!state.modalOpen);
     Click(370,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0&&intent.index==0);
-    // Ball purchases remain repeatable, and buying never forces a scene exit.
+    useLegacyShopPresentation=false;
+    // A purchase does not prevent choosing another stocked slot.
     shop.money-=shop.ballPrice;
     Click(830,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0&&intent.index==1);
     Click(1300,620); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==2&&intent.index==2);
@@ -455,6 +566,7 @@ int main()
     atRest=false; io.DisplaySize={1003.2f,564.6f}; screenScale=.6f; Frame(); Frame();
     Click(370,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0);
     CheckSceneConfirmation(balls);
+    CheckShopStockWithScene(balls);
     ImGui::DestroyContext();
-    std::cout<<"PASS: shop purchase/removal, shared deck details and upgrades, immediate and capped rest healing, boss preparation confirmation, keyboard/gamepad input\n";
+    std::cout<<"PASS: shop stock, purchase/removal, shared deck details and upgrades, rest healing and keyboard/gamepad input\n";
 }

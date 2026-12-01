@@ -659,8 +659,8 @@ public:
 	bool HasAvailableRestBenefit() const;
 	bool RestHeal();
 	bool RestUpgradeBall(int ballIndex);
-	bool BuyShopBall(int catalogIndex, int cost);
 	bool BuyShopBallOffer(int offerIndex, int cost);
+	bool BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex);
 	bool RemoveShopBall(int ballIndex, int cost);
 
 	// ===== レリック所持とステータス補正 =====

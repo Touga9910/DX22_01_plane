@@ -150,18 +150,19 @@ class RouteValueDecisionTests(unittest.TestCase):
         shop = next(item for item in routes["routes"] if item["destination"] == "shop")
         self.assertEqual(shop["values"]["deck_compression_value"], 0)
 
-    def test_missing_generator_shop_offer_is_purchased(self) -> None:
+    def test_missing_generator_shop_offer_keeps_its_slot_after_sellout(self) -> None:
         state = route_state(money=20)
         state.update({
             "scene": "shop",
             "available_actions": ["buy_ball", "continue_to_battle"],
             "shop_ball_offers": [
-                {**ball(0, "player_pierce"), "offer_index": 0, "price": 20},
+                {**ball(2, "player_pierce"), "offer_index": 2, "price": 20},
             ],
         })
         plan = evaluate_shop_actions(state, self.profiles, "pierce")
         self.assertEqual(plan["recommended"]["action"], "buy_ball")
         self.assertEqual(plan["recommended"]["definition_id"], "player_pierce")
+        self.assertEqual(plan["recommended"]["offer_index"], 2)
 
     def test_redundant_standard_offer_is_not_purchased(self) -> None:
         state = route_state(money=20)

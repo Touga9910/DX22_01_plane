@@ -5,6 +5,7 @@
 #include "StageDataLoader.h"
 #include "GameTypes.h"
 #include "ProgressionProfile.h"
+#include "RelicSaveData.h"
 #include "TableConfig.h"
 #include <cmath>
 #include <stdexcept>
@@ -129,7 +130,7 @@ struct DebugBattleSetup
             breakBalls.push_back({{"x", position.x}, {"z", position.z}});
         return {{"version", 2}, {"hp", hp}, {"max_hp", maxHp}, {"money", money}, {"seed", seed},
             {"player_x", playerPosition.x}, {"player_z", playerPosition.z}, {"deck", balls},
-            {"enemies", foes}, {"relics", relics},
+            {"enemies", foes}, {"relics", relics}, {"relic_catalog_version", RelicSaveData::CurrentVersion},
             {"highest_unlocked_ascension", highestUnlockedAscension},
             {"selected_ascension", selectedAscension},
             {"achievements", achievements},
@@ -161,7 +162,10 @@ struct DebugBattleSetup
         next.seed = static_cast<std::uint32_t>(seedValue);
         next.playerPosition.x = j.at("player_x").get<float>(); next.playerPosition.z = j.at("player_z").get<float>();
         next.armor = j.at("armor").get<int>(); next.breakShots = j.at("break_shots").get<int>();
-        next.relics = j.at("relics").get<decltype(next.relics)>();
+        const auto& relics = j.at("relics");
+        const auto relicLayout = RelicSaveData::ResolveLayout(relics,
+            j.value("relic_catalog_version", RelicSaveData::Unversioned));
+        next.relics = RelicSaveData::ReadOwnedRelics(relics, relicLayout);
         if (j.contains("enemy_validation"))
         {
             const auto& validation = j.at("enemy_validation");
@@ -200,8 +204,8 @@ struct DebugBattleSetup
                 j.at("achievements").get<decltype(next.achievements)>();
         }
         if (!j.at("deck").is_array() || j.at("deck").size() > 64 ||
-            !j.at("enemies").is_array() || j.at("enemies").size() > 32 ||
-            j.at("relics").size() != next.relics.size()) throw std::runtime_error("プリセットの個数が不正です。");
+            !j.at("enemies").is_array() || j.at("enemies").size() > 32)
+            throw std::runtime_error("プリセットの個数が不正です。");
         for (const auto& value : j.at("deck"))
         {
             auto ball = PlayerBallSaveData::BallFromJson(value);

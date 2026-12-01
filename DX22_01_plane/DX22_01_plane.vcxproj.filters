@@ -415,6 +415,9 @@
     <ClInclude Include="PlayerBallSaveData.h">
       <Filter>ヘッダー ファイル\07_RunSystem\Save</Filter>
     </ClInclude>
+    <ClInclude Include="RelicSaveData.h">
+      <Filter>ヘッダー ファイル\07_RunSystem\Save</Filter>
+    </ClInclude>
     <ClInclude Include="BalanceLogger.h">
       <Filter>ヘッダー ファイル\07_RunSystem\Statistics</Filter>
     </ClInclude>

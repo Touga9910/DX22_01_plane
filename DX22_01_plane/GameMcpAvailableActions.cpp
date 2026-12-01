@@ -116,10 +116,17 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 	}
 	else if (scene == "shop")
 	{
-		if (game.GetShopBallOfferCount() > 0 &&
-			game.GetPlayerMoney() >= kShopBallCost)
+		if (game.GetPlayerMoney() >= kShopBallCost)
 		{
-			state["available_actions"].push_back("buy_ball");
+			for (int offerIndex = 0;
+				offerIndex < game.GetShopBallOfferCount(); offerIndex++)
+			{
+				if (game.GetShopBallOffer(offerIndex) != nullptr)
+				{
+					state["available_actions"].push_back("buy_ball");
+					break;
+				}
+			}
 		}
 		for (int offerIndex = 0;
 			offerIndex < game.GetShopRelicOfferCount(); offerIndex++)

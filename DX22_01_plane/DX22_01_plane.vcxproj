@@ -383,6 +383,7 @@
     <ClInclude Include="StatusEffectJson.h" />
     <ClInclude Include="BallMechanics.h" />
     <ClInclude Include="PlayerBallSaveData.h" />
+    <ClInclude Include="RelicSaveData.h" />
     <ClInclude Include="BallStatusComponent.h" />
     <ClInclude Include="BalanceLogger.h" />
     <ClInclude Include="Camera.h" />

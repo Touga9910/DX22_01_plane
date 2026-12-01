@@ -40,6 +40,22 @@ namespace
         draw->AddRectFilled(ui.At(x,y),ui.At(x+w,y+h),gray?IM_COL32(155,153,143,255):Paper,12*ui.scale);
         draw->AddRect(ui.At(x,y),ui.At(x+w,y+h),gray?IM_COL32(102,101,94,255):IM_COL32(161,134,82,255),12*ui.scale,0,2*ui.scale);
     }
+
+    void SoldOut(const Canvas& ui, float x)
+    {
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(ui.At(x+61,324),ui.At(x+383,412),IM_COL32(0,0,0,100),7*ui.scale);
+        draw->AddRectFilled(ui.At(x+58,320),ui.At(x+380,408),IM_COL32(112,36,33,255),7*ui.scale);
+        draw->AddRect(ui.At(x+58,320),ui.At(x+380,408),Gold,7*ui.scale,0,2*ui.scale);
+        ui.Text("SOLD OUT",x+67,326,304,76,44);
+    }
+
+    int CatalogIndex(const std::vector<int>& indices, int slot)
+    {
+        if (slot < 0) return -1;
+        if (indices.empty()) return slot;
+        return slot < static_cast<int>(indices.size()) ? indices[slot] : -1;
+    }
     /// <summary>
     /// ラウンジのボタンを状態に合わせて描き、有効なクリックを返す。
     /// </summary>
@@ -94,18 +110,18 @@ namespace
     /// <summary>
     /// 指定されたボールの詳細をモーダルで表示する。
     /// </summary>
-    void DetailModal(const std::vector<const PlayerBallData*>& balls,int index)
+    void DetailModal(const PlayerBallData* ball)
     {
         ModalSize(780,470);
         if(ImGui::BeginPopupModal(Details,nullptr,ImGuiWindowFlags_NoSavedSettings))
         {
-            const auto* ball=index>=0&&index<static_cast<int>(balls.size())?balls[index]:nullptr;
             if(ball)
             {
                 BallCardPresentation::DrawBallDetailPopup(*ball,ball->status.attack);
                 // The shared renderer positions the cursor; submit an item there.
                 ImGui::Dummy(ImVec2(1,1));
             }
+            else ImGui::TextUnformatted("この商品は現在販売されていません。");
             if(ModalButton("閉じる")) ImGui::CloseCurrentPopup();
             ImGui::EndPopup();
         }
@@ -151,6 +167,13 @@ namespace
 /// </summary>
 LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& state)
 {
+    int pendingBallCatalogIndex = -1;
+    return DrawShop(m, state, {}, pendingBallCatalogIndex);
+}
+
+LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& state,
+    const std::vector<int>& ballCatalogIndices, int& pendingBallCatalogIndex)
+{
     using DeckGalleryPresentation::Mode;
     const bool canRemove = m.money >= m.removePrice && static_cast<int>(m.deck.size()) > m.minimumDeck;
     if (state.gallery.open)
@@ -182,6 +205,7 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
         {
             state.pendingAction=requestedAction;
             state.pendingIndex=requestedIndex;
+            pendingBallCatalogIndex = validBall ? CatalogIndex(ballCatalogIndices, requestedIndex) : -1;
             OpenKeyboardPopup(Purchase);
         }
         else if(requestedAction==1&&canRemove)
@@ -198,28 +222,35 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
     for(int i=0;i<3;++i)
     {
         const float x=146+i*468.0f;
-        const auto* ball=i<static_cast<int>(m.balls.size())?m.balls[i]:nullptr;
-        Plate(ui,x,265,440,200);
+        const bool stockedSlot = i < static_cast<int>(m.balls.size());
+        const auto* ball = stockedSlot ? m.balls[i] : nullptr;
+        Plate(ui,x,265,440,200,!ball);
         if(ball)
         {
             BallCardPresentation::DrawBallIcon(*ball,ui.At(x+22,285),ui.Size(132,132));
             const std::string name=std::string(PlayerBallText::GetName(ball->definitionId))+" +"+std::to_string(ball->upgradeLevel);
             ui.Text(name.c_str(),x+162,282,260,54,27,Brown);
             GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+257,386),m.ballPrice,38*ui.scale,30*ui.scale,Brown);
-        }
-        else ui.Text("入荷なし",x+30,318,380,50,28,Brown);
-        ImGui::PushID(i);
-        const bool clicked=ui.Hit("ball_offer",x,265,440,200);
-        const bool hovered=ImGui::IsItemHovered();
-        ui.Highlight(x,265,440,200,m.selectedAction==0&&m.selectedBall==i,hovered,ball!=nullptr);
-        if(ball&&hovered&&ImGui::IsMouseClicked(ImGuiMouseButton_Right))
-        { state.detailIndex=i; ImGui::PopID(); ImGui::OpenPopup(Details); }
-        else
-        {
+            const int catalogIndex = CatalogIndex(ballCatalogIndices, i);
+            ImGui::PushID(i);
+            ImGui::PushID(catalogIndex);
+            const bool clicked=ui.Hit("ball_offer",x,265,440,200);
+            const bool hovered=ImGui::IsItemHovered();
+            ui.Highlight(x,265,440,200,m.selectedAction==0&&m.selectedBall==i,hovered);
             ImGui::PopID();
-            if(clicked&&ball)
-            { state.pendingAction=0; state.pendingIndex=i; ImGui::OpenPopup(Purchase); }
+            ImGui::PopID();
+            if(hovered&&ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+            { state.detailIndex=catalogIndex; ImGui::OpenPopup(Details); }
+            else if(clicked)
+            {
+                state.pendingAction=0;
+                state.pendingIndex=i;
+                pendingBallCatalogIndex=catalogIndex;
+                ImGui::OpenPopup(Purchase);
+            }
         }
+        else if(stockedSlot) SoldOut(ui,x);
+        else ui.Text("入荷なし",x+30,318,380,50,28,Brown);
         const auto* relic=i<static_cast<int>(m.relics.size())?m.relics[i]:nullptr;
         const bool owned=i<static_cast<int>(m.relicOwned.size())&&m.relicOwned[i];
         Plate(ui,x,535,440,200,owned);
@@ -239,7 +270,12 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
         if(relicHovered&&relic) ImGui::SetTooltip("%s\n%s",relic->name,relic->description);
         ImGui::PopID();
         if(relicClicked&&relic&&!owned)
-        { state.pendingAction=2; state.pendingIndex=i; ImGui::OpenPopup(Purchase); }
+        {
+            state.pendingAction=2;
+            state.pendingIndex=i;
+            pendingBallCatalogIndex=-1;
+            ImGui::OpenPopup(Purchase);
+        }
     }
     ui.Art("assets/UI/Lounge/service_remove.png",110,765,165,115);
     if(Button(ui,"remove_ball","",292,790,320,60,canRemove,m.selectedAction==1))
@@ -259,21 +295,47 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m,State& stat
     if(ImGui::BeginPopupModal(Purchase,nullptr,ImGuiWindowFlags_NoSavedSettings))
     {
         const int i=state.pendingIndex;
-        const auto* ball=state.pendingAction==0&&i>=0&&i<static_cast<int>(m.balls.size())?m.balls[i]:nullptr;
+        const bool buyingBall = state.pendingAction == 0;
+        const auto* currentBall = buyingBall && i >= 0 && i < static_cast<int>(m.balls.size()) ? m.balls[i] : nullptr;
+        const bool changed = buyingBall && (!currentBall || (!ballCatalogIndices.empty() &&
+            CatalogIndex(ballCatalogIndices, i) != pendingBallCatalogIndex));
+        const auto* ball = changed ? nullptr : currentBall;
         const auto* relic=state.pendingAction==2&&i>=0&&i<static_cast<int>(m.relics.size())?m.relics[i]:nullptr;
         const bool owned=relic&&i<static_cast<int>(m.relicOwned.size())&&m.relicOwned[i];
         const int cost=relic?relic->price:m.ballPrice;
-        ImGui::TextWrapped("%s",ball?PlayerBallText::GetName(ball->definitionId):relic?relic->name:"候補がありません");
-        if(relic) ImGui::TextWrapped("%s",relic->description);
-        ImGui::Text("購入費用：%d ゴールド / 所持金：%d",cost,m.money);
-        ImGui::TextUnformatted("この商品を購入しますか？");
-        if(m.money<cost) ImGui::TextUnformatted("所持金が不足しています。");
+        if(changed)
+        {
+            ImGui::TextUnformatted(currentBall ? "商品が入れ替わりました。" : "この商品は売約済みです。");
+            ImGui::TextUnformatted("商品を選び直してください。");
+        }
+        else
+        {
+            ImGui::TextWrapped("%s",ball?PlayerBallText::GetName(ball->definitionId):relic?relic->name:"候補がありません");
+            if(relic) ImGui::TextWrapped("%s",relic->description);
+            ImGui::Text("購入費用：%d ゴールド / 所持金：%d",cost,m.money);
+            ImGui::TextUnformatted("この商品を購入しますか？");
+            if(m.money<cost) ImGui::TextUnformatted("所持金が不足しています。");
+        }
         if(ModalButton("購入する",(ball||relic)&&!owned&&m.money>=cost))
         { intent={state.pendingAction,i}; ImGui::CloseCurrentPopup(); }
-        ImGui::SameLine(); if(ModalButton("戻る")) ImGui::CloseCurrentPopup();
+        ImGui::SameLine();
+        if(ModalButton("戻る"))
+        {
+            pendingBallCatalogIndex=-1;
+            ImGui::CloseCurrentPopup();
+        }
         ImGui::EndPopup();
     }
-    DetailModal(m.balls,state.detailIndex);
+    const PlayerBallData* detail = nullptr;
+    for (int i=0; state.detailIndex>=0&&i<static_cast<int>(m.balls.size()); ++i)
+    {
+        if(CatalogIndex(ballCatalogIndices,i)==state.detailIndex)
+        {
+            detail=m.balls[i];
+            break;
+        }
+    }
+    DetailModal(detail);
     FinishModals(state);
     return intent;
 }

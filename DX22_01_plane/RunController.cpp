@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <random>
 
 struct RunController::Impl
 {
@@ -307,6 +308,51 @@ bool RunController::BuyShopBall(int catalogIndex, int cost)
     }
 
     SpendMoney(cost);
+    return true;
+}
+
+/// <summary>
+/// 陳列された球を購入し、販売人がいれば空いた枠に別の球を補充する。
+/// </summary>
+bool RunController::BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex)
+{
+    auto& offers = m_Impl->shopBallOffers;
+    if (offerIndex < 0 || static_cast<std::size_t>(offerIndex) >= offers.size())
+    {
+        return false;
+    }
+
+    int& offer = offers[offerIndex];
+    if (offer < 0 || (expectedCatalogIndex >= 0 && offer != expectedCatalogIndex))
+    {
+        return false;
+    }
+
+    auto& deck = m_Impl->deck;
+    std::vector<int> replacements;
+    if (HasRelic(RelicType::BallMerchant))
+    {
+        const int catalogCount = deck.GetCatalogCount();
+        for (int catalogIndex = 0; catalogIndex < catalogCount; ++catalogIndex)
+        {
+            if (std::find(offers.begin(), offers.end(), catalogIndex) == offers.end())
+            {
+                replacements.push_back(catalogIndex);
+            }
+        }
+    }
+
+    if (!BuyShopBall(offer, cost))
+    {
+        return false;
+    }
+
+    offer = -1;
+    if (!replacements.empty())
+    {
+        std::uniform_int_distribution<std::size_t> pick(0, replacements.size() - 1);
+        offer = replacements[pick(deck.RandomEngine())];
+    }
     return true;
 }
 

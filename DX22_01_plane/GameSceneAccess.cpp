@@ -252,6 +252,11 @@ const PlayerBallData* GameView::ShopBallOffer(int index)
     return Game::GetInstance()->GetShopBallOffer(index);
 }
 
+int GameView::ShopBallOfferCatalogIndex(int index)
+{
+    return Game::GetInstance()->GetShopBallOfferCatalogIndex(index);
+}
+
 /// <summary>
 /// 装備条件や補正を適用した指定球の実効攻撃力を取得する。
 /// </summary>
@@ -392,9 +397,9 @@ bool GameSceneCommands::BuyShopRelicOffer(int index)
 /// <summary>
 /// ショップで提示された指定位置の球を、指定価格で購入する。
 /// </summary>
-bool GameSceneCommands::BuyShopBallOffer(int index, int cost)
+bool GameSceneCommands::BuyShopBallOffer(int index, int cost, int expectedCatalogIndex)
 {
-    return Game::GetInstance()->BuyShopBallOffer(index, cost);
+    return Game::GetInstance()->BuyShopBallOffer(index, cost, expectedCatalogIndex);
 }
 
 /// <summary>

@@ -28,13 +28,15 @@ class ShopBallOfferContractTests(unittest.TestCase):
 
     def test_purchase_maps_offer_index_to_catalog_index(self) -> None:
         progression = source("GameShopOperations.cpp")
+        controller = source("RunController.cpp")
         scene = source("ShopScene.cpp")
 
         self.assertIn(
-            "BuyShopBall(GetShopBallOfferCatalogIndex(offerIndex), cost)",
+            "m_RunController->BuyShopBallOffer(offerIndex, cost, expectedCatalogIndex)",
             progression,
         )
-        self.assertIn("BuyShopBallOffer(m_SelectedBuyBall", scene)
+        self.assertIn("int& offer = offers[offerIndex]", controller)
+        self.assertIn("BuyShopBallOffer(m_SelectedBuyBall, kBallPrice, catalogIndex)", scene)
 
     def test_shop_ball_offers_round_trip_through_run_save(self) -> None:
         save_state = source("GameRunSaveState.h")

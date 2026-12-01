@@ -111,9 +111,11 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryEconomy(
 				"Balls can only be purchased at the shop.");
 		}
 		const int offerIndex = arguments.value("offer_index", -1);
-		if (offerIndex < 0 ||
-			offerIndex >= game.GetShopBallOfferCount() ||
-			!game.BuyShopBallOffer(offerIndex, kShopBallCost))
+		if (game.GetShopBallOffer(offerIndex) == nullptr)
+		{
+			return CommandResult(false, "The requested shop ball slot is not in stock.");
+		}
+		if (!game.BuyShopBallOffer(offerIndex, kShopBallCost))
 		{
 			return CommandResult(
 				false,

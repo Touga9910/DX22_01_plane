@@ -14,3 +14,4 @@ class Relic(IntEnum):
     AnchorBallChain = 8
     BountyList = 9
     ExpandedBallOffer = 10
+    BallMerchant = 11

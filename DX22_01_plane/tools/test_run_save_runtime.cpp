@@ -2,11 +2,15 @@
 #include "../GameRunSaveState.h"
 #include "../GamePersistenceRuntime.h"
 #include "../json/json.hpp"
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <iterator>
 #include <iostream>
+#include <sstream>
 #include <string_view>
+#include <vector>
 #include "test_checks.h"
 
 namespace fs = std::filesystem;
@@ -29,6 +33,20 @@ void Write(const std::string& bytes)
     std::ofstream file(path, std::ios::binary | std::ios::trunc);
     file << bytes;
     assert(file.good());
+}
+
+void WriteWithChecksum(json document)
+{
+    std::uint64_t hash = 14695981039346656037ull;
+    for (const unsigned char byte : document["payload"].dump())
+    {
+        hash ^= byte;
+        hash *= 1099511628211ull;
+    }
+    std::ostringstream checksum;
+    checksum << std::hex << std::setw(16) << std::setfill('0') << hash;
+    document["checksum"] = checksum.str();
+    Write(document.dump());
 }
 
 /// <summary>
@@ -275,6 +293,66 @@ int main(int argc, char** argv)
     assert(restored.snapshot.runEventActions == 0);
     assert(restored.snapshot.runEventId.empty() && !restored.snapshot.runEventResult.pending);
 
+    // A sold-out slot keeps its position and ownership data is disambiguated
+    // from the old layout which included a retired Defense relic.
+    constexpr auto merchant = static_cast<int>(RelicType::BallMerchant);
+    constexpr auto collision = static_cast<int>(RelicType::CollisionAttackUp);
+    constexpr auto expanded = static_cast<int>(RelicType::ExpandedBallOffer);
+    auto shopEntry = snapshot;
+    shopEntry.progress.map.MigrateEntry(StageRouteType::Shop);
+    shopEntry.relics[merchant] = true;
+    shopEntry.relics[collision] = true;
+    shopEntry.shopBallOffers = {3, -1, 7};
+    shopEntry.shopRelicOffers = {0, expanded};
+    assert(GameSaveManager::Save(shopEntry, SceneType::Shop, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.resumeScene == SceneType::Shop);
+    assert(restored.snapshot.shopBallOffers == shopEntry.shopBallOffers);
+    assert(restored.snapshot.shopRelicOffers == shopEntry.shopRelicOffers);
+    assert(restored.snapshot.relics == shopEntry.relics);
+    assert(restored.snapshot.deck.randomEngine == shopEntry.deck.randomEngine);
+
+    auto merchantOffer = shopEntry;
+    merchantOffer.relics[merchant] = false;
+    merchantOffer.shopRelicOffers = {0, merchant};
+    assert(GameSaveManager::Save(merchantOffer, SceneType::Shop, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.snapshot.shopRelicOffers == merchantOffer.shopRelicOffers);
+
+    shopEntry.shopBallOffers = {-1, -1, -1};
+    assert(GameSaveManager::Save(shopEntry, SceneType::Shop, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.snapshot.shopBallOffers == shopEntry.shopBallOffers);
+    const auto merchantSave = json::parse(Read());
+
+    auto invalidOffer = merchantSave;
+    invalidOffer["payload"]["scene_state"]["shop_ball_offers"][1] = -2;
+    WriteWithChecksum(invalidOffer);
+    assert(!GameSaveManager::Load(rules, restored, message));
+
+    auto legacyShop = merchantSave;
+    auto& legacyPayload = legacyShop["payload"];
+    legacyPayload.erase("relic_catalog_version");
+    auto& legacyOwned = legacyPayload["run"]["owned_relics"];
+    legacyOwned.erase(merchant);
+    legacyOwned[expanded] = true;
+    legacyPayload["scene_state"]["shop_ball_offers"] = {3, 7, 2};
+    legacyPayload["scene_state"]["shop_relic_offers"] = {0};
+    WriteWithChecksum(legacyShop);
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(!restored.snapshot.relics[merchant]);
+    assert(restored.snapshot.relics[collision] && restored.snapshot.relics[expanded]);
+    assert((restored.snapshot.shopBallOffers == std::vector<int>{3, 7, 2}));
+    assert((restored.snapshot.shopRelicOffers == std::vector<int>{0}));
+
+    legacyOwned.insert(legacyOwned.begin() + 1, true);
+    legacyPayload["scene_state"]["shop_relic_offers"] = {1, expanded};
+    WriteWithChecksum(legacyShop);
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(!restored.snapshot.relics[merchant]);
+    assert(restored.snapshot.relics[collision] && restored.snapshot.relics[expanded]);
+    assert((restored.snapshot.shopRelicOffers == std::vector<int>{expanded - 1}));
+
     // A previous shop leaves its offer vectors populated on the route map.
     // Load this private fixture and enter the first node to verify that the
     // incoming shop autosaves its new offers and RNG after ShopScene::Init.
@@ -294,5 +372,5 @@ int main(int argc, char** argv)
 
     assert(GameSaveManager::Remove());
     assert(!GameSaveManager::Inspect().exists);
-    std::cout << "PASS: save/load, battle/phase restart, deck IDs, map, RNG, event progress, invalid/debug saves, atomic failure and recovery\n";
+    std::cout << "PASS: save/load, battle/phase restart, deck IDs, map, RNG, event progress, shop slots and relic migration, invalid/debug saves, atomic failure and recovery\n";
 }
