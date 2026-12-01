@@ -53,7 +53,7 @@ private:
 
     Shader m_Shader;
     Microsoft::WRL::ComPtr<ID3D11Buffer> m_ReflectionBuffer;
-    bool m_ReflectionEnabled = false;
+    bool m_BallShaderReady = false;
     bool m_SpecularEnabled = true;
     bool m_EnvironmentEnabled = true;
     float m_SpecularStrength = 0.55f;
@@ -61,6 +61,7 @@ private:
     float m_EnvironmentStrength = 0.18f;
     float m_DefeatVisualProgress = 0.0f;
     bool m_RenderReady = false;
+    bool CreateBallShader();
     bool CreateReflectionBuffer();
     void BindReflectionBuffer() const;
     MeshRenderer m_MeshRenderer;

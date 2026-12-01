@@ -49,14 +49,18 @@ class DefeatedEnemyRetentionContractTests(unittest.TestCase):
         self.assertIn("if (aPierces || bPierces)", rules)
         self.assertIn("else\n        {", rules)
 
-    def test_defeat_visual_uses_requested_base_color_adjustment(self) -> None:
+    def test_defeat_visual_fades_to_one_gray_finish(self) -> None:
         shader = source("shader/billiardBallPS.hlsl")
         enemy = source("EnemyBall.cpp")
+        gray_endpoint = shader.split("if (defeatFade > 0.0f)", 1)[1].split("return color;", 1)[0]
 
-        self.assertIn("luminance.xxx, 0.90f", shader)
-        self.assertIn("* 0.90f", shader)
-        self.assertIn("color.rgb += specular + environment;", shader)
+        self.assertIn("grayAlbedo * lighting", gray_endpoint)
+        self.assertIn("? gray.xxx", gray_endpoint)
+        self.assertIn("lerp(color.rgb, gray.xxx, defeatFade)", gray_endpoint)
+        self.assertNotIn("Material.", gray_endpoint)
+        self.assertNotIn("g_Texture", gray_endpoint)
         self.assertIn("kDefeatVisualTransitionSeconds = 0.3f", enemy)
+        self.assertIn("battleFinished && IsDefeated() ? 1.0f", enemy)
 
     def test_dead_and_living_enemies_share_pocket_removal(self) -> None:
         collision = source("BallCollisionComponent.cpp")

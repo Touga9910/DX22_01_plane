@@ -5,7 +5,7 @@ SamplerState g_SamplerState : register(s0);
 
 cbuffer BilliardReflectionBuffer : register(b6)
 {
-    float4 Eye;
+    float4 Eye;    // xyz: world camera position, w: polished FBX finish
     float4 Params; // x specular strength, y shininess, z studio environment, w defeat fade
 }
 
@@ -60,21 +60,13 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
     }
 
     const bool overheadLamp = Light.Source.w != 0.0f;
-    if (overheadLamp)
+    const bool polished = Eye.w != 0.0f;
+    if (overheadLamp && polished)
     {
         // Keep the white cue ball below display white before adding the reflection.
         const float peak = max(color.r, max(color.g, color.b));
         color.rgb /= 1.0f + 0.80f * max(peak - 0.35f, 0.0f);
     }
-
-    // Desaturate only the lit base color. Highlights and environment
-    // reflections are added afterwards, preserving the ball's glossy finish.
-    // At full transition: 75% desaturation, 90% base brightness, unchanged alpha.
-    float defeatFade = saturate(Params.w);
-    defeatFade = defeatFade * defeatFade * (3.0f - 2.0f * defeatFade);
-    float luminance = dot(color.rgb, float3(0.2126f, 0.7152f, 0.0722f));
-    float3 defeatedBase = lerp(color.rgb, luminance.xxx, 0.90f) * 0.90f;
-    color.rgb = lerp(color.rgb, defeatedBase, defeatFade);
 
     float3 N = normalize(input.normalWS);
     float3 V = normalize(Eye.xyz - input.worldPos);
@@ -83,10 +75,10 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
     float3 L = DirectionToLight(input.worldPos, attenuation);
     float3 H = normalize(L + V);
 
-    // Additional white specular: does NOT multiply or darken original color.
+    // Compute the lamp reflection before applying the ball material.
     const float shininess = overheadLamp ? 0.62f * Params.y : Params.y;
     float highlight = pow(saturate(dot(N, H)), max(4.0f, shininess));
-    float3 specular = (Params.x * highlight) * saturate(Material.Specular.rgb);
+    float3 specular = float3(1.0f, 1.0f, 1.0f) * (Params.x * highlight);
     if (overheadLamp)
     {
         specular *= Light.Diffuse.rgb * attenuation;
@@ -100,6 +92,24 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
     float3 environment = StudioReflection(normalize(reflected)) *
         (Params.z * fresnel);
 
-    color.rgb += specular + environment;
-    return color; // untouched alpha, diffuse and texture sampling
+    if (polished)
+    {
+        color.rgb += specular * saturate(Material.Specular.rgb) + environment;
+    }
+
+    const float defeatFade = smoothstep(0.0f, 1.0f, Params.w);
+    if (defeatFade > 0.0f)
+    {
+        // A single gray finish for every defeated ball, shaded by the scene light.
+        const float grayAlbedo = 0.36f;
+        const float diffuse = saturate(dot(N, L) * attenuation);
+        const float3 lighting = Light.Diffuse.rgb * diffuse + Light.Ambient.rgb;
+        const float3 grayShading = grayAlbedo * lighting + 0.75f * specular + environment;
+        const float gray = dot(grayShading, float3(0.2126f, 0.7152f, 0.0722f));
+        color.rgb = defeatFade >= 1.0f
+            ? gray.xxx
+            : lerp(color.rgb, gray.xxx, defeatFade);
+    }
+
+    return color;
 }

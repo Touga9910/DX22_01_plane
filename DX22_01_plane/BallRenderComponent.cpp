@@ -33,10 +33,10 @@ namespace
     constexpr int kFirstNumber = 1;
     constexpr int kLastNumber = 15;
 
-    // Ball-only PS b6 data; the shared directional light remains in b3.
+    // Ball-only PS b6 data. The shared light remains in b3.
     struct alignas(16) ReflectionConstants
     {
-        DirectX::XMFLOAT4 Eye;    // xyz: camera position
+        DirectX::XMFLOAT4 Eye;    // xyz: camera position, w: polished FBX finish
         DirectX::XMFLOAT4 Params; // x: specular, y: power, z: environment, w: defeat fade
     };
     static_assert(sizeof(ReflectionConstants) == 32);
@@ -402,21 +402,8 @@ bool BallRenderComponent::TryLoadBilliardFBX(const char* filePath, int number)
 
     OneBallMesh oneBall(std::move(vertices), std::move(indices));
     m_MeshRenderer.Init(oneBall);
-    // Ball-only shader. Legacy light/diffuse expression is preserved verbatim
-    // in the vertex shader, and only additional highlights are calculated in PS.
-    m_ReflectionEnabled = CreateReflectionBuffer();
-    if (m_ReflectionEnabled)
-    {
-        m_ReflectionEnabled = m_Shader.CreateChecked(
-            "shader/billiardBallVS.hlsl", "shader/billiardBallPS.hlsl");
-    }
-    if (!m_ReflectionEnabled)
-    {
-        m_ReflectionBuffer.Reset();
-        Log("ERROR: Billiard reflection shader unavailable; using the existing lit shader.");
-        if (!m_Shader.CreateChecked("shader/litTextureVS.hlsl", "shader/litTexturePS.hlsl"))
-            return false;
-    }
+    if (!CreateBallShader())
+        return false;
     m_Subsets.clear();
     SUBSET subset{};
     subset.IndexNum = static_cast<UINT>(oneBall.GetIndices().size());
@@ -469,9 +456,8 @@ bool BallRenderComponent::TryLoadBilliardFBX(const char* filePath, int number)
 void BallRenderComponent::LoadOriginalModel(const char* modelFilePath,
     const char* textureDirectory)
 {
-    // Existing non-FBX drawing is unchanged.
     m_RenderReady = false;
-    m_ReflectionEnabled = false;
+    m_BallShaderReady = false;
     m_ReflectionBuffer.Reset();
     StaticMesh staticMesh;
     staticMesh.Load(modelFilePath ? modelFilePath : "",
@@ -487,7 +473,7 @@ void BallRenderComponent::LoadOriginalModel(const char* modelFilePath,
         return;
     }
     m_MeshRenderer.Init(staticMesh);
-    if (!m_Shader.CreateChecked("shader/litTextureVS.hlsl", "shader/litTexturePS.hlsl"))
+    if (!CreateBallShader())
     {
         Log("Fallback model shader creation failed");
         return;
@@ -554,6 +540,21 @@ void BallRenderComponent::LoadModel(const char* modelFilePath,
 }
 
 /// <summary>
+/// モデル形式を問わず、反射と撃破色を扱う球用シェーダーを準備する。
+/// </summary>
+bool BallRenderComponent::CreateBallShader()
+{
+    m_BallShaderReady = CreateReflectionBuffer() && m_Shader.CreateChecked(
+        "shader/billiardBallVS.hlsl", "shader/billiardBallPS.hlsl");
+    if (m_BallShaderReady)
+        return true;
+
+    m_ReflectionBuffer.Reset();
+    Log("ERROR: Billiard ball shader unavailable. Falling back to existing ball lighting.");
+    return m_Shader.CreateChecked("shader/litTextureVS.hlsl", "shader/litTexturePS.hlsl");
+}
+
+/// <summary>
 /// 反射の設定をシェーダーに渡す定数バッファーを作成する。
 /// </summary>
 bool BallRenderComponent::CreateReflectionBuffer()
@@ -581,12 +582,12 @@ bool BallRenderComponent::CreateReflectionBuffer()
 /// </summary>
 void BallRenderComponent::BindReflectionBuffer() const
 {
-    if (!m_ReflectionEnabled || !m_ReflectionBuffer) return;
+    if (!m_BallShaderReady || !m_ReflectionBuffer) return;
     ID3D11DeviceContext* context = Renderer::GetDeviceContext();
     if (!context) return;
     const Vector3 eye = Camera::GetInstance().GetPosition();
     const ReflectionConstants constants{
-        { eye.x, eye.y, eye.z, 1.0f },
+        { eye.x, eye.y, eye.z, m_UsesBilliardModel ? 1.0f : 0.0f },
         {
             m_SpecularEnabled ? m_SpecularStrength : 0.0f,
             m_Shininess,

@@ -9,6 +9,7 @@
 #include "BallRenderComponent.h"
 #include "BalanceLogger.h"
 #include "GameBattleEvents.h"
+#include "GameBattleView.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
 #include "Ground.h"
@@ -287,7 +288,10 @@ void EnemyBall::Draw(Camera* cam)
 
     cam->SetCamera();
 
-    m_RenderComponent->SetDefeatVisualProgress(m_DefeatVisualProgress);
+    // The reward screen can freeze the world before the fade has finished.
+    const bool battleFinished = GameBattleView::State() == BattleState::Finished;
+    m_RenderComponent->SetDefeatVisualProgress(
+        battleFinished && IsDefeated() ? 1.0f : m_DefeatVisualProgress);
     m_RenderComponent->BeginDraw();
 
     // 行列の作成（BallComponentが計算した m_Ball->GetMutableRollingRotation() を適用）
