@@ -377,6 +377,11 @@ imgui.ini
 /DX22_01_plane/.validation_workers/
 /DX22_01_plane/tools/runtime_tests_codex*/
 /DX22_01_plane/tools/game_mcp/.test_tmp/
+/tools/runtime_tests/progression/profile.json
+
+# Local diagnostic output.
+/stdout
+debug_state_snapshot.txt
 
 # Per-machine Python environments and disposable analysis caches.
 .venv/
