@@ -644,6 +644,30 @@ void BallRenderComponent::BeginDraw()
 }
 
 /// <summary>
+/// 球の頂点シェーダーとメッシュを使い、軌跡用の白色ピクセルシェーダーを設定する。
+/// </summary>
+bool BallRenderComponent::BeginTrailDraw()
+{
+    if (!m_RenderReady || Renderer::GetDeviceContext() == nullptr) return false;
+    m_Shader.SetGPU();
+    if (!Renderer::BindSolidWhitePixelShader()) return false;
+    m_MeshRenderer.BeforeDraw();
+    return true;
+}
+
+/// <summary>
+/// BeginTrailDraw で準備したメッシュを、軌跡点のワールド行列で描画する。
+/// </summary>
+void BallRenderComponent::DrawTrailMesh(const Matrix& worldMatrix)
+{
+    Renderer::SetWorldMatrix(const_cast<Matrix*>(&worldMatrix));
+    for (const SUBSET& subset : m_Subsets)
+    {
+        m_MeshRenderer.DrawSubset(subset.IndexNum, subset.IndexBase, subset.VertexBase);
+    }
+}
+
+/// <summary>
 /// ボール固有の色を考慮し、描画用マテリアルの色を設定する。
 /// </summary>
 void BallRenderComponent::SetTint(const Color& color)
@@ -679,8 +703,7 @@ void BallRenderComponent::SetTint(const Color& color)
 void BallRenderComponent::DrawMesh(const Matrix& worldMatrix)
 {
     if (!m_RenderReady || Renderer::GetDeviceContext() == nullptr) return;
-    // Always restore the sphere shader here: PlayerBall can draw many trails
-    // and other rendering code may have changed shaders since BeginDraw().
+    // Restore the ball shaders after drawing the trail or other effects.
     m_Shader.SetGPU();
     BindReflectionBuffer();
     m_MeshRenderer.BeforeDraw();

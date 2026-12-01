@@ -199,33 +199,20 @@ void PlayerBall::Draw(Camera* cam)
 	//カメラを選択する
 	cam->SetCamera();
 
-	m_RenderComponent->BeginDraw();
 	const Vector3 ballScale = m_Ball->GetScale();
 
-	for (const auto& trailPoint : m_TrajectoryPositions)
+	if (!m_TrajectoryPositions.empty() && m_RenderComponent->BeginTrailDraw())
 	{
-		const auto& pos = trailPoint.position;    //座標情報を取り出す
-
-		const float fade = trailPoint.lifeRatio * trailPoint.lifeRatio;
-
-		// フェードアウトに合わせてスケールを変化させる
-		// 軌跡のスケールをfadeに比例させて、消える直前に小さくする
-		const float baseScale = 0.48f + trailPoint.intensity * 0.32f;
-		float currentScale = baseScale * fade;
-
-		// 最小スケールを設ける
-		currentScale = max(0.01f, currentScale);
-
-		// 軌跡は少し小さくする
-		Matrix r = Matrix::Identity;    // 回転なし
-		Matrix t = Matrix::CreateTranslation(pos);
-		Matrix s = Matrix::CreateScale(
-			ballScale.x * currentScale,
-			ballScale.y * currentScale,
-			ballScale.z * currentScale);
-
-		Matrix worldmtx = s * r * t;
-		DrawMesh(worldmtx);
+		for (const auto& trailPoint : m_TrajectoryPositions)
+		{
+			// 色は白のまま、寿命に合わせて縮小する。
+			const float fade = trailPoint.lifeRatio * trailPoint.lifeRatio;
+			const float baseScale = 0.48f + trailPoint.intensity * 0.32f;
+			const float scale = (std::max)(0.01f, baseScale * fade);
+			const Matrix world = Matrix::CreateScale(ballScale * scale) *
+				Matrix::CreateTranslation(trailPoint.position);
+			m_RenderComponent->DrawTrailMesh(world);
+		}
 	}
 
 	// 本来の向き（移動方向などを表す回転）

@@ -31,6 +31,7 @@ ID3D11Buffer* Renderer::m_pProjectionBuffer{}; // プロジェクション行列
 ID3D11Buffer* Renderer::m_pLightBuffer{};	//ライト設定（平行光源）
 ID3D11Buffer* Renderer::m_pMaterialBuffer{};	//マテリアル設定
 ID3D11Buffer* Renderer::m_pTextureBuffer{};	//UV設定
+ID3D11PixelShader* Renderer::m_pSolidWhitePixelShader{};
 
 // デプスステンシルステート
 ID3D11DepthStencilState* Renderer::m_pDepthStateEnable{};
@@ -219,6 +220,9 @@ HRESULT Renderer::Init()
 	//UV初期化
 	SetUV(0, 0, 1, 1);
 
+	if (FAILED(CreatePixelShader(&m_pSolidWhitePixelShader, "shader/solidWhitePS.hlsl")))
+		OutputDebugStringA("The solid white trail shader could not be loaded.\n");
+
 	return S_OK;
 }
 
@@ -273,6 +277,7 @@ void Renderer::Uninit()
 {
 	if (m_pDeviceContext != nullptr) m_pDeviceContext->ClearState();
 
+	SAFE_RELEASE(m_pSolidWhitePixelShader);
 	SAFE_RELEASE(m_pLightBuffer);	//平行光源の追加時に追記
 	SAFE_RELEASE(m_pMaterialBuffer);//マテリアルの追加時に追記
 	SAFE_RELEASE(m_pTextureBuffer);//UV設定時に追記
@@ -744,6 +749,16 @@ HRESULT Renderer::CreatePixelShader(ID3D11PixelShader** ppPixelShader, const cha
 	if (FAILED(hr)) return hr;
 
 	return hr;
+}
+
+/// <summary>
+/// 現在の頂点シェーダーを使ったまま、ピクセル出力を白に固定する。
+/// </summary>
+bool Renderer::BindSolidWhitePixelShader()
+{
+	if (!m_pDeviceContext || !m_pSolidWhitePixelShader) return false;
+	m_pDeviceContext->PSSetShader(m_pSolidWhitePixelShader, nullptr, 0);
+	return true;
 }
 
 /// <summary>

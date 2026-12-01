@@ -100,6 +100,7 @@ private:
 	static ID3D11BlendState*		m_pBlendStateATC;
 
 	static HRESULT CreateRenderAndDepthResources();
+	static ID3D11PixelShader* m_pSolidWhitePixelShader;
 
 public:
 
@@ -131,6 +132,7 @@ public:
 	static HRESULT CompileShader(const char* szFileName, LPCSTR szEntryPoint, LPCSTR szShaderModel, void** ppShaderObject, int* pShaderObjectSize);
 	static HRESULT CreateVertexShader(ID3D11VertexShader** ppVertexShader, ID3D11InputLayout** ppVertexLayout, D3D11_INPUT_ELEMENT_DESC* pLayout, unsigned int numElements, const char* szFileName);
 	static HRESULT CreatePixelShader(ID3D11PixelShader** PixelShader, const char* FileName);
+	static bool BindSolidWhitePixelShader();
 
 	static bool CreateVertexBuffer(unsigned int stride, unsigned int vertexnum, void* vertexdata, ID3D11Buffer** pVertexBuffer);
 	static bool CreateVertexBufferWrite(unsigned int stride, unsigned int vertexnum, void* vertexdata, ID3D11Buffer** pVertexBuffer);

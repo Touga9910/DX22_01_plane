@@ -36,6 +36,8 @@ public:
     bool IsModelReady() const { return m_RenderReady; }
     void BeginDraw();
     void DrawMesh(const DirectX::SimpleMath::Matrix& worldMatrix);
+    bool BeginTrailDraw();
+    void DrawTrailMesh(const DirectX::SimpleMath::Matrix& worldMatrix);
 
     /// <summary>
     /// 読み込んだボールモデルの基準半径を返す。
