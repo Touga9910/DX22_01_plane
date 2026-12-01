@@ -16,6 +16,19 @@
 namespace BallPhysicsRules
 {
     using DirectX::SimpleMath::Vector3;
+
+    struct ShotMomentum
+    {
+        bool playerDriven = false;
+        bool defeatedImpactSpent = false;
+    };
+
+    struct BodyMotion
+    {
+        Vector3 position;
+        Vector3 velocity;
+    };
+
     struct Body
     {
         std::uintptr_t id = 0;
@@ -26,6 +39,7 @@ namespace BallPhysicsRules
         float pierceRetention = 0.75f;
 		float nextKnockbackMultiplier = 1.0f;
 		bool consumedKnockbackMultiplier = false;
+        ShotMomentum shotMomentum;
         std::vector<std::uintptr_t> pierced;
         std::vector<std::uintptr_t> touching;
     };
@@ -72,6 +86,21 @@ namespace BallPhysicsRules
     inline bool HasResidualMotion(const Vector3& velocity)
     {
         return velocity.LengthSquared() > 0.0f;
+    }
+
+    /// <summary>
+    /// 球が停止したらショット由来の運動を解除し、灰色球の追突使用履歴は保持する。
+    /// </summary>
+    inline void ClearStoppedShotMomentum(ShotMomentum& momentum, const Vector3& velocity)
+    {
+        constexpr float stopSpeedSquared = 0.03f;
+        if (momentum.playerDriven && !(velocity.LengthSquared() >= stopSpeedSquared))
+            momentum.playerDriven = false;
+    }
+
+    inline void ClearStoppedShotMomentum(Body& body)
+    {
+        ClearStoppedShotMomentum(body.shotMomentum, body.velocity);
     }
 
     /// <summary>
@@ -350,6 +379,55 @@ namespace BallPhysicsRules
             }
         }
         return newContact;
+    }
+
+    /// <summary>
+    /// 新しい衝突でショットの勢いを伝え、灰色球から生存中の敵への追突ダメージを求める。
+    /// </summary>
+    inline std::pair<int, int> ResolveDefeatedImpact(
+        Body& a, Body& b,
+        const BodyMotion& beforeA, const BodyMotion& beforeB,
+        bool defeatedA, bool defeatedB, int impactAttack)
+    {
+        ClearStoppedShotMomentum(a.shotMomentum, beforeA.velocity);
+        ClearStoppedShotMomentum(b.shotMomentum, beforeB.velocity);
+        if (!a.shotMomentum.playerDriven && !b.shotMomentum.playerDriven) return {};
+
+        Vector3 towardB = beforeB.position - beforeA.position;
+        if (towardB.LengthSquared() <= 0.00000001f)
+            towardB = beforeA.velocity - beforeB.velocity;
+        if (towardB.LengthSquared() <= 0.00000001f) return {};
+        towardB.Normalize();
+
+        constexpr float minimumDefeatedImpactSpeed = 0.35f;
+        const float speedA = beforeA.velocity.Dot(towardB);
+        const float speedB = -beforeB.velocity.Dot(towardB);
+        const bool meaningfulImpact = speedA + speedB >= minimumDefeatedImpactSpeed;
+        const auto dealtDamage = [impactAttack, meaningfulImpact](
+            Body& source, bool defeated, const Body& target, float incomingSpeed)
+        {
+            if (!meaningfulImpact || !defeated || !target.enemy || !source.shotMomentum.playerDriven ||
+                source.shotMomentum.defeatedImpactSpent ||
+                !(incomingSpeed >= minimumDefeatedImpactSpeed) || impactAttack <= 0)
+                return 0;
+            source.shotMomentum.defeatedImpactSpent = true;
+            return impactAttack;
+        };
+        const int damageA = dealtDamage(b, defeatedB, a, speedB);
+        const int damageB = dealtDamage(a, defeatedA, b, speedA);
+
+        // Use both pre-contact owners so a single impact cannot relay its own momentum back.
+        const float velocityGainA = (beforeA.velocity - a.velocity).Dot(towardB);
+        const float velocityGainB = (b.velocity - beforeB.velocity).Dot(towardB);
+        const bool drivesA = b.shotMomentum.playerDriven && speedB > 0.0f &&
+            velocityGainA > BallCcdGeometry::ApproachEpsilon && a.velocity.Dot(towardB) < 0.0f;
+        const bool drivesB = a.shotMomentum.playerDriven && speedA > 0.0f &&
+            velocityGainB > BallCcdGeometry::ApproachEpsilon && b.velocity.Dot(towardB) > 0.0f;
+        a.shotMomentum.playerDriven |= drivesA;
+        b.shotMomentum.playerDriven |= drivesB;
+        ClearStoppedShotMomentum(a);
+        ClearStoppedShotMomentum(b);
+        return { damageA, damageB };
     }
 
     /// <summary>

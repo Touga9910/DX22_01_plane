@@ -66,14 +66,7 @@ void GamePresentation::Update(Game& game, float deltaSeconds)
 	}
 	if (Input::GetKeyTrigger(VK_F1))
 	{
-		if (m_TutorialActive)
-		{
-			m_TutorialActive = false;
-		}
-		else
-		{
-			StartTutorial(true);
-		}
+		ToggleTutorial();
 	}
 #if defined(_DEBUG)
 	if (Input::GetKeyTrigger(VK_F2))
@@ -236,7 +229,7 @@ void GamePresentation::Draw(Game& game)
 		if (ImGui::Button(game.IsPaused() ? "再開" : "ポーズ / 設定")) game.RequestPauseToggle();
 		if (ImGui::Button("セーブ")) game.RequestManualSave();
 		ImGui::EndDisabled();
-		if (ImGui::Button("ガイド")) { if (m_TutorialActive) m_TutorialActive = false; else StartTutorial(true); }
+		if (ImGui::Button("ガイド")) ToggleTutorial();
 		if (ImGui::Button("分析")) { m_DashboardOpen = !m_DashboardOpen; if (m_DashboardOpen) LoadDashboard(); }
 		ImGui::Checkbox("デバッグ", &GameUi::showDebugger);
 		if (ImGui::Button("UIを画面内へ戻す")) GameUi::ResetWindows();

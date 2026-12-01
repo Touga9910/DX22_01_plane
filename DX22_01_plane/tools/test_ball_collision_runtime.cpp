@@ -37,6 +37,8 @@ namespace
     GameWorld world;
     ShotRelicRules shot;
     int physicalContacts=0;
+    int liveEnemySynergyContacts=0;
+    int currentImpactAttack=1;
 }
 
 GameWorld& GameRuntime::World() { return world; }
@@ -81,13 +83,17 @@ bool GameBattleView::IsCurrentShotPierceCategory() { return false; }
 bool GameBattleView::IsCurrentShotBounceCategory() { return false; }
 bool GameBattleView::IsPinballTarget(std::uintptr_t) { return false; }
 int GameBattleView::CurrentShotCollisionAttackBonus() { return shot.collisionBonus; }
-int GameBattleView::CurrentShotImpactAttack() { return 1; }
+int GameBattleView::CurrentShotImpactAttack() { return currentImpactAttack; }
 int GameBattleView::ScaleEnemyCollisionDamage(int damage) { return damage; }
 int GameBattleView::PierceMaximumUses() { return 0; }
 float GameBattleView::PierceSpeedRetention() { return 1; }
 int GameBattleCommands::ConsumeBankShotDamageMultiplier() { return 1; }
 int GameBattleCommands::ConsumePlayerEnemyRelicDamageBonus() { return 0; }
-int GameBattleEvents::EnemyEnemySynergyCollision(EnemyBall*,EnemyBall*,const Vector3&,const Vector3&) { return 0; }
+int GameBattleEvents::EnemyEnemySynergyCollision(EnemyBall*,EnemyBall*,const Vector3&,const Vector3&)
+{
+    ++liveEnemySynergyContacts;
+    return 0;
+}
 PlayerEnemySynergyResult GameBattleEvents::PlayerEnemySynergyCollision(EnemyBall*,const Vector3&) { return {}; }
 void GameBattleEvents::EnemyAbilityStateChanged(const EnemyAbilityStateChangedEvent&) {}
 void GameBattleEvents::EnemyDefeated(EnemyBall*) {}
@@ -129,6 +135,7 @@ namespace
         data.status.friction=0.02f;
         data.status.attack=7;
         data.status.defense=0;
+        data.collisionDamageMultipliers={1.0f,1.0f};
         data.initPosition=position;
         auto* enemy=object->AddComponent<EnemyBall>(data);
         assert(!object->IsDestroyRequested()&&collision->CanSimulate());
@@ -137,11 +144,32 @@ namespace
         return enemy;
     }
 
-    void CheckContact(bool corpseFirst,bool defeated)
+    void ResetFixture(int impactAttack=1)
     {
         world.Clear();
         shot={};
         physicalContacts=0;
+        liveEnemySynergyContacts=0;
+        currentImpactAttack=impactAttack;
+    }
+
+    BallCollisionComponent& CollisionOf(EnemyBall& enemy)
+    {
+        return *enemy.GetGameObject()->GetComponent<BallCollisionComponent>();
+    }
+
+    void Drive(EnemyBall& body, float velocity)
+    {
+        auto& collision=CollisionOf(body);
+        auto physics=collision.CapturePhysicsBody();
+        physics.velocity=Vector3(velocity,0,0);
+        physics.shotMomentum.playerDriven=true;
+        collision.CommitPhysicsBody(physics);
+    }
+
+    void CheckContact(bool corpseFirst,bool defeated)
+    {
+        ResetFixture();
         auto* moving=AddEnemy(Vector3(-2,0,0));
         auto* stationary=AddEnemy(Vector3(2,0,0));
         if(defeated)
@@ -169,6 +197,66 @@ namespace
         assert(stationary->GetHP()==(defeated?20:19));
         assert(physicalContacts==1);
     }
+
+    void CheckGrayImpact(bool reverse, bool driven, float velocity, float targetVelocity, int impactAttack, int damage)
+    {
+        ResetFixture(impactAttack);
+        auto& gray=*AddEnemy(Vector3(-2,0,0));
+        auto& target=*AddEnemy(Vector3(2,0,0));
+        gray.TakeDamage(100);
+        assert(gray.IsDefeated() && CollisionOf(gray).CanSimulate());
+        if (driven) Drive(gray,2.0f);
+        gray.GetBall()->GetMutableVelocity()=Vector3(velocity,0,0);
+        target.GetBall()->GetMutableVelocity()=Vector3(targetVelocity,0,0);
+
+        if (reverse) CollisionOf(target).ResolveBallPair(CollisionOf(gray));
+        else CollisionOf(gray).ResolveBallPair(CollisionOf(target));
+
+        assert(gray.GetHP()==0 && gray.GetBall()->GetAttack()==7);
+        assert(target.GetHP()==20-damage);
+        assert(CollisionOf(gray).CapturePhysicsBody().shotMomentum.defeatedImpactSpent==(damage>0));
+        if (velocity>0.0f) assert(target.GetBall()->GetVelocity().x>targetVelocity);
+        else assert(gray.GetBall()->GetVelocity().x<0.0f);
+        assert(target.GetCollisionStage()==0);
+        assert(physicalContacts==1 && liveEnemySynergyContacts==0 && shot.enemyEnemyContacts==0);
+    }
+
+    void CheckGrayRelay(bool newlyDefeated)
+    {
+        ResetFixture(5);
+        auto& driver=*AddEnemy(Vector3(-4,0,0));
+        auto& relay=*AddEnemy(Vector3(0,0,0));
+        auto& target=*AddEnemy(Vector3(4,0,0));
+        if (newlyDefeated)
+        {
+            relay.SetHP(1);
+        }
+        else
+        {
+            driver.TakeDamage(100);
+            relay.TakeDamage(100);
+        }
+        Drive(driver,4.0f);
+
+        CollisionOf(driver).ResolveBallPair(CollisionOf(relay));
+        assert(relay.IsDefeated() && CollisionOf(relay).CanSimulate());
+        assert(CollisionOf(relay).CapturePhysicsBody().shotMomentum.playerDriven);
+        CollisionOf(relay).ResolveBallPair(CollisionOf(target));
+        assert(target.GetHP()==15 && target.GetCollisionStage()==0);
+        assert(physicalContacts==2);
+        assert(liveEnemySynergyContacts==(newlyDefeated?1:0));
+        assert(shot.enemyEnemyContacts==(newlyDefeated?1:0));
+
+        // A second physical contact after another push in this shot is inert.
+        auto& later=*AddEnemy(Vector3(24,0,0));
+        relay.GetBall()->SetPosition(Vector3(20,0,0));
+        Drive(relay,4.0f);
+        CollisionOf(relay).ResolveBallPair(CollisionOf(later));
+        assert(later.GetBall()->GetVelocity().x>0.0f && later.GetHP()==20);
+        CollisionOf(relay).ResetShotAbilityState();
+        const auto state=CollisionOf(relay).CapturePhysicsBody().shotMomentum;
+        assert(!state.playerDriven && !state.defeatedImpactSpent);
+    }
 }
 
 int main()
@@ -180,6 +268,15 @@ int main()
     CheckContact(false,true);
     CheckContact(true,false);
     CheckContact(false,false);
+    CheckGrayImpact(false,true,2.0f,0.0f,4,4);
+    CheckGrayImpact(true,true,2.0f,0.0f,4,4);
+    CheckGrayImpact(false,true,2.0f,0.0f,0,0);
+    CheckGrayImpact(false,true,0.2f,0.0f,4,0);
+    CheckGrayImpact(true,true,0.0f,-2.0f,4,0);
+    CheckGrayImpact(false,false,2.0f,0.0f,4,0);
+    CheckGrayImpact(false,true,2.0f,1.9f,4,0);
+    CheckGrayRelay(false);
+    CheckGrayRelay(true);
     world.Clear();
-    std::cout<<"PASS: live collision components, corpse attack in both pair orders, physical impulse, living damage, contact counters\n";
+    std::cout<<"PASS: gray impact ownership, physical contacts, relay, shot reset and live-only rewards\n";
 }

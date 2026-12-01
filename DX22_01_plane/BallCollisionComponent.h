@@ -25,6 +25,8 @@ public:
         const DirectX::SimpleMath::Vector3& interiorReference,
         const std::vector<Pocket*>& pockets);
     void ResolveBallPair(BallCollisionComponent& other);
+    void BeginPlayerShotMomentum();
+    void ClearStoppedShotMomentum();
     void ResetShotAbilityState();
     BallPhysicsRules::Body CapturePhysicsBody() const;
     void CommitPhysicsBody(const BallPhysicsRules::Body& body);
@@ -46,6 +48,7 @@ private:
     BallComponent* m_BallComponent = nullptr;
     BallPhysicsComponent* m_PhysicsComponent = nullptr;
     int m_PierceUseCount = 0;
+    BallPhysicsRules::ShotMomentum m_ShotMomentum;
     std::vector<const BallComponent*> m_PiercedBalls;
     std::vector<const BallComponent*> m_TouchingBalls;
 };

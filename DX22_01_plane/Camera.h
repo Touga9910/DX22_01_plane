@@ -56,6 +56,20 @@ public:
 	/// </summary>
 	/// <param name="targetPos">�Ǐ]�Ώۂ̈ʒu</param>
 	void Update(const DirectX::SimpleMath::Vector3& targetPos);
+	struct Viewport
+	{
+		float x = 0.0f, y = 0.0f, width = 0.0f, height = 0.0f;
+	};
+
+	bool IsBattleViewOblique() const noexcept;
+	void ToggleBattleView() noexcept;
+	void UpdateBattleView();
+	Viewport GetViewport() const noexcept;
+	DirectX::SimpleMath::Matrix GetProjectionMatrix() const;
+	bool TryProjectToViewport(const DirectX::SimpleMath::Vector3& position,
+		DirectX::SimpleMath::Vector2& screen) const;
+	bool TryUnprojectToPlane(float mouseX, float mouseY, float planeY,
+		DirectX::SimpleMath::Vector3& position) const;
 	void SetCamera(int mode = 0);
 	void Uninit();
 	/// <summary>

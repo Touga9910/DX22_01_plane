@@ -3,6 +3,7 @@
 #include "Game.h"
 #include "BattleController.h"
 #include "BattleViewportLayout.h"
+#include "Camera.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
 #include "PlayerBall.h"
@@ -173,7 +174,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 		0.0f,
 		1.0f);
 
-	const bool compact = workSize.x < 1280.0f;
+	const bool compact = workSize.x < 1440.0f;
 	const int areaGoal = (std::max)(1, game.GetNormalRouteAreaGoal());
 	const int area = std::clamp(game.GetAreaProgress(), 0, areaGoal);
 	const BattleController* controller = game.GetBattleControllerDiagnostics();
@@ -228,14 +229,10 @@ void GamePresentation::DrawBattleHud(Game& game)
 			compact ? "S %d" : PresentationUtf8(u8"シールド %d"),
 			game.GetPlayerShield());
 
-		const ImVec2 progressSize = ImGui::CalcTextSize(progressText);
-		ImGui::SameLine((std::max)(
-			ImGui::GetCursorPosX() + 8.0f,
-			(workSize.x - progressSize.x) * 0.5f));
-		ImGui::TextUnformatted(progressText);
-
 		const float relicWidth = compact ? 58.0f : 92.0f;
 		const float deckWidth = compact ? 54.0f : 106.0f;
+		constexpr float guideWidth = 64.0f;
+		const float cameraWidth = compact ? 50.0f : 86.0f;
 		const float settingsWidth = compact ? 50.0f : 64.0f;
 #if defined(_DEBUG)
 		const char* debugLabel = compact
@@ -247,17 +244,33 @@ void GamePresentation::DrawBattleHud(Game& game)
 		const float debugWidth = ImGui::GetFrameHeight() +
 			ImGui::GetStyle().ItemInnerSpacing.x +
 			ImGui::CalcTextSize(debugVisibleLabel).x;
-		constexpr float rightItemGaps = 4.0f;
+		constexpr float rightItemGaps = 6.0f;
 #else
 		constexpr float debugWidth = 0.0f;
-		constexpr float rightItemGaps = 3.0f;
+		constexpr float rightItemGaps = 5.0f;
 #endif
 		const float moneyWidth = GoldUi::Width(game.GetPlayerMoney(), 26.0f, ImGui::GetFontSize());
 		const float rightWidth = moneyWidth +
-			relicWidth + deckWidth + settingsWidth + debugWidth +
+			relicWidth + deckWidth + guideWidth + cameraWidth + settingsWidth + debugWidth +
 			ImGui::GetStyle().ItemSpacing.x * rightItemGaps;
-		ImGui::SameLine((std::max)(ImGui::GetCursorPosX() + 8.0f,
-			workSize.x - rightWidth - 10.0f));
+		const float itemSpacing = ImGui::GetStyle().ItemSpacing.x;
+		const float progressMinimum = ImGui::GetItemRectMax().x - hudPosition.x + itemSpacing;
+		const float controlsStart = (std::max)(progressMinimum, workSize.x - rightWidth - 10.0f);
+		const float progressMaximum = controlsStart - itemSpacing;
+		if (progressMaximum > progressMinimum)
+		{
+			const ImVec2 progressSize = ImGui::CalcTextSize(progressText);
+			const float textWidth = (std::min)(progressSize.x, progressMaximum - progressMinimum);
+			const float progressStart = std::clamp((workSize.x - progressSize.x) * 0.5f,
+				progressMinimum, progressMaximum - textWidth);
+			ImGui::SameLine(progressStart);
+			ImGui::PushClipRect(hudPosition,
+				ImVec2(hudPosition.x + progressMaximum, hudPosition.y + hudHeight), true);
+			ImGui::TextUnformatted(progressText);
+			ImGui::PopClipRect();
+		}
+
+		ImGui::SameLine(controlsStart);
 		GoldUi::Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(),
 			game.GetPlayerMoney(), 26.0f, ImGui::GetFontSize());
 		ImGui::Dummy(ImVec2(moneyWidth, 28.0f));
@@ -278,6 +291,28 @@ void GamePresentation::DrawBattleHud(Game& game)
 			m_DeckListOpen = true;
 			m_BattleDeckGallery = {true};
 		}
+		ImGui::SameLine();
+		const bool inhibitControls = game.IsPaused() || game.IsDebugEditorOpen() ||
+			IsBattleInteractionBlocked() || ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) ||
+			game.GetBattleState() == BattleState::AimingPower ||
+			(!players.empty() && players.front() && players.front()->IsPowerDragging());
+		ImGui::BeginDisabled(inhibitControls);
+		const bool guideActive = m_TutorialActive;
+		if (guideActive) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.33f, 0.46f, 1.0f));
+		if (ImGui::Button(PresentationUtf8(u8"ガイド##battle_guide"), ImVec2(guideWidth, 28.0f)))
+			ToggleTutorial();
+		if (guideActive) ImGui::PopStyleColor();
+		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
+			ImGui::SetTooltip("%s", m_TutorialActive ? PresentationUtf8(u8"ガイドを閉じる（F1）")
+				: PresentationUtf8(u8"ガイドを表示（F1）"));
+		ImGui::SameLine();
+		Camera& camera = GameRuntime::MainCamera();
+		const char* cameraLabel = camera.IsBattleViewOblique()
+			? (compact ? PresentationUtf8(u8"真上###battle_camera") : PresentationUtf8(u8"真上視点###battle_camera"))
+			: (compact ? PresentationUtf8(u8"斜め###battle_camera") : PresentationUtf8(u8"斜め視点###battle_camera"));
+		if (ImGui::Button(cameraLabel, ImVec2(cameraWidth, 28.0f)))
+			camera.ToggleBattleView();
+		ImGui::EndDisabled();
 		ImGui::SameLine();
 		if (ImGui::Button(PresentationUtf8(u8"設定##settings"),
 			ImVec2(settingsWidth, 28.0f)))

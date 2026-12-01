@@ -21,7 +21,6 @@
 #include "PlayerRunStatus.h"
 #include "RunProgressController.h"
 #include "Camera.h"
-#include "BattleViewportLayout.h"
 #include "Renderer.h"
 #include "BalanceLogger.h"
 #include "GameMcpBridge.h"
@@ -437,14 +436,10 @@ void Game::UpdateSceneCamera()
 {
 	if (dynamic_cast<BattleScene*>(GetCurrentScene()))
 	{
-		const auto layout = BattleViewportLayout::Calculate(
-			static_cast<float>(Application::GetWidth()), static_cast<float>(Application::GetHeight()));
-		m_Camera.SetDistanceY(layout.cameraDistance);
-		Vector3 target = m_Camera.GetTarget();
-		target.z += layout.cameraTargetZ;
-		m_Camera.SetTarget(target);
+		m_Camera.UpdateBattleView();
+		return;
 	}
-	else m_Camera.SetDistanceY(150.0f);
+	m_Camera.SetDistanceY(150.0f);
 	m_Camera.Update();
 }
 
@@ -455,6 +450,9 @@ void Game::Draw()
 {
 	Renderer::DrawStart();
 	const bool transitioning = m_Instance->m_RuntimeState->Transition().Active();
+	if (m_Instance->GetCurrentSceneType() == SceneType::Battle &&
+		(transitioning || m_Instance->IsPaused() || m_Instance->IsClearRewardActive() || m_Instance->IsDebugEditorOpen()))
+		m_Instance->m_Camera.UpdateBattleView();
 	if (transitioning) ImGui::PushStyleVar(ImGuiStyleVar_DisabledAlpha, 1.0f);
 	ImGui::BeginDisabled(transitioning);
 

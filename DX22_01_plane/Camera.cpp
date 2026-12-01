@@ -1,14 +1,16 @@
 ﻿#include "Renderer.h"
 #include "Camera.h"
 #include "Application.h"
-#include "input.h"
-#include "imgui/imgui.h"
+#include "BattleViewportLayout.h"
 
 using namespace DirectX::SimpleMath;
 
 namespace
 {
-	constexpr float CameraRadius = 50.0f;	//カメラの回転時半径
+	// Keep the battle preference and viewport on the singleton's implementation
+	// side so existing Camera storage remains compatible.
+	bool battleViewOblique = false;
+	Camera::Viewport battleViewport;
 }
 
 /// <summary>
@@ -31,6 +33,8 @@ Camera::~Camera()
 /// </summary>
 void Camera::Init()
 {
+	battleViewOblique = false;
+	battleViewport = {};
 	m_Position = Vector3(0.0f, 20.0f, -50.0f);	// カメラがどの位置にいるのか （X,Y,Z）
 	m_Target = Vector3(0.0f, 0.0f, 0.0f);		// カメラがどの座標に向いているのか ＝ 中心点がどこなのか（X,Y,Z）
 	m_CameraDirection = 3.14f;
@@ -46,6 +50,7 @@ void Camera::Init()
 /// </summary>
 void Camera::Update()
 {
+	battleViewport = {};
 	RefreshPosition();	// カメラの位置を更新
 	UpdateViewMatrix(); // ビュー行列の更新
 }
@@ -63,6 +68,97 @@ void Camera::Update(const Vector3& targetPos)
 
 	// ※もしUpdateViewMatrixがここで必要な場合は残します
 	UpdateViewMatrix();
+}
+
+bool Camera::IsBattleViewOblique() const noexcept
+{
+	return battleViewOblique;
+}
+
+void Camera::ToggleBattleView() noexcept
+{
+	battleViewOblique = !battleViewOblique;
+}
+
+Camera::Viewport Camera::GetViewport() const noexcept
+{
+	if (battleViewport.width > 0.0f && battleViewport.height > 0.0f) return battleViewport;
+	return {0.0f, 0.0f, static_cast<float>(Application::GetWidth()),
+		static_cast<float>(Application::GetHeight())};
+}
+
+void Camera::UpdateBattleView()
+{
+	battleViewport = {};
+	if (auto* context = Renderer::GetDeviceContext())
+	{
+		UINT count = 1;
+		D3D11_VIEWPORT viewport{};
+		context->RSGetViewports(&count, &viewport);
+		if (count == 1) battleViewport = {viewport.TopLeftX, viewport.TopLeftY, viewport.Width, viewport.Height};
+	}
+	const auto viewport = GetViewport();
+	const auto layout = BattleViewportLayout::Calculate(viewport.width, viewport.height,
+		battleViewOblique, viewport.y);
+	const Vector3 up(0.0f, layout.cameraElevationCos, layout.cameraElevationSin);
+	const Vector3 eyeDirection(0.0f, layout.cameraElevationSin, -layout.cameraElevationCos);
+	const Vector3 tableCenter(0.0f, TableConfig::FIELD_HEIGHT, 0.0f);
+	const Vector3 target = tableCenter + m_Target + up * layout.cameraCenterOffset;
+	m_Position = target + eyeDirection * layout.cameraDistance;
+	m_ViewMatrix = DirectX::XMMatrixLookAtLH(m_Position, target, up);
+}
+
+Matrix Camera::GetProjectionMatrix() const
+{
+	const auto viewport = GetViewport();
+	const float width = (std::max)(1.0f, viewport.width);
+	const float height = (std::max)(1.0f, viewport.height);
+	return DirectX::XMMatrixPerspectiveFovLH(
+		DirectX::XMConvertToRadians(BattleViewportLayout::VerticalFieldOfViewDegrees), width / height,
+		BattleViewportLayout::NearPlane, BattleViewportLayout::FarPlane);
+}
+
+bool Camera::TryProjectToViewport(const Vector3& position, Vector2& screen) const
+{
+	const auto viewport = GetViewport();
+	if (viewport.width <= 0.0f || viewport.height <= 0.0f) return false;
+
+	Vector3 projected;
+	DirectX::XMStoreFloat3(&projected, DirectX::XMVector3Project(position,
+		viewport.x, viewport.y, viewport.width, viewport.height, 0.0f, 1.0f,
+		GetProjectionMatrix(), m_ViewMatrix, Matrix::Identity));
+	if (!std::isfinite(projected.x) || !std::isfinite(projected.y) ||
+		!std::isfinite(projected.z) || projected.z < 0.0f || projected.z > 1.0f) return false;
+
+	screen = Vector2(projected.x, projected.y);
+	return true;
+}
+
+bool Camera::TryUnprojectToPlane(float mouseX, float mouseY, float planeY, Vector3& position) const
+{
+	const auto viewport = GetViewport();
+	if (viewport.width <= 0.0f || viewport.height <= 0.0f) return false;
+
+	const float x = std::clamp(mouseX, viewport.x, viewport.x + viewport.width);
+	const float y = std::clamp(mouseY, viewport.y, viewport.y + viewport.height);
+	const Matrix projection = GetProjectionMatrix();
+	const auto unproject = [&](float depth)
+	{
+		Vector3 world;
+		DirectX::XMStoreFloat3(&world, DirectX::XMVector3Unproject(DirectX::XMVectorSet(x, y, depth, 1.0f),
+			viewport.x, viewport.y, viewport.width, viewport.height, 0.0f, 1.0f,
+			projection, m_ViewMatrix, Matrix::Identity));
+		return world;
+	};
+	const Vector3 nearPoint = unproject(0.0f);
+	const Vector3 ray = unproject(1.0f) - nearPoint;
+	if (std::fabs(ray.y) <= 0.0001f) return false;
+
+	const float intersection = (planeY - nearPoint.y) / ray.y;
+	if (!std::isfinite(intersection) || intersection < 0.0f) return false;
+	position = nearPoint + ray * intersection;
+	position.y = planeY;
+	return true;
 }
 
 /// <summary>
@@ -84,17 +180,7 @@ void Camera::SetCamera(int mode)
 		// ビュー変換行列作成
 		Renderer::SetViewMatrix(&m_ViewMatrix);
 
-		//プロジェクション行列の生成
-		constexpr float fieldOfView = DirectX::XMConvertToRadians(45.0f);    // 視野角 （上げると視野が広がる ＝ オブジェクトのサイズが小さく見えたりする）
-
-		float aspectRatio = static_cast<float>(Application::GetWidth()) / static_cast<float>(Application::GetHeight());	// アスペクト比	
-		float nearPlane = 1.0f;       // ニアクリップ
-		float farPlane = 1000.0f;      // ファークリップ
-
-		//プロジェクション行列の生成
-		Matrix projectionMatrix;
-		projectionMatrix = DirectX::XMMatrixPerspectiveFovLH(fieldOfView, aspectRatio, nearPlane, farPlane);	//左手系
-
+		Matrix projectionMatrix = GetProjectionMatrix();
 		Renderer::SetProjectionMatrix(&projectionMatrix);
 	}
 	//2Dカメラ設定
@@ -104,9 +190,8 @@ void Camera::SetCamera(int mode)
 		Vector3 pos = { 0.0f, 0.0f, -10.0f };
 		Vector3 tgt = {0.0f, 0.0f, 1.0f};
 		Vector3 up = Vector3(0.0f, 1.0f, 0.0f);
-		m_ViewMatrix = DirectX::XMMatrixLookAtLH(pos, tgt, up); //左手系
-
-		Renderer::SetViewMatrix(&m_ViewMatrix);
+		Matrix viewMatrix = DirectX::XMMatrixLookAtLH(pos, tgt, up); //左手系
+		Renderer::SetViewMatrix(&viewMatrix);
 
 		//プロジェクション行列の生成
 		float nearPlane = 1.0f;       // ニアクリップ
@@ -169,4 +254,4 @@ void Camera::SetDistanceY(float dist)
 void Camera::RefreshPosition()
 {
 	m_Position = m_Target + Vector3(0.0f, m_CameraDistanceY, -0.1f);
-}	
+}

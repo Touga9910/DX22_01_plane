@@ -147,6 +147,7 @@ ContinuousBallStepper::Result BallPhysicsWorld::Step(
     for (Body& body : world.bodies)
     {
         body.collision->ForgetMissingContacts(activeBalls);
+        body.collision->ClearStoppedShotMomentum();
         body.ball->BeginPhysicsStep();
     }
     // Canonical spatial order, independent of storage/creation order for distinct

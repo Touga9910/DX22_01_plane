@@ -10,6 +10,7 @@
 #pragma execution_character_set("utf-8")
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 
 using DirectX::SimpleMath::Vector3;
@@ -129,6 +130,33 @@ ImVec2 KeepMouseHintsOnScreen(const ImGuiViewport& viewport, ImVec2 position, Im
 		std::clamp(position.x, minimum.x, (std::max)(minimum.x, maximum.x)),
 		std::clamp(position.y, minimum.y, (std::max)(minimum.y, maximum.y)));
 }
+
+void DrawTutorialMessage(const ImGuiViewport& viewport, ImDrawList& draw, float top,
+	const char* message, const char* detail = nullptr)
+{
+	constexpr float horizontalPadding = 12.0f;
+	constexpr float verticalPadding = 7.0f;
+	const float wrapWidth = (std::min)(420.0f, viewport.WorkSize.x - 2.0f * (kHintMargin + horizontalPadding));
+	if (wrapWidth <= 0.0f) return;
+
+	ImFont* font = ImGui::GetFont();
+	const float fontSize = ImGui::GetFontSize();
+	const ImVec2 messageSize = font->CalcTextSizeA(fontSize, FLT_MAX, wrapWidth, message);
+	const ImVec2 detailSize = detail ? font->CalcTextSizeA(fontSize, FLT_MAX, wrapWidth, detail) : ImVec2(0, 0);
+	const ImVec2 minimum(viewport.WorkPos.x + kHintMargin, top);
+	const ImVec2 maximum(minimum.x + (std::max)(messageSize.x, detailSize.x) + 2.0f * horizontalPadding,
+		minimum.y + messageSize.y + detailSize.y + 2.0f * verticalPadding);
+	draw.AddRectFilled(minimum, maximum, IM_COL32(8, 16, 25, 235), 7.0f, ImDrawFlags_RoundCornersBottom);
+	draw.AddLine(ImVec2(minimum.x + 2.0f, minimum.y + verticalPadding),
+		ImVec2(minimum.x + 2.0f, maximum.y - verticalPadding), IM_COL32(102, 222, 253, 255), 2.0f);
+	const ImVec2 textPosition(minimum.x + horizontalPadding, minimum.y + verticalPadding);
+	draw.AddText(font, fontSize, textPosition, IM_COL32(232, 247, 254, 255), message, nullptr, wrapWidth);
+	if (detail)
+	{
+		draw.AddText(font, fontSize, ImVec2(textPosition.x, textPosition.y + messageSize.y),
+			IM_COL32(174, 198, 219, 255), detail, nullptr, wrapWidth);
+	}
+}
 }
 
 /// <summary>
@@ -139,6 +167,12 @@ void GamePresentation::StartTutorial(bool openedManually)
 	m_TutorialOpenedManually = openedManually;
 	m_TutorialActive = true;
 	m_TutorialStep = TutorialStep::PracticeShot;
+}
+
+void GamePresentation::ToggleTutorial()
+{
+	if (m_TutorialActive) m_TutorialActive = false;
+	else StartTutorial(true);
 }
 
 /// <summary>
@@ -234,64 +268,45 @@ void GamePresentation::DrawTutorialShotHint(BattleState state)
 }
 
 /// <summary>
-/// プレイ中の操作ガイドと、スキップや完了に使うボタンを描画する。
+/// 現在の操作またはショット結果の案内を、メイン画面に入力を受け取らずに描画する。
 /// </summary>
 void GamePresentation::DrawTutorial(Game& game)
 {
 	if (game.IsPaused() || game.IsDebugEditorOpen() || IsBattleInteractionBlocked() ||
+		DeckGalleryPresentation::OwnsBackShortcut() ||
 		ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
 		return;
 
-	const bool battleScene = IsBattleScene(game);
-	if (!battleScene && !m_TutorialOpenedManually)
+	ImGuiViewport& viewport = *ImGui::GetMainViewport();
+	if (!IsBattleScene(game))
+	{
+		if (m_TutorialOpenedManually)
+			DrawTutorialMessage(viewport, *ImGui::GetForegroundDrawList(&viewport), TutorialTop(viewport),
+				PresentationUtf8(u8"戦闘が始まると操作ガイドを表示します"));
 		return;
-
-	const BattleState state = game.GetBattleState();
-	if (battleScene && m_TutorialStep == TutorialStep::PracticeShot &&
-		game.IsShotPreparationInputEnabled() &&
-		(state == BattleState::AimingDirection || state == BattleState::AimingPower))
-	{
-		DrawTutorialShotHint(state);
-		// A window under the mouse would cancel the drag via WantCaptureMouse.
-		if (state == BattleState::AimingPower)
-			return;
 	}
 
-	const ImGuiViewport* viewport = ImGui::GetMainViewport();
-	ImGui::SetNextWindowViewport(viewport->ID);
-	ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x + kHintMargin, TutorialTop(*viewport)));
-	ImGui::SetNextWindowBgAlpha(0.90f);
-	const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize |
-		ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings |
-		ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNavFocus;
-	if (ImGui::Begin("##play_tutorial", nullptr, flags))
+	const float hudBottom = TutorialTop(viewport) - kHintMargin;
+	switch (m_TutorialStep)
 	{
-		if (m_TutorialStep == TutorialStep::ReadResult)
-		{
-			ImGui::TextUnformatted(PresentationUtf8(u8"基本操作は完了です"));
-			ImGui::TextDisabled("%s", PresentationUtf8(u8"球が止まると敵が反撃し、次の球を選びます。"));
-			if (ImGui::TreeNode(PresentationUtf8(u8"戦闘のヒント")))
-			{
-				ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 320.0f);
-				ImGui::TextUnformatted(PresentationUtf8(u8"生成球で資源を作り、利用球・決着球へつないで敵を倒しましょう。"));
-				ImGui::TextUnformatted(PresentationUtf8(u8"カテゴリ固有の資源は、対応するカテゴリの生成球で蓄積できます。"));
-				ImGui::TextUnformatted(PresentationUtf8(u8"貫通痕とクッションはどのカテゴリでも利用でき、同じカテゴリでは効果が強くなります。"));
-				ImGui::TextUnformatted(PresentationUtf8(u8"敵を全滅させると報酬を選び、次のルートへ進めます。"));
-				ImGui::PopTextWrapPos();
-				ImGui::TreePop();
-			}
-			if (ImGui::SmallButton(PresentationUtf8(u8"ガイドを閉じる")))
-				m_TutorialActive = false;
-		}
-		else
-		{
-			if (!battleScene)
-				ImGui::TextUnformatted(PresentationUtf8(u8"戦闘が始まると操作ガイドを表示します"));
-			else if (m_TutorialStep == TutorialStep::WatchShot)
-				ImGui::TextUnformatted(PresentationUtf8(u8"赤い数字が与えたダメージです"));
-			if (ImGui::SmallButton(PresentationUtf8(u8"ガイドをスキップ")))
-				m_TutorialActive = false;
-		}
+	case TutorialStep::PracticeShot:
+	{
+		const BattleState state = game.GetBattleState();
+		if (game.IsShotPreparationInputEnabled() &&
+			(state == BattleState::AimingDirection || state == BattleState::AimingPower))
+			DrawTutorialShotHint(state);
+		break;
 	}
-	ImGui::End();
+	case TutorialStep::WatchShot:
+		DrawTutorialMessage(viewport, *ImGui::GetBackgroundDrawList(&viewport), hudBottom,
+			PresentationUtf8(u8"赤い数字が与えたダメージです"));
+		break;
+	case TutorialStep::ReadResult:
+		DrawTutorialMessage(viewport, *ImGui::GetBackgroundDrawList(&viewport), hudBottom,
+			PresentationUtf8(u8"基本操作は完了です"),
+			PresentationUtf8(u8"球が止まると敵が反撃。次の球を選びます。\n"
+				u8"生成球で資源を作り、利用球・決着球へ。\n"
+				u8"貫通痕・クッションは全カテゴリで利用可。同じカテゴリで効果アップ。"));
+		break;
+	}
 }

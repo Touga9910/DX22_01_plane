@@ -329,7 +329,12 @@ namespace
         /// </summary>
         void Environment(Ball& ball, const Vector3& start)
         {
-            if (!ball.active || CheckPocket(ball, start)) return;
+            if (!ball.active) return;
+            if (CheckPocket(ball, start))
+            {
+                BallPhysicsRules::ClearStoppedShotMomentum(ball.physics);
+                return;
+            }
 			const auto resolveWall = [&](const Collision::Segment& wall,
 				const Vector3& interiorReference)
 			{
@@ -387,6 +392,7 @@ namespace
 				resolveWall(wall, interior);
             }
             CheckPocket(ball, start);
+            BallPhysicsRules::ClearStoppedShotMomentum(ball.physics);
         }
         /// <summary>
         /// 指定ボールの移動区間に対して壁とポケットの判定を実行する。
@@ -570,8 +576,14 @@ namespace
                     minion.physics.position=Vector3(0,-1000,0);
                     minion.physics.velocity=minion.acceleration=Vector3::Zero;
                     minion.physics.pierceUses=0; minion.physics.pierced.clear(); minion.physics.touching.clear();
+                    BallPhysicsRules::ClearStoppedShotMomentum(a.physics);
+                    BallPhysicsRules::ClearStoppedShotMomentum(b.physics);
                     return;
                 }
+                const auto defeatedImpact = BallPhysicsRules::ResolveDefeatedImpact(
+                    a.physics, b.physics, {ap, av}, {bp, bv},
+                    aWasDefeated && !a.enemyId.empty(), bWasDefeated && !b.enemyId.empty(),
+                    result.shotStatus.impactAttack);
                 if (a.physics.breakBall || b.physics.breakBall)
                 {
                     const Vector3 aPosition = a.physics.position;
@@ -823,8 +835,8 @@ namespace
 						result.shotStatus.anchorStackMax);
 					result.anchorGrantCommitted = true;
 				}
-				Damage(a, damage.first, b.physics.position);
-				Damage(b, damage.second, a.physics.position);
+				Damage(a, damage.first + defeatedImpact.first, b.physics.position);
+				Damage(b, damage.second + defeatedImpact.second, a.physics.position);
 				if (playerEnemy || enemyEnemy)
 				{
 					AdvanceCollisionStage(a, b.physics.id);
@@ -836,7 +848,10 @@ namespace
 					ChainImpact(a, b.physics.position, b.physics.id, damage.second, bWasDefeated);
 				else if (playerEnemy && b.physics.player)
 					ChainImpact(b, a.physics.position, a.physics.id, damage.first, aWasDefeated);
-                if (playerEnemy)
+                const bool playerHitDefeatedEnemy =
+                    (a.physics.player && bWasDefeated && !b.enemyId.empty()) ||
+                    (b.physics.player && aWasDefeated && !a.enemyId.empty());
+                if (playerEnemy || playerHitDefeatedEnemy)
                 {
                     const bool stoppedA = BallPhysicsRules::StopAnchor(
                         a.physics, a.acceleration);
@@ -851,6 +866,8 @@ namespace
                 AddPoint(a, true);
                 AddPoint(b, true);
             }
+            BallPhysicsRules::ClearStoppedShotMomentum(a.physics);
+            BallPhysicsRules::ClearStoppedShotMomentum(b.physics);
             if (a.active && (a.physics.position != ap || a.physics.velocity != av)) Environment(a, ap);
             if (b.active && (b.physics.position != bp || b.physics.velocity != bv)) Environment(b, bp);
         }
@@ -1043,6 +1060,7 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
         if (ball.physics.id != world.playerId) continue;
         if (!ball.active) return result;
         ball.physics.velocity = velocity;
+        ball.physics.shotMomentum.playerDriven = true;
 		result.shotStatus = ball.physics.status;
         ball.physics.pierceLimit = input.pierceMaximumUses;
         ball.physics.pierceRetention = input.pierceSpeedRetention;
@@ -1149,6 +1167,7 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
             if (!ball.enemyId.empty() || ball.physics.minion ||
 				ball.physics.breakBall || ball.nuisanceBall)
                 BallPhysicsRules::EnemyFriction(ball.physics.velocity, ball.physics.status.friction);
+            BallPhysicsRules::ClearStoppedShotMomentum(ball.physics);
         }
         world.BeginTick();
         const auto step = ContinuousBallStepper::Step(world);
@@ -1165,7 +1184,10 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
             // motion before exposing the next aiming state.
             if (!world.gameOver)
                 for (auto& ball : result.balls)
+                {
                     ball.physics.velocity = ball.acceleration = Vector3::Zero;
+                    BallPhysicsRules::ClearStoppedShotMomentum(ball.physics);
+                }
             result.complete = true;
             break;
         }

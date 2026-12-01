@@ -315,6 +315,7 @@ private:
 	};
 
 	void StartTutorial(bool openedManually);
+	void ToggleTutorial();
 	void DrawTutorial(Game& game);
 	void DrawTutorialBallChoice(ImVec2 cardTopCenter);
 	void DrawTutorialShotHint(BattleState state);

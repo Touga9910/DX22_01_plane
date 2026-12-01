@@ -1,11 +1,13 @@
 ﻿#include "Game.h"
 #include "GameRuntime.h"
 #include "GameRuntimeState.h"
+#include "GameObject.h"
 #include "GameWorld.h"
 #include "GameBattleState.h"
 #include "PlayerDeck.h"
 #include "RunController.h"
 #include "BalanceLogger.h"
+#include "BallCollisionComponent.h"
 #include "BallComponent.h"
 #include "BallFactory.h"
 #include "PlayerBall.h"
@@ -103,6 +105,11 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 		{
 			return;
 		}
+	}
+	if (player != nullptr && player->GetGameObject() != nullptr)
+	{
+		if (auto* collision = player->GetGameObject()->GetComponent<BallCollisionComponent>())
+			collision->BeginPlayerShotMomentum();
 	}
 	if (IsFrameTimeMeasurementEnabled())
 	{

@@ -68,31 +68,96 @@ namespace
         assert(result.balls[2].hp == 11); // Persistent contact cannot retrigger.
     }
 
-    void CheckCorpseContact(bool killedThisShot)
+    void CheckGrayChain(bool killedThisShot, bool reverse, int impactAttack)
     {
         Result result;
         result.balls = { MakePlayer(),
             MakeEnemy(2, Vector3(4.0f, 0.0f, 0.0f), 1),
             MakeEnemy(3, Vector3(8.0f, 0.0f, 0.0f), 20) };
+        result.balls[0].physics.velocity = Vector3(4.0f, 0.0f, 0.0f);
+        result.balls[0].physics.shotMomentum.playerDriven = true;
+        result.balls[2].collisionDamageMultipliers = { 1.0f, 1.0f };
+        result.balls[2].anchorStacks = 4;
+        result.shotStatus.impactAttack = impactAttack;
+        result.shotStatus.enemyCollisionShield = 4;
+        result.playerShieldRemaining = 2;
         World world{ result };
         world.playerId = 1;
         world.order = { 0, 1, 2 };
         world.starts.resize(3);
-        if (killedThisShot)
-            world.ResolvePair(0, 1);
-        else
+        if (!killedThisShot)
         {
             result.balls[1].hp = 0;
             result.balls[1].defeated = true;
             result.balls[1].physics.enemy = false;
         }
+        world.ResolvePair(0, 1);
         assert(result.balls[1].defeated);
         assert(!result.balls[1].physics.enemy);
         assert(world.Attack(result.balls[1]) == 0);
-        result.balls[1].physics.velocity = Vector3(1.0f, 0.0f, 0.0f);
-        world.ResolvePair(1, 2);
-        assert(result.balls[2].hp == 20);
-        assert(result.balls[2].physics.velocity.x > 0.0f); // Corpse still collides.
+        assert(result.balls[1].physics.shotMomentum.playerDriven);
+        world.ResolvePair(reverse ? 2 : 1, reverse ? 1 : 2);
+        assert(result.balls[2].hp == 20 - impactAttack);
+        assert(result.balls[2].physics.velocity.x > 0.0f);
+        assert(result.balls[2].collisionStage == 0 && result.balls[2].anchorStacks == 4);
+        assert(result.shot.playerEnemyContacts == (killedThisShot ? 1 : 0));
+        assert(result.shot.enemyEnemyContacts == 0);
+        assert(result.playerShieldRemaining == 2 && result.stopShieldGranted == 0);
+    }
+
+    void CheckGrayDoesNotDamage(bool driven, float speed, float targetSpeed)
+    {
+        Result result;
+        result.balls = { MakeEnemy(1, Vector3::Zero, 20),
+            MakeEnemy(2, Vector3(4.0f, 0.0f, 0.0f), 20) };
+        auto& gray = result.balls[0];
+        auto& target = result.balls[1];
+        gray.defeated = true;
+        gray.hp = 0;
+        gray.physics.enemy = false;
+        gray.physics.shotMomentum.playerDriven = driven;
+        gray.physics.velocity = Vector3(speed, 0.0f, 0.0f);
+        target.physics.velocity = Vector3(targetSpeed, 0.0f, 0.0f);
+        target.collisionDamageMultipliers = { 1.0f, 1.0f };
+        result.shotStatus.impactAttack = 4;
+        result.shotStatus.enemyCollisionShield = 4;
+
+        World world{ result };
+        world.order = { 0, 1 };
+        world.starts.resize(2);
+        world.ResolvePair(0, 1);
+        assert(target.hp == 20 && target.collisionStage == 0);
+        assert(!gray.physics.shotMomentum.defeatedImpactSpent);
+        assert(result.shot.enemyEnemyContacts == 0 && result.stopShieldGranted == 0);
+        if (speed > 0.0f) assert(target.physics.velocity.x > targetSpeed);
+        else assert(gray.physics.velocity.x < 0.0f);
+    }
+
+    void CheckGrayBossEscort()
+    {
+        Result result;
+        result.balls = { MakeEnemy(1, Vector3::Zero, 20),
+            MakeEnemy(2, Vector3(4.0f, 0.0f, 0.0f), 20) };
+        auto& escort = result.balls[0];
+        auto& boss = result.balls[1];
+        escort.bossMinion = true;
+        escort.defeated = true;
+        escort.hp = 0;
+        escort.physics.enemy = false;
+        escort.physics.shotMomentum.playerDriven = true;
+        escort.physics.velocity = Vector3(4.0f, 0.0f, 0.0f);
+        boss.physics.boss = true;
+        auto expectedArmor = boss.bossState;
+        const auto expected = BossEncounterRules::MinionImpact(expectedArmor, boss.hp);
+        result.shotStatus.impactAttack = 12;
+
+        World world{ result };
+        world.order = { 0, 1 };
+        world.starts.resize(2);
+        world.ResolvePair(0, 1);
+        assert(!escort.active && boss.hp == 20 - expected.damage);
+        assert(boss.bossState.armor == expectedArmor.armor);
+        assert(result.breakBallHits == 1 && result.bossFixedDamage == expected.damage);
     }
 
     void CheckProtection()
@@ -250,8 +315,15 @@ int main()
     CheckChainAfterContact(true, 1);
     CheckChainAfterContact(false, 10);
     CheckChainAfterContact(true, 10);
-    CheckCorpseContact(true);
-    CheckCorpseContact(false);
+    CheckGrayChain(true, false, 5);
+    CheckGrayChain(false, false, 5);
+    CheckGrayChain(false, true, 5);
+    CheckGrayChain(false, true, 0);
+    CheckGrayDoesNotDamage(false, 2.0f, 0.0f);
+    CheckGrayDoesNotDamage(true, 0.2f, 0.0f);
+    CheckGrayDoesNotDamage(true, 0.0f, -2.0f);
+    CheckGrayDoesNotDamage(true, 2.0f, 1.9f);
+    CheckGrayBossEscort();
     CheckProtection();
     CheckStoppedPierceMinion();
     CheckReflectionSupport(false);

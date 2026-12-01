@@ -1,5 +1,4 @@
 ﻿#include "GamePresentationPrimitives.h"
-#include "Application.h"
 #include "Camera.h"
 #include "GameEvent.h"
 #include "imgui/imgui.h"
@@ -7,9 +6,8 @@
 #pragma execution_character_set("utf-8")
 
 #include <algorithm>
-#include <cmath>
 
-using DirectX::SimpleMath::Matrix;
+using DirectX::SimpleMath::Vector2;
 using DirectX::SimpleMath::Vector3;
 
 namespace GamePresentationPrimitives
@@ -89,37 +87,9 @@ bool TryProjectToScreen(
 	const Vector3& worldPosition,
 	ImVec2& screenPosition)
 {
-	const float width = static_cast<float>(Application::GetWidth());
-	const float height = static_cast<float>(Application::GetHeight());
-	if (width <= 0.0f || height <= 0.0f)
-	{
-		return false;
-	}
+	Vector2 result;
+	if (!Camera::GetInstance().TryProjectToViewport(worldPosition, result)) return false;
 
-	const Matrix projection = DirectX::XMMatrixPerspectiveFovLH(
-		DirectX::XMConvertToRadians(45.0f),
-		width / height,
-		1.0f,
-		1000.0f);
-	const Matrix view = Camera::GetInstance().GetViewMatrix();
-	const DirectX::XMVECTOR projected = DirectX::XMVector3Project(
-		worldPosition,
-		0.0f,
-		0.0f,
-		width,
-		height,
-		0.0f,
-		1.0f,
-		projection,
-		view,
-		Matrix::Identity);
-	Vector3 result;
-	DirectX::XMStoreFloat3(&result, projected);
-	if (!std::isfinite(result.x) || !std::isfinite(result.y) ||
-		result.z < 0.0f || result.z > 1.0f)
-	{
-		return false;
-	}
 	const ImVec2 origin = ImGui::GetMainViewport()->Pos;
 	screenPosition = ImVec2(origin.x + result.x, origin.y + result.y);
 	return true;

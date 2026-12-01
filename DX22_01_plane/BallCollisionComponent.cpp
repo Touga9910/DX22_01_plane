@@ -248,6 +248,7 @@ void BallCollisionComponent::ResolveEnvironment(
     // wall copied the same vectors repeatedly during every TOI iteration.
     SetPosition(body.position);
     m_PhysicsComponent->Velocity() = body.velocity;
+	ClearStoppedShotMomentum();
 	if (CanSimulate()) CheckPocketHitAlongMovement(movementStart, pockets);
 }
 
@@ -312,6 +313,15 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
         if (otherEnemy->IsBossMinion() && myEnemy->IsArmorBoss() && !myEnemy->IsDefeated())
         { otherEnemy->ConsumeBossMinion(*myEnemy); return; }
     }
+    const bool myEnemyWasDefeated = myEnemy && myEnemy->IsDefeated();
+    const bool otherEnemyWasDefeated = otherEnemy && otherEnemy->IsDefeated();
+    const int impactAttack = GameBattleView::CurrentShotImpactAttack();
+    const auto defeatedImpact = BallPhysicsRules::ResolveDefeatedImpact(first, second,
+        { firstPositionBefore, firstVelocityBefore }, { secondPositionBefore, secondVelocityBefore },
+        myEnemyWasDefeated, otherEnemyWasDefeated, impactAttack);
+    m_ShotMomentum = first.shotMomentum;
+    otherContact.m_ShotMomentum = second.shotMomentum;
+
     // Neutral contacts do not deal direct contact damage or consume damage relics.
     // A player's chain-impact ability may still use the neutral as its blast center.
     if (first.breakBall || second.breakBall)
@@ -392,8 +402,7 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 	}
     LiveShotRules liveShotRules;
     auto damage = BallPhysicsRules::ContactDamage(first, second, GetAttack(), otherCollision->GetAttack(),
-        myEnemy && myEnemy->IsDefeated(), otherEnemy && otherEnemy->IsDefeated(), liveShotRules,
-        GameBattleView::CurrentShotImpactAttack());
+        myEnemyWasDefeated, otherEnemyWasDefeated, liveShotRules, impactAttack);
 	int damageToThis = damage.first, damageToOther = damage.second;
 	if (isEnemyEnemyCollision)
 	{
@@ -429,6 +438,8 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 			}
 		}
 	}
+	damageToThis += defeatedImpact.first;
+	damageToOther += defeatedImpact.second;
 			const bool myEnemyWasFullHp =
 				myEnemy != nullptr &&
 				otherPlayer != nullptr &&
@@ -441,10 +452,6 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 				myEnemy != nullptr ? myEnemy->GetHP() : 0;
 			const int otherEnemyHpBefore =
 				otherEnemy != nullptr ? otherEnemy->GetHP() : 0;
-			const bool myEnemyWasDefeated =
-				myEnemy != nullptr && myEnemy->IsDefeated();
-			const bool otherEnemyWasDefeated =
-				otherEnemy != nullptr && otherEnemy->IsDefeated();
 			const Vector3 myEnemyFeedbackPosition =
 				myEnemy != nullptr ? myEnemy->GetPosition() : Vector3::Zero;
 			const Vector3 otherEnemyFeedbackPosition =
@@ -708,11 +715,28 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 }
 
 /// <summary>
-/// 貫通使用回数と、ショット内の貫通・接触記録を初期化する。
+/// 発射した手球をショットの勢いの起点にする。
+/// </summary>
+void BallCollisionComponent::BeginPlayerShotMomentum()
+{
+    m_ShotMomentum.playerDriven = true;
+}
+
+/// <summary>
+/// 球が停止したらショットの勢いを失う。
+/// </summary>
+void BallCollisionComponent::ClearStoppedShotMomentum()
+{
+    BallPhysicsRules::ClearStoppedShotMomentum(m_ShotMomentum, m_PhysicsComponent->Velocity());
+}
+
+/// <summary>
+/// 貫通使用回数と、ショット内の貫通・接触・勢いの記録を初期化する。
 /// </summary>
 void BallCollisionComponent::ResetShotAbilityState()
 {
 	m_PierceUseCount = 0;
+	m_ShotMomentum = {};
 	m_PiercedBalls.clear();
     m_TouchingBalls.clear();
 }
@@ -814,6 +838,7 @@ BallPhysicsRules::Body BallCollisionComponent::CapturePhysicsBody() const
     body.id = reinterpret_cast<std::uintptr_t>(m_BallComponent);
     body.position = GetPosition();
     body.velocity = m_PhysicsComponent->Velocity();
+    body.shotMomentum = m_ShotMomentum;
     body.status = m_BallComponent->GetStatus();
     body.status.radius = m_PhysicsComponent->Radius();
     body.status.mass = m_PhysicsComponent->Mass();
@@ -846,6 +871,8 @@ void BallCollisionComponent::CommitPhysicsBody(const BallPhysicsRules::Body& bod
 {
     SetPosition(body.position);
     m_PhysicsComponent->Velocity() = body.velocity;
+    m_ShotMomentum = body.shotMomentum;
+    ClearStoppedShotMomentum();
     m_PierceUseCount = body.pierceUses;
 	if (body.consumedKnockbackMultiplier)
 	{
