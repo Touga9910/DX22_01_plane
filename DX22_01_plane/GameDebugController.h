@@ -35,7 +35,7 @@ public:
 	/// デバッグモードでランが進行中かを返す。
 	/// </summary>
 	bool IsRunActive() const { return m_DebugMode && m_DebugRunActive; }
-	bool IsPracticeMode() const { return m_PracticeMode; }
+	bool IsPracticeMode() const;
 	/// <summary>
 	/// デバッグエディターが開いているかを返す。
 	/// </summary>
@@ -165,10 +165,6 @@ private:
 
 	bool m_DebugMode = false;
 	static constexpr std::size_t PracticeMaximumDeckSize = 64;
-	bool m_PracticeMode = false;
-	std::size_t m_PracticeStageIndex = 0;
-	std::size_t m_PracticeActiveStageIndex = 0;
-	std::vector<PlayerBallData> m_PracticeDefaultDeck;
 	bool m_DebugRunActive = false;
 	DebugRunSetup m_DebugRunSetup;
 	bool m_DebugRunInfiniteMoneyActive = false;

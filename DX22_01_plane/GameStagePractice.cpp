@@ -6,6 +6,7 @@
 #include "Game.h"
 #include "GameUi.h"
 #include "BattleViewportLayout.h"
+#include "PlayerBallDataLoader.h"
 #include "PlayerBallText.h"
 #include "PlayerDeck.h"
 
@@ -35,14 +36,14 @@ namespace
 
     void DrawPracticeDeck(
         std::vector<PlayerBallData>& deck,
-        const std::vector<PlayerBallData>& defaultDeck,
         const std::vector<PlayerBallData>& catalog,
         std::size_t maximumDeckSize)
     {
         ImGui::Text("%zu球（%zu〜%zu球）", deck.size(), MinimumDeckSize, maximumDeckSize);
         ImGui::SameLine();
-        ImGui::BeginDisabled(defaultDeck.empty());
-        if (ImGui::Button("初期デッキに戻す")) deck = defaultDeck;
+        ImGui::BeginDisabled(catalog.empty());
+        if (ImGui::Button("初期デッキに戻す"))
+            deck = PlayerBallDataLoader::LoadDeck("assets/data/player_deck.json", catalog);
         ImGui::EndDisabled();
 
         ImGui::BeginDisabled(catalog.empty() || deck.size() >= maximumDeckSize);
@@ -138,19 +139,18 @@ void GameDebugController::DrawPractice(Game& game)
         return;
     }
 
-    const bool validStage = m_PracticeStageIndex < m_DebugStages.size();
-    const std::string selectedStage = validStage ? PracticeStageLabel(m_DebugStages[m_PracticeStageIndex]) : "選択できるステージがありません";
+    const std::string selectedStage = m_DebugStageOverride
+        ? PracticeStageLabel(*m_DebugStageOverride) : "選択できるステージがありません";
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::BeginDisabled(m_DebugStages.empty());
     if (ImGui::BeginCombo("##practice_stage", selectedStage.c_str(), ImGuiComboFlags_HeightLarge))
     {
-        for (std::size_t i = 0; i < m_DebugStages.size(); ++i)
+        for (const StageData& stage : m_DebugStages)
         {
-            const auto& stage = m_DebugStages[i];
             ImGui::PushID(stage.id.c_str());
-            const bool selected = i == m_PracticeStageIndex;
+            const bool selected = m_DebugStageOverride && m_DebugStageOverride->id == stage.id;
             if (ImGui::Selectable(PracticeStageLabel(stage).c_str(), selected))
-                m_PracticeStageIndex = i;
+                m_DebugStageOverride = stage;
             if (selected) ImGui::SetItemDefaultFocus();
             ImGui::PopID();
         }
@@ -159,7 +159,7 @@ void GameDebugController::DrawPractice(Game& game)
     ImGui::EndDisabled();
 
     const auto deckSize = m_DebugSetup.deck.size();
-    ImGui::BeginDisabled(m_PracticeStageIndex >= m_DebugStages.size() ||
+    ImGui::BeginDisabled(!m_DebugStageOverride ||
         deckSize < MinimumDeckSize || deckSize > PracticeMaximumDeckSize);
     if (ImGui::Button(m_DebugMode ? "この条件で練習開始" : "練習開始")) RequestStart();
     ImGui::EndDisabled();
@@ -188,7 +188,7 @@ void GameDebugController::DrawPractice(Game& game)
     }
     if (ImGui::BeginTabItem("デッキ"))
     {
-        DrawPracticeDeck(m_DebugSetup.deck, m_PracticeDefaultDeck, m_DebugBallCatalog, PracticeMaximumDeckSize);
+        DrawPracticeDeck(m_DebugSetup.deck, m_DebugBallCatalog, PracticeMaximumDeckSize);
         ImGui::EndTabItem();
     }
     if (ImGui::BeginTabItem("レリック"))
