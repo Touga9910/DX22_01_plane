@@ -1,6 +1,7 @@
 ﻿
 #include "Renderer.h"
 #include "Application.h"
+#include "TableConfig.h"
 
 #include <array>
 #include <cerrno>
@@ -324,18 +325,25 @@ void Renderer::DrawEnd()
 }
 
 /// <summary>
-/// 戦闘では画面下から照らし、光が盤面の奥（ワールド +Z）へ進むようにする。
+/// 戦闘中は台の中央上方に照明を置き、それ以外は従来の平行光源を使う。
 /// </summary>
 void Renderer::SetBattleLighting(bool battle)
 {
 	LIGHT light{};
 	light.Enable = true;
-	light.Direction = battle
-		? Vector4(0.0f, -1.0f, 1.0f, 0.0f)
-		: Vector4(0.5f, -1.0f, 0.8f, 0.0f);
-	light.Direction.Normalize();
+	if (battle)
+	{
+		constexpr float lampHeight = 110.0f;
+		light.Source = Vector4(0.0f, TableConfig::FIELD_HEIGHT + lampHeight, 0.0f, 1.0f);
+		light.Ambient = Color(0.25f, 0.25f, 0.25f, 1.0f);
+	}
+	else
+	{
+		light.Source = Vector4(0.5f, -1.0f, 0.8f, 0.0f);
+		light.Source.Normalize();
+		light.Ambient = Color(0.2f, 0.2f, 0.2f, 1.0f);
+	}
 	light.Diffuse = Color(1.5f, 1.5f, 1.5f, 1.0f);
-	light.Ambient = Color(0.2f, 0.2f, 0.2f, 1.0f);
 	SetLight(light);
 }
 

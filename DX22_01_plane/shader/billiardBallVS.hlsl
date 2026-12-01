@@ -32,11 +32,13 @@ BILLIARD_PS_IN main(BILLIARD_VS_IN input)
     const float4 localPosition = float4(input.pos, 1.0f);
     output.pos = mul(localPosition, wvp);
 
-    // These six lines reproduce the previous litTextureVS.hlsl lighting.
+    const float3 worldPos = mul(localPosition, World).xyz;
     float4 normal = float4(input.nrm, 0.0f);
     float4 worldNormal = mul(normal, World);
     worldNormal = normalize(worldNormal);
-    float d = -dot(Light.Direction.xyz, worldNormal.xyz);
+    float attenuation;
+    const float3 toLight = DirectionToLight(worldPos, attenuation);
+    float d = dot(toLight, worldNormal.xyz) * attenuation;
     d = saturate(d);
     output.col.xyz = input.col.xyz * d * Light.Diffuse.xyz;
     output.col.xyz += input.col.xyz * Light.Ambient.xyz;
@@ -44,7 +46,7 @@ BILLIARD_PS_IN main(BILLIARD_VS_IN input)
     output.col.a = input.col.a * Material.Diffuse.a;
     output.tex = input.tex;
 
-    output.worldPos = mul(localPosition, World).xyz;
+    output.worldPos = worldPos;
     output.normalWS = worldNormal.xyz;
     return output;
 }

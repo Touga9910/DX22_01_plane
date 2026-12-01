@@ -2,6 +2,7 @@
 
 #include "TableConfig.h"
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <vector>
 
@@ -19,6 +20,7 @@ namespace TableVisualMesh
     constexpr float OuterWidth = TableConfig::TABLE_OUTER_WIDTH * 0.5f;
     constexpr float OuterDepth = TableConfig::TABLE_OUTER_DEPTH * 0.5f;
     constexpr float CushionDepth = 1.6f;
+    constexpr float CushionShoulderHeight = 0.72f;
     constexpr float RailHeight = 0.82f;
     constexpr int CurveSteps = 32;
     constexpr Tint Wood{0.29f, 0.14f, 0.065f};
@@ -183,43 +185,69 @@ namespace TableVisualMesh
         }
     }
 
+    struct CushionSpan
+    {
+        bool alongX;
+        float side;
+        float start, end, startRadius, endRadius;
+
+        Point At(float position, float depth, float y) const
+        {
+            const float cross = side * ((alongX ? HalfDepth : HalfWidth) + depth);
+            return alongX ? Point{position, y, cross} : Point{cross, y, position};
+        }
+
+        Point NoseStart() const { return At(start + startRadius, 0.0f, 0.12f); }
+        Point NoseEnd() const { return At(end - endRadius, 0.0f, 0.12f); }
+    };
+
+    // Share the six spans between the cushion mesh and the felt shadow.
+    inline std::array<CushionSpan, 6> CushionSpans()
+    {
+        std::array<CushionSpan, 6> spans{};
+        std::size_t index = 0;
+        for (bool alongX : {true, false})
+        {
+            const float length = alongX ? HalfWidth : HalfDepth;
+            const int count = alongX ? 2 : 1;
+            for (float side : {-1.0f, 1.0f}) for (int part = 0; part < count; ++part)
+            {
+                const float start = -length + part * length * 2 / count;
+                const float end = start + length * 2 / count;
+                spans[index++] = {alongX, side, start, end,
+                    Radius(alongX ? start : HalfWidth), Radius(alongX ? end : HalfWidth)};
+            }
+        }
+        return spans;
+    }
+
     /// <summary>
     /// ポケットの間をつなぐクッションの面をメッシュに追加する。
     /// </summary>
     inline void BuildCushions(Mesh& mesh)
     {
-        for (bool alongX : {true,false})
+        for (const auto& span : CushionSpans())
         {
-            const float length=alongX ? HalfWidth : HalfDepth;
-            const float field=alongX ? HalfDepth : HalfWidth;
-            const int count=alongX ? 2 : 1;
-            for (float side : {-1.0f,1.0f}) for (int part=0;part<count;++part)
+            const Point inward = span.alongX
+                ? Point{0, 0, -span.side} : Point{-span.side, 0, 0};
+            const Point a = span.NoseStart(), b = span.NoseEnd();
+            const Point c = span.At(span.start + Arc(span.startRadius, 0.45f), 0.45f, CushionShoulderHeight);
+            const Point d = span.At(span.end - Arc(span.endRadius, 0.45f), 0.45f, CushionShoulderHeight);
+            const Point e = span.At(span.start + Arc(span.startRadius, CushionDepth), CushionDepth, RailHeight);
+            const Point f = span.At(span.end - Arc(span.endRadius, CushionDepth), CushionDepth, RailHeight);
+            Quad(mesh, a, b, c, d, Cushion);
+            Quad(mesh, c, d, e, f, Cushion);
+            Quad(mesh, {a.x, -0.08f, a.z}, {b.x, -0.08f, b.z}, a, b, {0.025f, 0.21f, 0.13f}, inward);
+            // Cut jaw faces follow the mouth into the pocket liner.
+            for (bool atEnd : {false, true})
             {
-                const float start=-length+part*length*2/count;
-                const float end=start+length*2/count;
-                const float ra=alongX ? Radius(start) : Radius(HalfWidth);
-                const float rb=alongX ? Radius(end) : Radius(HalfWidth);
-                auto p=[&](float u,float depth,float y) -> Point
-                { return alongX ? Point{u,y,side*(field+depth)} : Point{side*(field+depth),y,u}; };
-                const Point inward=alongX ? Point{0,0,-side} : Point{-side,0,0};
-                const Point a=p(start+ra,0,0.12f), b=p(end-rb,0,0.12f);
-                const Point c=p(start+Arc(ra,0.45f),0.45f,0.72f);
-                const Point d=p(end-Arc(rb,0.45f),0.45f,0.72f);
-                const Point e=p(start+Arc(ra,CushionDepth),CushionDepth,RailHeight);
-                const Point f=p(end-Arc(rb,CushionDepth),CushionDepth,RailHeight);
-                Quad(mesh,a,b,c,d,Cushion);
-                Quad(mesh,c,d,e,f,Cushion);
-                Quad(mesh,p(start+ra,0,-0.08f),p(end-rb,0,-0.08f),a,b,{0.025f,0.21f,0.13f},inward);
-                // Cut jaw faces follow the mouth into the pocket liner.
-                for (bool atEnd : {false,true})
-                {
-                    const Point nose=atEnd?b:a, shoulder=atEnd?d:c, back=atEnd?f:e;
-                    const Point jawFacing=alongX ? Point{atEnd?1.0f:-1.0f,0,0} : Point{0,0,atEnd?1.0f:-1.0f};
-                    Point lowN=nose, lowS=shoulder, lowB=back;
-                    lowN.y=lowS.y=lowB.y=-0.08f;
-                    Quad(mesh,nose,shoulder,lowN,lowS,Rubber,jawFacing);
-                    Quad(mesh,shoulder,back,lowS,lowB,Rubber,jawFacing);
-                }
+                const Point nose = atEnd ? b : a, shoulder = atEnd ? d : c, back = atEnd ? f : e;
+                const float endDirection = atEnd ? 1.0f : -1.0f;
+                const Point jawFacing = span.alongX ? Point{endDirection, 0, 0} : Point{0, 0, endDirection};
+                Point lowN = nose, lowS = shoulder, lowB = back;
+                lowN.y = lowS.y = lowB.y = -0.08f;
+                Quad(mesh, nose, shoulder, lowN, lowS, Rubber, jawFacing);
+                Quad(mesh, shoulder, back, lowS, lowB, Rubber, jawFacing);
             }
         }
     }

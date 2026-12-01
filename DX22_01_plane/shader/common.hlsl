@@ -28,7 +28,7 @@ struct PS_IN
 	float4 col : COLOR0;
 	float2 tex : TEXCOORD0;
 #ifdef FELT_SHADOWS
-    float2 worldXZ : TEXCOORD1;
+    float3 worldPos : TEXCOORD1;
 #endif
 };
 
@@ -36,7 +36,7 @@ struct LIGHT
 {
     bool Enable;        // 使用するか否か
     bool3 Dummy;        // アライメント調整用
-    float4 Direction;   // 方向
+    float4 Source;      // xyz: position (w=1) or ray direction (w=0)
     float4 Diffuse;     // 拡散反射用の光の強さ
     float4 Ambient;     // 環境光用の光の強さ
 };
@@ -44,6 +44,20 @@ struct LIGHT
 cbuffer LightBuffer : register(b3)  //三番目の定数バッファに光源情報
 {
     LIGHT Light;
+}
+
+float3 DirectionToLight(float3 worldPos, out float attenuation)
+{
+    if (Light.Source.w == 0.0f)
+    {
+        attenuation = 1.0f;
+        return -Light.Source.xyz;
+    }
+
+    const float3 direction = normalize(Light.Source.xyz - worldPos);
+    // Relative inverse-square falloff across a surface at the same height.
+    attenuation = direction.y * direction.y;
+    return direction;
 }
 
 struct MATERIAL

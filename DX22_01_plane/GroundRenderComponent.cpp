@@ -36,9 +36,9 @@ namespace
 
         Shader m_Shader;
         bool m_ShaderReady = false;
-        // The first entry holds the count; the rest hold world X/Z,
-        // model radius and inverse squared shadow radius.
-        std::vector<DirectX::XMFLOAT4> m_BallShadows;
+        // Header: ball count, cushion count, cushion falloff width.
+        // Then ball footprints and the endpoints of the six cushion noses.
+        std::vector<DirectX::XMFLOAT4> m_ShadowData;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_ShadowBuffer;
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_ShadowView;
         UINT m_ShadowBufferCount = 0;
@@ -171,8 +171,8 @@ bool FeltBallShadows::Bind(ID3D11DeviceContext* deviceContext)
 /// </summary>
 bool FeltBallShadows::Upload(ID3D11DeviceContext* deviceContext)
 {
-    m_BallShadows.clear();
-    m_BallShadows.emplace_back();
+    m_ShadowData.clear();
+    m_ShadowData.emplace_back();
     GameRuntime::World().ForEachComponent<BallRenderComponent>(
         [this](const BallRenderComponent* render)
         {
@@ -203,25 +203,31 @@ bool FeltBallShadows::Upload(ID3D11DeviceContext* deviceContext)
 
             const Vector3 position = transform->GetPosition();
             const float shadowRadius = modelRadius * kShadowRadiusScale;
-            m_BallShadows.emplace_back(
+            m_ShadowData.emplace_back(
                 position.x, position.z, modelRadius,
                 1.0f / (shadowRadius * shadowRadius));
         });
 
-    const UINT count = static_cast<UINT>(m_BallShadows.size());
-    if (count == 1)
+    static const auto cushions = TableVisualMesh::CushionSpans();
+    const float ballCount = static_cast<float>(m_ShadowData.size() - 1);
+    m_ShadowData.front() = DirectX::XMFLOAT4(
+        ballCount, static_cast<float>(cushions.size()),
+        3.0f * TableVisualMesh::CushionShoulderHeight, 0.0f);
+    for (const auto& cushion : cushions)
     {
-        return false;
+        const auto start = cushion.NoseStart();
+        const auto end = cushion.NoseEnd();
+        m_ShadowData.emplace_back(start.x, start.z, end.x, end.z);
     }
 
-    m_BallShadows.front().x = static_cast<float>(count - 1);
+    const UINT count = static_cast<UINT>(m_ShadowData.size());
     if (m_ShadowBufferCount != count && !CreateBuffer(count))
     {
         return false;
     }
 
     deviceContext->UpdateSubresource(
-        m_ShadowBuffer.Get(), 0, nullptr, m_BallShadows.data(), 0, 0);
+        m_ShadowBuffer.Get(), 0, nullptr, m_ShadowData.data(), 0, 0);
     return true;
 }
 

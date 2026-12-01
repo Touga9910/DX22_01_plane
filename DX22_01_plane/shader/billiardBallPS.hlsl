@@ -27,6 +27,11 @@ float3 StudioReflection(float3 directionWS)
     float t = saturate(directionWS.y * 0.5f + 0.5f);
     float3 ambientRoom = lerp(float3(0.040f, 0.048f, 0.058f),
                               float3(0.16f, 0.19f, 0.23f), t);
+    // In battle the overhead lamp supplies the bright reflection.
+    if (Light.Source.w != 0.0f)
+    {
+        return ambientRoom;
+    }
     float3 keyPanel = normalize(float3(-0.42f, 0.85f, -0.30f));
     float3 fillPanel = normalize(float3(0.67f, 0.71f, 0.22f));
     float key = pow(saturate(dot(directionWS, keyPanel)), 38.0f);
@@ -54,6 +59,14 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
         color = input.col * Material.Diffuse;
     }
 
+    const bool overheadLamp = Light.Source.w != 0.0f;
+    if (overheadLamp)
+    {
+        // Keep the white cue ball below display white before adding the reflection.
+        const float peak = max(color.r, max(color.g, color.b));
+        color.rgb /= 1.0f + 0.80f * max(peak - 0.35f, 0.0f);
+    }
+
     // Desaturate only the lit base color. Highlights and environment
     // reflections are added afterwards, preserving the ball's glossy finish.
     // At full transition: 75% desaturation, 90% base brightness, unchanged alpha.
@@ -66,13 +79,18 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
     float3 N = normalize(input.normalWS);
     float3 V = normalize(Eye.xyz - input.worldPos);
     // Light b3 is bound to both VS and PS by Renderer.
-    float3 L = normalize(-Light.Direction.xyz);
+    float attenuation;
+    float3 L = DirectionToLight(input.worldPos, attenuation);
     float3 H = normalize(L + V);
 
     // Additional white specular: does NOT multiply or darken original color.
-    float highlight = pow(saturate(dot(N, H)), max(4.0f, Params.y));
-    float3 specular = float3(1.0f, 1.0f, 1.0f) *
-        (Params.x * highlight) * saturate(Material.Specular.rgb);
+    const float shininess = overheadLamp ? 0.62f * Params.y : Params.y;
+    float highlight = pow(saturate(dot(N, H)), max(4.0f, shininess));
+    float3 specular = (Params.x * highlight) * saturate(Material.Specular.rgb);
+    if (overheadLamp)
+    {
+        specular *= Light.Diffuse.rgb * attenuation;
+    }
 
     // Additional environment reflection with a small normal-incidence Fresnel.
     float ndv = saturate(dot(N, V));

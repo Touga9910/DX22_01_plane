@@ -13,9 +13,12 @@ PS_IN main(in VS_IN input)
 	wvp = mul(World, View);
 	wvp = mul(wvp, Projection);
     output.pos = mul(input.pos, wvp);
+    const float3 worldPos = mul(input.pos, World).xyz;
 #ifdef FELT_SHADOWS
-    output.worldXZ = mul(input.pos, World).xz;
-#endif
+    // The felt has long triangles. Evaluate the lamp in the pixel shader.
+    output.worldPos = worldPos;
+    output.col.rgb = input.col.rgb;
+#else
 	
 	// 光源を反映した頂点色の計算
 	// 法線ベクトルの変換と正規化を行う
@@ -25,13 +28,16 @@ PS_IN main(in VS_IN input)
     worldNormal = normalize(worldNormal);		//法線ベクトルを正規化
 	
 	// 光源方向と法線ベクトルの内積を計算して拡散光を求める
-    float d = -dot(Light.Direction.xyz, worldNormal.xyz);	//光の方向と法線の内積を計算
+    float attenuation;
+    const float3 toLight = DirectionToLight(worldPos, attenuation);
+    float d = dot(toLight, worldNormal.xyz) * attenuation;	//光の方向と法線の内積を計算
 	
     d = saturate(d);	// dの値を0～１にクランプ
 	
     output.col.xyz = input.col.xyz * d * Light.Diffuse.xyz; // 拡散光の影響を乗算
     output.col.xyz += input.col.xyz * Light.Ambient.xyz; // アンビエント光を加算
     output.col.xyz += Material.Emission.xyz;	// 自己発光色を加算
+#endif
     output.col.a = input.col.a * Material.Diffuse.a; // アルファ値にマテリアルの値をかける
 	
 	// UV座標の受け渡し

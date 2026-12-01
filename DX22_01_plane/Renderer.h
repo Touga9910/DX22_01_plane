@@ -40,7 +40,7 @@ struct LIGHT
 {
 	BOOL Enable;							//光を使うか否かのフラグ
 	BOOL Dummy[3];							//構造体のサイズ調整のため（各型は、自分のサイズの倍数に先頭アドレスを置きたがる）
-	DirectX::SimpleMath::Vector4 Direction;	//平行光源の方向
+	DirectX::SimpleMath::Vector4 Source;	// xyz: position (w=1) or ray direction (w=0)
 	DirectX::SimpleMath::Color Diffuse;		//平行光源の強さと色
 	DirectX::SimpleMath::Color Ambient;		//環境行の強さと色
 };
