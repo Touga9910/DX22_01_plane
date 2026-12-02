@@ -1,6 +1,7 @@
 ﻿#include "BallShotPrediction.h"
 #include "PlayerShieldRules.h"
 #include "AnchorStackRules.h"
+#include "AreaImpactRules.h"
 #include "BallCollisionComponent.h"
 #include "BallComponent.h"
 #include "BallPhysicsComponent.h"
@@ -496,26 +497,16 @@ namespace
 			std::uintptr_t excludedTargetId, int attackDamage, bool suppressed)
 		{
 			if (suppressed) return;
-			if (result.shot.ballId == "player_chain_impact" &&
-				!result.heavyFinisherConsumed)
-			{
-				result.heavyFinisherConsumed = true;
-				const auto finisher = HeavyCollisionRules::ConsumeForFinisher(
+			HeavyCollisionRules::FinisherResult finisher;
+			if (result.shot.ballId == "player_chain_impact" && !result.heavyFinisherConsumed)
+				finisher = HeavyCollisionRules::PreviewFinisher(
 					result.heavyCollisions,
 					result.shotStatus.heavyFinisherDamagePerCollision,
 					result.shotStatus.heavyCollisionConsumeAmount);
-				result.heavyCollisionCount = result.heavyCollisions.stackCount;
-				attackDamage += finisher.bonusDamage;
-			}
+			attackDamage += finisher.bonusDamage;
 			const float radius = playerBall.physics.status.chainImpactRadius;
 			if (radius <= 0.0f || attackDamage <= 0) return;
-			struct Target
-			{
-				Ball* ball = nullptr;
-				float distanceSquared = 0.0f;
-				std::size_t stableOrder = 0;
-			};
-			std::vector<Target> targets;
+			std::vector<AreaImpactRules::Target> targets;
 			for (std::size_t index = 0; index < result.balls.size(); ++index)
 			{
 				Ball& target = result.balls[index];
@@ -525,20 +516,78 @@ namespace
 				offset.y = 0.0f;
 				const float distanceSquared = offset.LengthSquared();
 				if (distanceSquared <= radius * radius)
-					targets.push_back({ &target, distanceSquared, index });
+					targets.push_back({ index, distanceSquared, StableEnemyOrder(index) });
 			}
-			std::sort(targets.begin(), targets.end(),
-				[](const Target& left, const Target& right)
-				{
-					if (left.distanceSquared != right.distanceSquared)
-						return left.distanceSquared < right.distanceSquared;
-					return left.stableOrder < right.stableOrder;
-				});
-			if (targets.size() > 2) targets.resize(2);
-			for (const Target& target : targets)
+			std::sort(targets.begin(), targets.end(), AreaImpactRules::NearerFirst);
+			const auto targetLimit = HeavyCollisionRules::FinisherTargetLimit(finisher);
+			if (targets.size() > targetLimit) targets.resize(targetLimit);
+			int appliedHitCount = 0;
+			for (const auto& target : targets)
 			{
-				Damage(*target.ball, attackDamage, center, false);
-				++result.chainImpactHits;
+				Ball& ball = result.balls[target.index];
+				const int hpBefore = ball.hp;
+				Damage(ball, attackDamage, center, false);
+				const int applied = (std::max)(0, hpBefore - ball.hp);
+				if (applied <= 0) continue;
+				ApplyAreaImpact(ball, center, applied, target.stableOrder);
+				++appliedHitCount;
+			}
+			result.chainImpactHits += appliedHitCount;
+			if (appliedHitCount > 0 && HeavyCollisionRules::IsEffectiveFinisher(finisher))
+			{
+				HeavyCollisionRules::ConsumeForFinisher(result.heavyCollisions,
+					result.shotStatus.heavyFinisherDamagePerCollision,
+					result.shotStatus.heavyCollisionConsumeAmount);
+				result.heavyFinisherConsumed = true;
+				result.heavyCollisionCount = result.heavyCollisions.stackCount;
+			}
+		}
+
+		// Count only enemy components, matching the live world's EnemyBall list;
+		// player/minion insertion must not alter a coincident center's direction.
+		std::size_t StableEnemyOrder(std::size_t ballIndex) const
+		{
+			std::size_t order = 0;
+			for (std::size_t index = 0; index < ballIndex; ++index)
+				if (!result.balls[index].enemyId.empty() || result.balls[index].physics.enemy)
+					++order;
+			return order;
+		}
+
+		void ApplyAreaImpact(Ball& target, const Vector3& center, int applied, std::size_t stableOrder)
+		{
+			if (applied <= 0) return;
+			target.physics.velocity = AreaImpactRules::OutwardVelocity(center,
+				target.physics.position, target.physics.velocity, applied, stableOrder);
+			target.physics.shotMomentum.playerDriven = true;
+		}
+
+		void LaunchPierceMinions()
+		{
+			if (result.shot.ballId != "player_minion_finisher") return;
+			const int effectiveConsume = PierceTraceRules::CalculateEffectiveMinionStackConsume(
+				result.pierceTraces, PierceTraceRules::MaxStackCount, true);
+			const int consumed = effectiveConsume > 0
+				? PierceTraceRules::ConsumeStacks(result.pierceTraces, effectiveConsume) : 0;
+			const auto launches = PierceTraceRules::BuildMinionLaunches(result.pierceTraces,
+				consumed, true, result.shotStatus.radius);
+			for (std::size_t index = 0; index < launches.size(); ++index)
+			{
+				const auto& launch = launches[index];
+				Ball minion;
+				minion.physics.id = (std::numeric_limits<std::uintptr_t>::max)() - index;
+				minion.physics.position = launch.start;
+				minion.physics.velocity = launch.direction * PierceTraceRules::MinionLaunchSpeed;
+				minion.physics.status = result.shotStatus;
+				minion.physics.status.abilities = {};
+				minion.physics.status.attack = launch.attack;
+				minion.physics.status.radius *= launch.radiusScale;
+				minion.physics.status.knockbackTransfer = launch.knockbackMultiplier;
+				minion.physics.minion = true;
+				minion.hp = minion.maxHp = 1;
+				minion.attack = launch.attack;
+				minion.playerSimulation = false;
+				result.balls.push_back(std::move(minion));
 			}
 		}
 
@@ -792,16 +841,16 @@ namespace
 						const auto consumed = ConsumeEnemyAnchors(
 							*targetEnemy, requested);
 						const int aoeDamage = directBonus / 2;
-						if (consumed.consumed >=
-								result.shotStatus.anchorFinisherAoeThreshold &&
-							aoeDamage > 0 &&
-							result.shotStatus.anchorFinisherAoeRadius > 0.0f)
+						if (AreaImpactRules::AnchorAreaReady(consumed.consumed,
+							result.shotStatus.anchorFinisherAoeThreshold, aoeDamage,
+							result.shotStatus.anchorFinisherAoeRadius))
 						{
 							const float radiusSquared =
 								result.shotStatus.anchorFinisherAoeRadius *
 								result.shotStatus.anchorFinisherAoeRadius;
-							for (Ball& other : result.balls)
+							for (std::size_t index = 0; index < result.balls.size(); ++index)
 							{
+								Ball& other = result.balls[index];
 								if (!other.physics.enemy ||
 									other.physics.id == targetEnemy->physics.id ||
 									other.defeated || other.pocketed || !other.active)
@@ -812,8 +861,12 @@ namespace
 									targetEnemy->physics.position;
 								offset.y = 0.0f;
 								if (offset.LengthSquared() <= radiusSquared)
-									Damage(other, aoeDamage,
-										targetEnemy->physics.position, false);
+								{
+									const int hpBefore = other.hp;
+									Damage(other, aoeDamage, targetEnemy->physics.position, false);
+									ApplyAreaImpact(other, targetEnemy->physics.position,
+										(std::max)(0, hpBefore - other.hp), StableEnemyOrder(index));
+								}
 							}
 						}
 					}
@@ -1092,43 +1145,7 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
 				result.cushionCharges, result.crossAxisSupportGeneratedThisShot,
 				result.deckCategories.reflection);
 	}
-	if (result.shot.ballId == "player_minion_finisher")
-	{
-		const bool finisher = true;
-		const int consumeLimit = PierceTraceRules::MaxStackCount;
-		const int effectiveConsume =
-			PierceTraceRules::CalculateEffectiveMinionStackConsume(
-				result.pierceTraces,
-				consumeLimit,
-				finisher);
-		const int consumed = effectiveConsume > 0
-			? PierceTraceRules::ConsumeStacks(
-				result.pierceTraces,
-				effectiveConsume)
-			: 0;
-		const auto launches = PierceTraceRules::BuildMinionLaunches(
-			result.pierceTraces,
-			consumed,
-			finisher);
-		for (std::size_t index = 0; index < launches.size(); ++index)
-		{
-			const auto& launch = launches[index];
-			Ball minion;
-			minion.physics.id = (std::numeric_limits<std::uintptr_t>::max)() - index;
-			minion.physics.position = launch.start;
-			minion.physics.velocity = launch.direction *
-				PierceTraceRules::MinionLaunchSpeed;
-			minion.physics.status = result.shotStatus;
-			minion.physics.status.abilities = {};
-			minion.physics.status.attack = launch.attack;
-			minion.physics.status.knockbackTransfer = launch.knockbackMultiplier;
-			minion.physics.minion = true;
-			minion.hp = minion.maxHp = 1;
-			minion.attack = launch.attack;
-			minion.playerSimulation = false;
-			result.balls.push_back(std::move(minion));
-		}
-	}
+	world.LaunchPierceMinions();
     for (auto* frame : input.tableFrames)
     {
         if (!frame->IsEnabled() || !frame->GetGameObject()->IsActive()) continue;

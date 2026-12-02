@@ -6,14 +6,21 @@
 #include "../IllustratedUi.h"
 #include "../BallCardPresentation.h"
 #include "../PlayerBallData.h"
+#include "../PlayerBallText.h"
 #include "../imgui/imgui_internal.h"
 #include <cassert>
 #include <iostream>
+#include <filesystem>
+#include <algorithm>
+#include <vector>
 
 namespace
 {
     int grayRegions=0,grayIcons=0,details=0,detailHovered=0;
     bool checkFieldBounds=false;
+    struct OfferPlate { ImVec2 lo,hi; float scale; };
+    std::vector<OfferPlate> offerPlates;
+    std::vector<float> iconBottoms;
     ImVec2 detailTermCenter;
     ClearRewardPresentationModel model;
     int pending=-1;
@@ -27,6 +34,9 @@ namespace
         io.AddMousePosEvent(x,y);
         io.AddMouseButtonEvent(button,down);
         grayRegions=grayIcons=0;
+        offerPlates.clear(); iconBottoms.clear();
+        unsigned char* pixels; int width,height;
+        io.Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
         ImGui::NewFrame();
         const auto intent=ClearRewardUi::Draw(model,pending,deck);
         ImGui::Render();
@@ -74,6 +84,57 @@ namespace
         assert(window && window->Active);
         return Click(window->Pos.x+window->WindowPadding.x+50,window->DC.CursorPosPrevLine.y+19);
     }
+
+    // Inspect actual production glyph triangles, rather than duplicating the
+    // row layout. The plate bounds come from the supplied artwork's border.
+    void CheckOfferTextInsidePlates()
+    {
+        assert(offerPlates.size()==3 && iconBottoms.size()==3);
+        const auto* list=ImGui::FindWindowByName("clear_reward_art")->DrawList;
+        const auto white=ImGui::GetDrawListSharedData()->TexUvWhitePixel;
+        float minimumBottomPadding=1000;
+        for(std::size_t card=0;card<offerPlates.size();++card)
+        {
+            const auto& plate=offerPlates[card];
+            struct Line {float top,bottom;};
+            std::vector<Line> triangles;
+            for(const auto& command:list->CmdBuffer)
+                for(unsigned int offset=0;offset<command.ElemCount;offset+=3)
+                {
+                    float left=FLT_MAX,right=-FLT_MAX,top=FLT_MAX,bottom=-FLT_MAX;
+                    bool glyph=false;
+                    for(int k=0;k<3;++k)
+                    {
+                        const auto& v=list->VtxBuffer[list->IdxBuffer[command.IdxOffset+offset+k]+command.VtxOffset];
+                        glyph|=v.uv.x!=white.x || v.uv.y!=white.y;
+                        left=(std::min)(left,v.pos.x);right=(std::max)(right,v.pos.x);
+                        top=(std::min)(top,v.pos.y);bottom=(std::max)(bottom,v.pos.y);
+                    }
+                    if(!glyph || (left+right)*.5f<plate.lo.x || (left+right)*.5f>plate.hi.x ||
+                        top<iconBottoms[card] || top>plate.hi.y+12*plate.scale) continue;
+                    assert(left>=plate.lo.x+10*plate.scale && right<=plate.hi.x-10*plate.scale);
+                    assert(bottom<=plate.hi.y-12*plate.scale);
+                    minimumBottomPadding=(std::min)(minimumBottomPadding,(plate.hi.y-bottom)/plate.scale);
+                    triangles.push_back({top,bottom});
+                }
+            std::sort(triangles.begin(),triangles.end(),[](const Line& a,const Line& b){return a.top<b.top;});
+            std::vector<Line> lines;
+            for(const auto& triangle:triangles)
+            {
+                if(lines.empty() || triangle.top>lines.back().bottom+plate.scale)
+                    lines.push_back(triangle);
+                else lines.back().bottom=(std::max)(lines.back().bottom,triangle.bottom);
+            }
+            assert(lines.size()==4); // name, role, condition, price; no folded line
+            // The source artwork's price tag starts at y440. Keep the
+            // acquisition condition above that baked border as well.
+            assert(lines[2].bottom<=plate.lo.y+(440-235-3)*plate.scale);
+            for(std::size_t i=1;i<lines.size();++i)
+                assert(lines[i].top-lines[i-1].bottom>=3*plate.scale);
+        }
+        std::cout<<"Reward actual glyphs: 4 separated rows/card, bottom padding >= "
+            <<minimumBottomPadding<<" canvas px\n";
+    }
 }
 
 namespace IllustratedUi
@@ -93,6 +154,9 @@ namespace IllustratedUi
     {
         if(checkFieldBounds) assert(lo.x>=200 && lo.y>=150 && hi.x<=1100.01f && hi.y<=825.01f);
         grayRegions+=gray; draw->AddRectFilled(lo,hi,IM_COL32(100,100,100,255));
+        const float scale=(hi.x-lo.x)/362;
+        offerPlates.push_back({ImVec2(lo.x+16*scale,lo.y+18*scale),
+            ImVec2(hi.x-16*scale,hi.y-15*scale),scale});
     }
 }
 namespace BallCardPresentation
@@ -100,7 +164,8 @@ namespace BallCardPresentation
     /// <summary>
     /// グレー表示として要求された球アイコンを数える。
     /// </summary>
-    void DrawBallIcon(const PlayerBallData&,const ImVec2&,const ImVec2&,bool gray) { grayIcons+=gray; }
+    void DrawBallIcon(const PlayerBallData&,const ImVec2& position,const ImVec2& size,bool gray)
+    { grayIcons+=gray; iconBottoms.push_back(position.y+size.y); }
     void DrawBallCardArtwork(const PlayerBallData&, int, const ImVec2&, const ImVec2&, bool) {}
     /// <summary>
     /// 球の詳細画面のテスト表示を描画し、説明項目を操作できる位置を記録する。
@@ -156,6 +221,11 @@ int main()
     ImGui::CreateContext();
     auto& io=ImGui::GetIO();
     io.IniFilename=nullptr; io.DisplaySize=ImVec2(RewardFieldLayout::CanvasWidth,RewardFieldLayout::CanvasHeight); io.DeltaTime=1.0f/60;
+    const auto fontPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/"assets/fonts/BIZUDPGothic-Regular.ttf";
+    const auto fontPathUtf8=fontPath.u8string();
+    io.FontDefault=io.Fonts->AddFontFromFileTTF(reinterpret_cast<const char*>(fontPathUtf8.c_str()),18,
+        nullptr,io.Fonts->GetGlyphRangesJapanese());
+    assert(io.FontDefault);
     unsigned char* pixels=nullptr; int width=0,height=0;
     io.Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
     PlayerBallData balls[3];
@@ -166,6 +236,8 @@ int main()
     balls[0].status.mass = 4.0f;
     balls[0].upgradeTable[0] = balls[0].status;
     balls[0].upgradeTable[0].mass = 5.0f;
+    balls[1].definitionId="player_anchor_finisher"; balls[1].status.anchorFinisherAoeThreshold=5;
+    balls[2].definitionId="player_minion_finisher";
     model.upgradeTargets={{&balls[0],15}};
     for (int i=0;i<3;++i) Frame();
     Frame(320,320); Frame(320,320);
@@ -324,6 +396,27 @@ int main()
     assert(intent.confirm && intent.selectedRewardIndex==2);
     intent=scaledClick(720,874);
     assert(intent.skip && !intent.confirm);
+    checkFieldBounds=false; model.clearRewardChosen=false;
+    for(const auto screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1600,940),ImVec2(1920,1080)})
+    {
+        io.DisplaySize=screen;
+        model.fieldBounds={screen.x*.19f,screen.y*.14f,screen.x*.62f,screen.y*.72f,true};
+        for(const char* id:{"player_standard","player_guard","player_heavy","player_pierce","player_anchor",
+            "player_cushion_charge","player_chain_impact","player_refractive_pierce","player_stop_shield",
+            "player_pierce_finisher","player_ricochet_finisher","player_anchor_finisher","player_collision_boost",
+            "player_lightweight","player_minion_finisher","player_reflection_setup","player_origin_anchor","player_bounce"})
+        {
+            PlayerBallData offer; offer.definitionId=id;
+            offer.status.ricochetStackConsume=6; offer.status.anchorFinisherAoeThreshold=5;
+            offer.status.heavySetupStackConsume=3;
+            const auto condition=PlayerBallText::GetOfferCondition(offer);
+            assert(io.FontDefault->CalcTextSizeA(22,FLT_MAX,0,condition.c_str()).x<=286);
+            assert(io.FontDefault->CalcTextSizeA(22,FLT_MAX,0,PlayerBallText::GetOfferRoles(id)).x<=286);
+            model.newBallOffers={&offer,&offer,&offer};
+            Frame();Frame();
+            CheckOfferTextInsidePlates();
+        }
+    }
     ImGui::DestroyContext();
     std::cout << "Reward order, card gallery, upgrade confirmation, purchase, bonus and skip passed\n";
 }

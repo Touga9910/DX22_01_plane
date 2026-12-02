@@ -341,6 +341,7 @@ public:
 	int GetClearRewardBallCost() const { return 25; }
 	int GetSelectedBallOfferIndex() const;
 	int GetHeldBallOfferIndex() const;
+	float GetBallHandHiddenRatio() const;
 	bool IsShotPreparationInputEnabled() const;
 
 	bool AreAllBallsStopped() const;
@@ -504,7 +505,7 @@ public:
 		int attackDamage,
 		float radius);
 	void NotifyAnchorStopped(EnemyBall* directTarget = nullptr);
-	void NotifyEnemyDefeated(EnemyBall* enemy);
+	void NotifyEnemyDefeated(EnemyBall* enemy, const EnemyDefeatSnapshot& snapshot);
 	int ConsumeBankShotDamageMultiplier();
 	int ConsumePlayerEnemyRelicDamageBonus();
 	int GetPierceMaximumUses() const;

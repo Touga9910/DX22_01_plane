@@ -153,15 +153,18 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         }
         else if (ball)
         {
-            BallCardPresentation::DrawBallIcon(*ball, ui.At(x + 111, 250), ui.Size(108, 108), purchased);
+            BallCardPresentation::DrawBallIcon(*ball, ui.At(x + 123, 244), ui.Size(84, 84), purchased);
             auto* draw = ImGui::GetWindowDrawList();
-            draw->AddRectFilled(ui.At(x + 16, 368), ui.At(x + 314, 414),
+            draw->AddRectFilled(ui.At(x + 16, 330), ui.At(x + 314, 376),
                 purchased ? IM_COL32(92, 92, 92, 255) : IM_COL32(68, 40, 31, 255), 10 * ui.scale);
             const std::string name = std::string(PlayerBallText::GetName(ball->definitionId)) + " +" + std::to_string(ball->upgradeLevel);
-            ui.Text(name.c_str(), x + 22, 371, 286, 40, 26,
+            ui.Text(name.c_str(), x + 22, 333, 286, 40, 26,
                 purchased ? IM_COL32_WHITE : Cream);
+            // Keep both acquisition lines above the price and inside the plate.
+            ui.Text(PlayerBallText::GetOfferRoles(ball->definitionId),x+22,378,286,28,22,Ink);
+            ui.Text(PlayerBallText::GetOfferCondition(*ball).c_str(),x+22,410,286,28,22,Ink);
             const float width = GoldUi::Width(model.rewardBallCost, 38 * ui.scale, 30 * ui.scale);
-            GoldUi::Draw(draw, ui.At(x + 247 - width / (2 * ui.scale), 451), model.rewardBallCost,
+            GoldUi::Draw(draw, ui.At(x + 247 - width / (2 * ui.scale), 465), model.rewardBallCost,
                 38 * ui.scale, 30 * ui.scale, purchased ? IM_COL32(55, 55, 55, 255) : Ink, purchased);
         }
         else ui.Text("候補がありません", x + 24, 360, 282, 48, 25, Ink);

@@ -11,6 +11,7 @@
 #include "../BreakBall.h"
 #include "../Camera.h"
 #include "../EnemyBall.h"
+#include "../EnemyPhaseActionRules.h"
 #include "../GameBattleCommands.h"
 #include "../GameBattleEvents.h"
 #include "../GameBattleView.h"
@@ -39,6 +40,12 @@ namespace
     int physicalContacts=0;
     int liveEnemySynergyContacts=0;
     int currentImpactAttack=1;
+    int defeatNotifications=0;
+    int defeatRewardMoney=0;
+    EnemyActionType observedDefeatAction=EnemyActionType::Wait;
+    int observedDefeatAttack=0;
+    bool observedDefeatCharging=false;
+    EnemyDefeatSnapshot observedDefeatSnapshot{};
 }
 
 GameWorld& GameRuntime::World() { return world; }
@@ -96,7 +103,15 @@ int GameBattleEvents::EnemyEnemySynergyCollision(EnemyBall*,EnemyBall*,const Vec
 }
 PlayerEnemySynergyResult GameBattleEvents::PlayerEnemySynergyCollision(EnemyBall*,const Vector3&) { return {}; }
 void GameBattleEvents::EnemyAbilityStateChanged(const EnemyAbilityStateChangedEvent&) {}
-void GameBattleEvents::EnemyDefeated(EnemyBall*) {}
+void GameBattleEvents::EnemyDefeated(EnemyBall* enemy, const EnemyDefeatSnapshot& snapshot)
+{
+    ++defeatNotifications;
+    defeatRewardMoney += enemy->GetRewardMoney();
+    observedDefeatAction=enemy->GetPlannedAction();
+    observedDefeatAttack=enemy->GetAttack();
+    observedDefeatCharging=enemy->IsCharging();
+    observedDefeatSnapshot=snapshot;
+}
 void GameBattleEvents::EnemyPocketed(EnemyBall*) { std::abort(); }
 void GameBattleEvents::PlayerDirectionChange(const Vector3&) { std::abort(); }
 void GameBattleEvents::PlayerWallCollision(int,const Vector3&,Vector3&) { std::abort(); }
@@ -116,7 +131,7 @@ void GameBattleEvents::BalanceAutoFullHpEnemySurvived() {}
 
 namespace
 {
-    EnemyBall* AddEnemy(const Vector3& position)
+    EnemyBall* AddEnemy(const Vector3& position, bool chargeEnabled=true)
     {
         auto* object=world.Create("collision_test_enemy");
         object->AddComponent<BallStatusComponent>();
@@ -129,6 +144,8 @@ namespace
         EnemyData data;
         data.id="enemy_test";
         data.maxHp=20;
+        data.rewardMoney=7;
+        data.canCharge=chargeEnabled;
         data.status.radius=2.0f;
         data.status.mass=1.0f;
         data.status.restitution=0.8f;
@@ -151,6 +168,12 @@ namespace
         physicalContacts=0;
         liveEnemySynergyContacts=0;
         currentImpactAttack=impactAttack;
+        defeatNotifications=0;
+        defeatRewardMoney=0;
+        observedDefeatAction=EnemyActionType::Wait;
+        observedDefeatAttack=0;
+        observedDefeatCharging=false;
+        observedDefeatSnapshot={};
     }
 
     BallCollisionComponent& CollisionOf(EnemyBall& enemy)
@@ -257,6 +280,93 @@ namespace
         const auto state=CollisionOf(relay).CapturePhysicsBody().shotMomentum;
         assert(!state.playerDriven && !state.defeatedImpactSpent);
     }
+
+    void CheckOnceOnlyDefeatReward(bool pocketFirst)
+    {
+        ResetFixture();
+        auto* enemy=AddEnemy(Vector3::Zero);
+        if (pocketFirst) enemy->Defeat();
+        else enemy->TakeDamage(100);
+        assert(enemy->IsDefeated());
+        assert(defeatNotifications==1 && defeatRewardMoney==7);
+        // Pocketing an already defeated gray ball must not pay a second time.
+        enemy->Defeat();
+        enemy->TakeDamage(100);
+        enemy->RemoveFromFieldAfterPocket();
+        world.RequestDestroy(enemy->GetGameObject());
+        world.RemoveDestroyed();
+        assert(world.GetComponents<EnemyBall>().empty());
+        assert(defeatNotifications==1 && defeatRewardMoney==7);
+    }
+
+    void CheckDefeatIntent(EnemyActionType action, bool directDefeat)
+    {
+        ResetFixture();
+        auto* enemy=AddEnemy(Vector3::Zero);
+        if (action==EnemyActionType::ChargeAttack)
+        {
+            enemy->SetPlannedAction(EnemyActionType::ChargeStart,0,2.5f);
+            enemy->BeginCharge();
+            assert(enemy->IsCharging());
+        }
+        enemy->SetPlannedAction(action,0,2.5f);
+        assert(enemy->GetPlannedAction()==action && enemy->GetAttack()==7);
+        if (directDefeat) enemy->Defeat();
+        else enemy->TakeDamage(100);
+        assert(defeatNotifications==1);
+        assert(observedDefeatSnapshot.plannedAction==action);
+        assert(observedDefeatSnapshot.attack==7);
+        assert(observedDefeatSnapshot.plannedDamageMultiplier==
+            (action==EnemyActionType::ChargeAttack ? 2.5f : 1.0f));
+        assert(observedDefeatSnapshot.charging==(action==EnemyActionType::ChargeAttack));
+        // The telemetry fix must not revive attacks on the actual gray ball.
+        assert(observedDefeatAction==EnemyActionType::Wait);
+        assert(observedDefeatAttack==0 && !observedDefeatCharging);
+        std::cout<<"Defeat snapshot: action="<<ToString(observedDefeatSnapshot.plannedAction)
+            <<", attack="<<observedDefeatSnapshot.attack
+            <<", multiplier="<<observedDefeatSnapshot.plannedDamageMultiplier
+            <<", charging="<<observedDefeatSnapshot.charging<<"; live attack="<<observedDefeatAttack<<"\n";
+    }
+
+    void CheckDefeatModifiedAttack()
+    {
+        ResetFixture();
+        auto* enemy=AddEnemy(Vector3::Zero);
+        enemy->GetGameObject()->GetComponent<BallStatusComponent>()->SetCombatModifiers(4,0);
+        enemy->SetPlannedAction(EnemyActionType::NormalAttack,0,2.5f);
+        assert(enemy->GetAttack()==11);
+        enemy->TakeDamage(100);
+        assert(observedDefeatSnapshot.attack==11);
+        assert(enemy->GetAttack()==0);
+    }
+
+    void CheckPhaseDefeatIntent(int timer, bool chargeEnabled, bool charging, bool stunned,
+        EnemyActionType expectedAction, bool directDefeat)
+    {
+        ResetFixture();
+        auto* enemy=AddEnemy(Vector3::Zero,chargeEnabled);
+        if (charging)
+        {
+            enemy->SetPlannedAction(EnemyActionType::ChargeStart,0,2.0f);
+            enemy->BeginCharge();
+            assert(enemy->IsCharging());
+        }
+        enemy->InitializeAttackTimer(timer);
+        enemy->SetPlannedAction(EnemyActionType::Wait,0,2.0f);
+        if (stunned) enemy->ApplyStun(1);
+        assert(EnemyPhaseActionRules::Preview(enemy->GetPlannedAction(),true,
+            enemy->GetTurnsUntilAttack(),enemy->IsStunned(),enemy->CanUseCharge(),enemy->IsCharging()) == expectedAction);
+        assert(enemy->GetPlannedAction()==EnemyActionType::Wait && enemy->GetTurnsUntilAttack()==timer);
+        if (directDefeat) enemy->Defeat();
+        else enemy->TakeDamage(100);
+        assert(defeatNotifications==1 && observedDefeatSnapshot.plannedAction==EnemyActionType::Wait);
+        assert(observedDefeatSnapshot.turnsUntilAttack==timer);
+        assert(observedDefeatSnapshot.stunned==stunned && observedDefeatSnapshot.chargeEnabled==chargeEnabled);
+        const auto preview=EnemyPhaseActionRules::PreviewDefeat(observedDefeatSnapshot,true,2.0f);
+        assert(preview.plannedAction==expectedAction && preview.attack==7);
+        assert(preview.plannedDamageMultiplier==(expectedAction==EnemyActionType::ChargeAttack ? 2.0f : 1.0f));
+        assert(observedDefeatAction==EnemyActionType::Wait && observedDefeatAttack==0 && !observedDefeatCharging);
+    }
 }
 
 int main()
@@ -277,6 +387,26 @@ int main()
     CheckGrayImpact(false,true,2.0f,1.9f,4,0);
     CheckGrayRelay(false);
     CheckGrayRelay(true);
+    CheckOnceOnlyDefeatReward(false);
+    CheckOnceOnlyDefeatReward(true);
+    for (const bool directDefeat : {false,true})
+    {
+        CheckDefeatIntent(EnemyActionType::NormalAttack,directDefeat);
+        CheckDefeatIntent(EnemyActionType::ChargeStart,directDefeat);
+        CheckDefeatIntent(EnemyActionType::ChargeAttack,directDefeat);
+    }
+    CheckDefeatModifiedAttack();
+    for (const bool directDefeat : {false,true})
+    {
+        CheckPhaseDefeatIntent(1,false,false,false,EnemyActionType::NormalAttack,directDefeat);
+        CheckPhaseDefeatIntent(2,false,false,false,EnemyActionType::Wait,directDefeat);
+        CheckPhaseDefeatIntent(1,true,false,false,EnemyActionType::ChargeStart,directDefeat);
+        CheckPhaseDefeatIntent(2,true,false,false,EnemyActionType::Wait,directDefeat);
+        CheckPhaseDefeatIntent(1,true,true,false,EnemyActionType::ChargeAttack,directDefeat);
+        CheckPhaseDefeatIntent(2,true,true,false,EnemyActionType::Wait,directDefeat);
+        CheckPhaseDefeatIntent(1,false,false,true,EnemyActionType::Wait,directDefeat);
+        CheckPhaseDefeatIntent(1,true,true,true,EnemyActionType::Wait,directDefeat);
+    }
     world.Clear();
-    std::cout<<"PASS: gray impact ownership, physical contacts, relay, shot reset and live-only rewards\n";
+    std::cout<<"PASS: gray impact ownership, physical contacts, relay, shot reset, live-only rewards and defeat snapshots\n";
 }

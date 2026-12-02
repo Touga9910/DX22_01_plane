@@ -1,0 +1,30 @@
+﻿作成日：2026年12月02日
+対象：軸別決着音と全軸の衝突連鎖段階。
+実装前の5文は docs/1202_インフレ演出と連鎖拡張の意図と検証.txt にroot担当が記録済み。本資料はその実装結果を補足する。
+
+音の設計
+重量：低い球の衝撃に短い爆発の胴鳴りを重ねる。貫通：切る空気と鋭い攻撃。反射：間隔が縮む3回の球の跳弾。錨：逆向きの吸引から低い固定音へつなぎ、回収・引き寄せの印象を出す。
+既存のCC0ビリヤード実録WAVとオリジナルのノイズ/共鳴層をオフライン加工した4ファイルを assets/audio/combat/axis_*_finisher.wav に同梱。16bit/48kHz/mono、0.30～0.48秒、正規化ピーク0.76～0.82。通常Initialize(false)でロードし、テスト用生成toneを必要としない。
+素材出典は既存 source/billiard_ball_clack_539854.wav（Za-Games / billiard ball clack / CC0）、既存READMEの来歴を保持。加工元と出力SHA、加工方法はaxis_finisher_manifest.json、再生成はtools/generate_axis_finisher_se.py。
+
+イベント契約・制限
+GameCombatEventBridgeからOnAxisAbilityResolvedへ確定イベントを渡す。AxisFinisherPresentation::TierをVFXと共用し、event.finisherが偽、空発動、回収/移動/盾などの付随通知は決着音にしない。
+有効な重量/貫通/反射/錨ごとに一ショット一回だけ要求する。複数本のミニオン射出でも5本分を重ねない。通常/強化/最高段階は共有Tierに従い、上限内の小さな音量・ピッチ差を付ける。
+既存のmaster SE音量・ミュート、分類別cooldownとvoice上限を保つ。各決着音は分類ごと1voice。global16上限はカテゴリに空きがある場合も検査し、重要な決着音が必要なら低優先度の既存衝突音1本を置換する。前ショットの同カテゴリの音尾が残る場合も追加voiceを作らず置換する。
+
+全軸の連鎖段階
+標準・重量・貫通・反射・錨すべてで、受理済みEnemyEnemy collision episodeのみを1加算する。EnemyDamage通知を追加の連鎖命中として数えない。
+正のepisodeIdはCollisionPresentationRules::AcceptEpisodeで重複/古いIDを除外する。PresentationとAudioで同じ規則を使い、ショット/戦闘開始で記録をreset。ID0は旧fixture互換。
+3/6/10/15のカウンタ・バナー・音を全軸で接続。旧heavy名の内部fieldと設定APIは互換維持。バナーは現在の軸のラベル/色を用い、従来の背景幅に文字を収める。結果表示の後半PrepareShotSummaryは本担当では編集していない。
+
+検証
+素材Python unittest 2件合格：同梱4WAVの形式、非無音、ピーク、始終端fade、相互差とSHA、別一時フォルダで再生成したbytesの一致。
+拡張test_combat_audio_feedbackはMSBuild Debug/x64/CL1でビルド成功、native実行exit0。全5カテゴリの3/6/10/15、episode再配送抑止/reset、有効finisherだけの要求、付随/空発動除外、各軸一ショット一回、次ショット再要求を検証。
+既存の単体fixtureに通常アプリ同様のCOM初期化を補い、実デバイス初期化成功を確認。voice stress device=1 / max_active=16 / preemptions=5。正式素材 device=1 / loaded=15 / missing=0 / axis_played=4 / testToneMode=false。通常4軸音の再生と、満杯時の優先再生/次ショットの同軸置換を実行検証した。
+証跡：logs/day1202/axis_audio_cpp_build.log、axis_audio_cpp_tests_native.log、axis_audio_assets_tests.log。Presentation側の重複規則テストと全体Debug/Release・実機確認はroot担当が統合する。
+ゲーム起動や新規50ラン収集は本担当では行わない。過去の収集ログ・通常セーブ・登録データを変更しない。人間の音量感/気持ちよさの最終判断は試聴を要する。
+
+試聴
+logs/day1202/axis_finisher_preview.wav は重量→貫通→反射→錨の順で、各音の間に0.6秒の無音を置いた比較用ファイル。通常実行は上記4つの単独WAVを使用する。
+
+独立読取レビュー：code_auditがAudioFeedback/CombatAudioRulesのglobal16上限、同カテゴリ再利用と低優先度置換、共通Tier/AcceptEpisode、軸一ショット一回とresetを確認し、具体的不具合なし。レビュー担当は編集・追加実行を行っていない。git diff --checkも指摘なし。

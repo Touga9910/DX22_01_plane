@@ -2,6 +2,7 @@
 // are boundary stubs; clicks, popups, models, and returned intents are real.
 #include "../LoungeServicePresentation.h"
 #include "../PlayerBallData.h"
+#include "../PlayerBallText.h"
 #include "../GameTypes.h"
 #include "../BallCardPresentation.h"
 #include "../IllustratedUi.h"
@@ -15,6 +16,9 @@
 #include <algorithm>
 #include <cassert>
 #include <crtdbg.h>
+#include <cstdio>
+#include <cfloat>
+#include <filesystem>
 #include <iostream>
 #include <utility>
 
@@ -126,6 +130,14 @@ bool GameSceneCommands::RestHeal()
 bool GameSceneCommands::RestUpgradeBall(int index) { applied.emplace_back(5,index); return true; }
 void GameSceneCommands::LeaveRestSite() { applied.emplace_back(6,-1); }
 void GameRuntime::DestroyObject(GameObject*) {}
+void StartFrame()
+{
+    // Match the legacy renderer's pre-frame atlas refresh. Real Japanese
+    // glyphs requested by the scaled Canvas may require another bake.
+    unsigned char* pixels; int width,height;
+    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
+    ImGui::NewFrame();
+}
 /// <summary>
 /// マウス入力を適用した休憩所またはショップの画面を一フレーム描画し、操作結果を返す。
 /// </summary>
@@ -134,7 +146,7 @@ Intent Frame(float x=-100,float y=-100,bool down=false,int button=0)
     galleryCards.clear();
     auto& io=ImGui::GetIO();
     io.AddMousePosEvent(x,y); io.AddMouseButtonEvent(button,down);
-    ImGui::NewFrame();
+    StartFrame();
     const auto intent=atRest?DrawRest(rest,state):useLegacyShopPresentation?DrawShop(shop,state):
         DrawShop(shop,state,shopBallCatalogIndices,pendingCatalogIndex);
     ImGui::Render(); return intent;
@@ -169,6 +181,90 @@ Intent Popup(const char* name,bool confirm)
 }
 namespace
 {
+    void CheckRestModalFontBounds()
+    {
+        const RestModel previousRest=rest;
+        const State previousState=state;
+        const bool previousAtRest=atRest;
+        const ImVec2 previousDisplay=ImGui::GetIO().DisplaySize;
+        atRest=true;
+        // Settings currently offer 1280/1600/1920. The smaller cases retain
+        // the existing 0.6-scale UI coverage and stress a narrow viewport.
+        for (const ImVec2 screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080),
+            ImVec2(1003.2f,564.6f),ImVec2(540,480)})
+        {
+            ImGui::GetIO().DisplaySize=screen;
+            rest={}; state={};
+            rest.hp=40; rest.maxHp=45; rest.healAmount=12; rest.healPercent=25;
+            rest.canHeal=true; rest.availableBenefit=true; rest.bossPreparation=true;
+            state.requestedAction=0;
+            Frame(); Frame(); Frame();
+            const auto* window=ImGui::FindWindowByName("休息の確認###lounge_heal");
+            assert(window&&window->Active&&state.modalOpen);
+            char amount[128],limit[128];
+            std::snprintf(amount,sizeof(amount),"HPを%d回復します（%d → %d / %d）。",
+                ActualRestHealAmount(rest),rest.hp,rest.hp+ActualRestHealAmount(rest),rest.maxHp);
+            std::snprintf(limit,sizeof(limit),"回復上限：最大HPの%d%%（最大%d HP）。",rest.healPercent,rest.healAmount);
+            const char* cost="この休憩所では、ボール強化を選べなくなります。";
+            const float textWidth=(std::max)({ImGui::CalcTextSize(amount).x,
+                ImGui::CalcTextSize(limit).x,ImGui::CalcTextSize(cost).x});
+            const float contentWidth=window->WorkRect.GetWidth();
+            const float buttonRight=window->DC.CursorPosPrevLine.x;
+            const float buttonBottom=window->DC.CursorPosPrevLine.y+window->DC.PrevLineSize.y;
+            std::cout<<"Rest modal font18: screen="<<screen.x<<'x'<<screen.y
+                <<", window="<<window->Size.x<<'x'<<window->Size.y
+                <<", text="<<textWidth<<", content="<<contentWidth
+                <<", button_right="<<buttonRight<<"/"<<window->InnerClipRect.Max.x
+                <<", button_bottom="<<buttonBottom<<"/"<<window->InnerClipRect.Max.y<<std::endl;
+            assert(textWidth<=contentWidth+0.01f);
+            assert(buttonRight<=window->InnerClipRect.Max.x+0.01f);
+            assert(buttonBottom<=window->InnerClipRect.Max.y+0.01f);
+            assert(window->DC.CursorStartPos.x>=window->InnerClipRect.Min.x);
+            assert(window->ScrollMax.y<=0.01f);
+            assert(Popup("休息の確認###lounge_heal",false).action==-1&&!state.modalOpen);
+        }
+        rest=previousRest; state=previousState; atRest=previousAtRest;
+        ImGui::GetIO().DisplaySize=previousDisplay;
+    }
+
+    void CheckRestHealingDisplay()
+    {
+        const RestModel previousRest=rest;
+        const State previousState=state;
+        const bool previousAtRest=atRest;
+        const float previousScale=screenScale;
+        const ImVec2 previousDisplay=ImGui::GetIO().DisplaySize;
+        atRest=true; screenScale=1; state={}; rest={};
+        ImGui::GetIO().DisplaySize={1672,941};
+        rest.hp=40; rest.maxHp=45; rest.healAmount=12; rest.healPercent=25;
+        rest.canHeal=true; rest.availableBenefit=true;
+        assert(ActualRestHealAmount(rest)==5);
+        Frame(); Frame();
+        assert(Click(500,685).action==0);
+        rest.bossPreparation=true;
+        assert(ActualRestHealAmount(rest)==5);
+        Frame(); Frame();
+        assert(Click(500,685).action==-1 && state.modalOpen);
+        Frame(); Frame();
+        StartFrame();
+        ImGui::LogToBuffer();
+        const auto idle=DrawRest(rest,state);
+        const std::string confirmation=GImGui->LogBuffer.c_str();
+        ImGui::LogFinish();
+        ImGui::Render();
+        assert(idle.action==-1);
+        assert(confirmation.find("HPを5回復します（40 → 45 / 45）")!=std::string::npos);
+        assert(confirmation.find("最大12 HP")!=std::string::npos);
+        assert(Popup("休息の確認###lounge_heal",true).action==0);
+        rest.hp=45; rest.canHeal=false;
+        assert(ActualRestHealAmount(rest)==0);
+        assert(Click(500,685).action==-1 && !state.modalOpen);
+        rest.hp=20;
+        assert(ActualRestHealAmount(rest)==12);
+        rest=previousRest; state=previousState; atRest=previousAtRest; screenScale=previousScale;
+        ImGui::GetIO().DisplaySize=previousDisplay;
+    }
+
     void CheckShopStockWithMouse(PlayerBallData* balls)
     {
         const auto countThirdSlotVertices=[]()
@@ -301,7 +397,7 @@ namespace
         auto& io=ImGui::GetIO();
         io.AddMousePosEvent(x,y);
         io.AddMouseButtonEvent(ImGuiMouseButton_Left,down);
-        ImGui::NewFrame();
+        StartFrame();
         scene.Update();
         scene.DrawUI();
         ImGui::Render();
@@ -506,6 +602,13 @@ int main()
     _set_abort_behavior(0,_WRITE_ABORT_MSG|_CALL_REPORTFAULT);
     ImGui::CreateContext(); auto& io=ImGui::GetIO();
     io.IniFilename=nullptr; io.DisplaySize={1672,941}; io.DeltaTime=1.0f/60;
+    const auto fontPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/
+        "assets/fonts/BIZUDPGothic-Regular.ttf";
+    assert(std::filesystem::is_regular_file(fontPath));
+    const auto fontPathUtf8=fontPath.u8string();
+    io.FontDefault=io.Fonts->AddFontFromFileTTF(reinterpret_cast<const char*>(fontPathUtf8.c_str()),18,
+        nullptr,io.Fonts->GetGlyphRangesJapanese());
+    assert(io.FontDefault);
     unsigned char* pixels; int w,h; io.Fonts->GetTexDataAsRGBA32(&pixels,&w,&h);
     PlayerBallData balls[6];
     for(int i=0;i<6;++i)
@@ -517,6 +620,36 @@ int main()
     shopBallCatalogIndices={10,11,12};
     for(auto& b:balls) shop.deck.push_back(&b);
     shop.relics={&RelicCatalog[0],&RelicCatalog[1],&RelicCatalog[2]}; shop.relicOwned={false,false,false};
+    {
+        const auto savedOffers=shop.balls;
+        float widest=0;
+        for(const char* id:{"player_standard","player_guard","player_heavy","player_pierce","player_anchor",
+            "player_cushion_charge","player_chain_impact","player_refractive_pierce","player_stop_shield",
+            "player_pierce_finisher","player_ricochet_finisher","player_anchor_finisher","player_collision_boost",
+            "player_lightweight","player_minion_finisher","player_reflection_setup","player_origin_anchor","player_bounce"})
+        {
+            PlayerBallData offer; offer.definitionId=id;
+            offer.status.ricochetStackConsume=6; offer.status.anchorFinisherAoeThreshold=5;
+            offer.status.heavySetupStackConsume=3;
+            const auto condition=PlayerBallText::GetOfferCondition(offer);
+            assert(!condition.empty());
+            const float roleWidth=io.FontDefault->CalcTextSizeA(20,FLT_MAX,0,PlayerBallText::GetOfferRoles(id)).x;
+            const float conditionWidth=io.FontDefault->CalcTextSizeA(20,FLT_MAX,0,condition.c_str()).x;
+            widest=(std::max)({widest,roleWidth,conditionWidth});
+            assert(roleWidth<=260 && conditionWidth<=260); // one unshrunk line in the production shop plate
+            shop.balls={&offer,&offer,&offer};
+            Frame();Frame(); // production Canvas and hit items, with real Japanese glyphs
+        }
+        PlayerBallData anchor; anchor.definitionId="player_anchor_finisher"; anchor.status.anchorFinisherAoeThreshold=4;
+        assert(PlayerBallText::GetOfferCondition(anchor).find("/4+")!=std::string::npos);
+        assert(std::string(PlayerBallText::GetOfferRoles("player_heavy")).find(reinterpret_cast<const char*>(u8"生成"))!=std::string::npos);
+        assert(std::string(PlayerBallText::GetOfferRoles("player_anchor_finisher")).find(reinterpret_cast<const char*>(u8"決着"))!=std::string::npos);
+        assert(std::string(PlayerBallText::GetOfferRoles("player_stop_shield")).find(reinterpret_cast<const char*>(u8"利用"))!=std::string::npos);
+        shop.balls=savedOffers;
+        std::cout<<"Shop offer role/condition font20: all 18 definitions fit 260px; maximum="<<widest<<"\n";
+    }
+    CheckRestModalFontBounds();
+    CheckRestHealingDisplay();
     CheckShopStockWithMouse(balls);
     useLegacyShopPresentation=true;
     Frame(); Frame();

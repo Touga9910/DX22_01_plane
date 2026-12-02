@@ -27,12 +27,16 @@
 #include "../GamePresentationPrimitives.h"
 #include "../Camera.h"
 #include "../BallCardPresentation.h"
+#include "../BattleReadyPanel.h"
+#include "../BallAbilityReadiness.h"
+#include "../AxisFinisherPresentation.h"
 #include "../input.h"
 #include "../imgui/imgui_internal.h"
 #include "../json/json.hpp"
 #include <cassert>
 #include <crtdbg.h>
 #include <iostream>
+#include <filesystem>
 
 namespace
 {
@@ -40,6 +44,7 @@ namespace
     int requestedOverlay = 0;
     bool expandedOffer = false;
     ImVec2 cardCenter[7];
+    ImVec2 cardPosition[7], cardSize[7];
     int drawnDetails = 0;
     GameWorld emptyWorld;
 }
@@ -77,6 +82,10 @@ void Game::ApplyPlayerStatusTo(PlayerBall*) { assert(false); }
 int Game::GetBallOfferCount() const { return m_RunController->Deck().GetOfferCount(); }
 const PlayerBallData* Game::GetBallOffer(int index) const { return m_RunController->Deck().GetOffer(index); }
 int Game::GetEffectivePlayerBallAttack(const PlayerBallData* ball) const { return ball->status.attack; }
+int Game::GetHeavyCollisionCount() const { return 0; }
+int Game::GetPlayerAnchorStacks() const { return 0; }
+const PierceTraceRules::State& Game::GetPierceTraceState() const { static PierceTraceRules::State state; return state; }
+const CushionChargeRules::State& Game::GetCushionCharges() const { static CushionChargeRules::State state; return state; }
 bool Input::GetKeyTrigger(int key) { return triggeredKey == key; }
 void PlayerBall::CancelShotPreparationInput() { assert(false); }
 
@@ -126,6 +135,8 @@ namespace BallCardPresentation
         const ImVec2& position, const ImVec2& size, bool, bool)
     {
         cardCenter[index] = {position.x + size.x * .5f, position.y + size.y * .5f};
+        cardPosition[index] = position;
+        cardSize[index] = size;
         ImGui::PushID(index);
         ImGui::SetCursorScreenPos(position);
         ImGui::InvisibleButton("ball_card_select", size);
@@ -152,6 +163,8 @@ public:
         auto& io = ImGui::GetIO();
         io.AddMousePosEvent(mouse.x, mouse.y);
         io.AddMouseButtonEvent(button, down);
+        unsigned char* pixels; int width,height;
+        io.Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
         ImGui::NewFrame();
         game.m_GamePresentation->Draw(game);
         game.UpdateBallSelection(delta);
@@ -173,8 +186,174 @@ int main()
     io.IniFilename = nullptr;
     io.DisplaySize = {1280, 900};
     io.DeltaTime = 1.f/60;
+    const auto fontPath = std::filesystem::u8path(__FILE__).parent_path().parent_path() /
+        "assets/fonts/BIZUDPGothic-Regular.ttf";
+    const auto fontPathUtf8 = fontPath.u8string();
+    std::cout << "Japanese font fixture: " << reinterpret_cast<const char*>(fontPathUtf8.c_str()) << std::endl;
+    assert(std::filesystem::is_regular_file(fontPath));
+    io.FontDefault = io.Fonts->AddFontFromFileTTF(reinterpret_cast<const char*>(fontPathUtf8.c_str()), 18.0f,
+        nullptr, io.Fonts->GetGlyphRangesJapanese());
+    assert(io.FontDefault != nullptr);
     unsigned char* pixels; int width, height;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    {
+        assert(PlayerBallText::GetCardRole("player_pierce_finisher")==reinterpret_cast<const char*>(u8"[生成]"));
+        assert(PlayerBallText::GetCardRole("player_ricochet_finisher")==reinterpret_cast<const char*>(u8"[決着]"));
+        assert(PlayerBallText::GetCardRole("player_stop_shield")==reinterpret_cast<const char*>(u8"[利用]"));
+        BallAbilityReadiness::Context context;
+        PlayerBallData ball;
+        ball.definitionId="player_chain_impact";
+        ball.status.heavyCollisionConsumeAmount=5;
+        ball.status.heavyFinisherDamagePerCollision=1;
+        ball.status.chainImpactRadius=12;
+        assert(!BallAbilityReadiness::Evaluate(ball,context).ready);
+        context.heavyStacks=1;
+        assert(BallAbilityReadiness::Evaluate(ball,context).ready);
+        assert(!BallAbilityReadiness::Evaluate(ball,context).overcharged);
+        context.heavyStacks=5;
+        assert(BallAbilityReadiness::Evaluate(ball,context).overcharged && context.heavyStacks==5);
+        ball.definitionId="player_collision_boost"; ball.status.heavySetupStackConsume=3;
+        context.heavyStacks=2; assert(!BallAbilityReadiness::Evaluate(ball,context).ready);
+        context.heavyStacks=3; assert(BallAbilityReadiness::Evaluate(ball,context).ready);
+
+        PierceTraceRules::State pierce;
+        context.pierce=&pierce;
+        ball.definitionId="player_minion_finisher";
+        pierce.stackCount=15;
+        assert(!BallAbilityReadiness::Evaluate(ball,context).ready); // stacks alone cannot launch
+        pierce.traces.resize(3); pierce.stackCount=0;
+        assert(!BallAbilityReadiness::Evaluate(ball,context).ready);
+        for(const auto [stacks,count]: {std::pair{1,1},std::pair{4,2},std::pair{7,3},std::pair{14,3},std::pair{15,5}})
+        {
+            pierce.stackCount=stacks;
+            const auto ability=BallAbilityReadiness::Evaluate(ball,context);
+            assert(ability.ready && ability.hint.find(std::to_string(count))!=std::string::npos);
+            assert(ability.overcharged==(stacks==15));
+            assert(pierce.stackCount==stacks && pierce.traces.size()==3);
+        }
+        pierce.traces.resize(2);
+        assert(!BallAbilityReadiness::Evaluate(ball,context).overcharged);
+        ball.definitionId="player_ricochet_finisher";
+        ball.status.ricochetStackConsume=6; ball.status.pinballCollisionsPerStage=3;
+        context.reflectionStacks=5; assert(!BallAbilityReadiness::Evaluate(ball,context).ready);
+        context.reflectionStacks=6; assert(BallAbilityReadiness::Evaluate(ball,context).ready);
+        ball.definitionId="player_anchor_finisher";
+        ball.status.anchorFinisherAoeThreshold=5; ball.status.anchorFinisherAoeRadius=8;
+        context.livingEnemyMarks={0,4};
+        assert(BallAbilityReadiness::Evaluate(ball,context).ready);
+        assert(BallAbilityReadiness::Evaluate(ball,context).hint.find(reinterpret_cast<const char*>(u8"単体追撃可"))!=std::string::npos);
+        assert(!BallAbilityReadiness::AnchorAreaAvailable(ball,4,0));
+        context.livingEnemyMarks={1};
+        assert(BallAbilityReadiness::Evaluate(ball,context).ready);
+        context.livingEnemyMarks={0};
+        assert(!BallAbilityReadiness::Evaluate(ball,context).ready);
+        context.livingEnemyMarks={0,5};
+        assert(BallAbilityReadiness::Evaluate(ball,context).ready);
+        assert(!BallAbilityReadiness::Evaluate(ball,context).overcharged);
+        context.playerAnchorStacks=5;
+        assert(BallAbilityReadiness::Evaluate(ball,context).overcharged);
+        ball.status.anchorFinisherAoeThreshold=4;
+        assert(BallAbilityReadiness::AnchorAreaAvailable(ball,4,0));
+        assert(!BallAbilityReadiness::AnchorAreaAvailable(ball,3,0));
+        ball.status.anchorFinisherStackConsume=3;
+        assert(!BallAbilityReadiness::AnchorAreaAvailable(ball,9,0)); // consume limit can prevent AoE
+
+        AxisAbilityResolvedEvent event;
+        event.finisher=true; event.action=AxisAbilityAction::AnchorRecovered; event.amount=5;
+        assert(AxisFinisherPresentation::Tier(event)==0);
+        event.action=AxisAbilityAction::HeavyFinisherImpact; event.finisher=false;
+        assert(AxisFinisherPresentation::Tier(event)==0);
+        event.finisher=true;
+        assert(AxisFinisherPresentation::Tier(event)==1);
+        event.enhanced=true; assert(AxisFinisherPresentation::Tier(event)==2);
+        event.affectedCount=3; assert(AxisFinisherPresentation::Tier(event)==3);
+        event.action=AxisAbilityAction::PierceMinionLaunched; event.consumed=14;
+        assert(AxisFinisherPresentation::Tier(event)==2);
+        event.consumed=2;
+        assert(std::string(AxisFinisherPresentation::MinionLaunchLabel(event))==reinterpret_cast<const char*>(u8"強化ミニオン 発進"));
+        event.consumed=PierceTraceRules::FirstOverchargeStack-1;
+        assert(std::string(AxisFinisherPresentation::MinionLaunchLabel(event)).find("OVERCHARGE")==std::string::npos);
+        event.consumed=PierceTraceRules::FirstOverchargeStack;
+        assert(std::string(AxisFinisherPresentation::MinionLaunchLabel(event))=="PIERCE OVERCHARGE");
+        event.consumed=15; event.affectedCount=5;
+        assert(AxisFinisherPresentation::Tier(event)==3);
+        event.amount=event.consumed=event.affectedCount=event.appliedDamage=0;
+        assert(AxisFinisherPresentation::Tier(event)==0);
+        std::cout<<"Readiness: partial/full heavy, effective launches 0/1/2/3/5, reflection 5/6, enemy marks 3/4/5 and finisher tiers passed.\n";
+    }
+
+    // Exercise the production badge and the same ImGui card hit item. The
+    // custom drawing must neither cover name/description regions nor steal a click.
+    for(const ImVec2 screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080)})
+    for(int count:{5,7})
+    {
+        io.DisplaySize=screen;
+        GamePresentation presentation;
+        PlayerBallData ball;
+        BallSelectionPresentationModel model;
+        model.offers.assign(count,&ball); model.effectiveAttacks.assign(count,2);
+        model.abilityHints.assign(count,reinterpret_cast<const char*>(u8"重量5/5 命中+周囲敵"));
+        model.abilityReady.assign(count,true); model.abilityOvercharged.assign(count,true);
+        model.selectedOfferIndex=1;
+        const auto frame=[&](ImVec2 mouse=ImVec2(-100,-100),bool down=false) {
+            io.AddMousePosEvent(mouse.x,mouse.y); io.AddMouseButtonEvent(0,down);
+            io.Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
+            ImGui::NewFrame(); auto result=presentation.DrawBallSelection(model); ImGui::Render(); return result;
+        };
+        frame();frame();
+        for(const char* hint:{reinterpret_cast<const char*>(u8"重量5/5 命中+周囲敵"),
+            reinterpret_cast<const char*>(u8"反射6/6 命中→跳弾"),reinterpret_cast<const char*>(u8"印5+敵 命中→範囲"),
+            reinterpret_cast<const char*>(u8"射出5体 痕3/蓄15"),reinterpret_cast<const char*>(u8"印4 単体追撃可/範囲5")})
+        {
+            const auto badge=BallAbilityReadiness::LayoutBadge(cardPosition[0],cardSize[0],hint);
+            const float measured=io.FontDefault->CalcTextSizeA(badge.fontSize,FLT_MAX,0,hint).x;
+            assert(badge.minimum.y>cardPosition[0].y+cardSize[0].y*.28f);
+            assert(badge.maximum.y<cardPosition[0].y+cardSize[0].y*.535f);
+            assert(measured<=badge.maximum.x-badge.minimum.x-8+.01f && badge.fontSize>=9);
+        }
+        const auto badge=BallAbilityReadiness::LayoutBadge(cardPosition[0],cardSize[0],model.abilityHints[0].c_str());
+        const ImVec2 click((badge.minimum.x+badge.maximum.x)*.5f,(badge.minimum.y+badge.maximum.y)*.5f);
+        frame(click);const auto selected=frame(click,true);frame(click);
+        assert(selected.confirmSelection && selected.selectionChanged && selected.selectedOfferIndex==0);
+        frame();
+    }
+    // The real Japanese font exposed clipping in the old fixed-width, single
+    // line ready panel. Verify all shipped names and the narrow two-line path.
+    for (const ImVec2 screen : {ImVec2(1280,720), ImVec2(1600,900),
+        ImVec2(1920,1080), ImVec2(540,480)})
+    {
+        io.DisplaySize = screen;
+        ImGui::NewFrame();
+        auto* viewport = ImGui::GetMainViewport();
+        for (const char* id : {"player_standard", "player_guard", "player_heavy", "player_pierce",
+            "player_bounce", "player_anchor", "player_cushion_charge", "player_chain_impact",
+            "player_refractive_pierce", "player_stop_shield", "player_pierce_finisher",
+            "player_ricochet_finisher", "player_anchor_finisher", "player_collision_boost",
+            "player_lightweight", "player_minion_finisher", "player_reflection_setup", "player_origin_anchor"})
+        {
+            PlayerBallData ball;
+            ball.definitionId = id;
+            ball.upgradeLevel = 2;
+            const auto panel = BattleReadyPanelLayout::Calculate(viewport, &ball);
+            const float titleWidth = ImGui::CalcTextSize(panel.title).x;
+            const float hintWidth = ImGui::CalcTextSize(BattleReadyPanelLayout::Hint()).x;
+            const float contentWidth = panel.size.x - BattleReadyPanelLayout::Padding().x * 2;
+            assert(titleWidth <= contentWidth && hintWidth <= contentWidth);
+            if (!panel.hintOnNewLine)
+                assert(titleWidth + ImGui::GetStyle().ItemSpacing.x + hintWidth <= contentWidth + .01f);
+            const float textHeight = ImGui::GetTextLineHeight() * (panel.hintOnNewLine ? 2 : 1) +
+                (panel.hintOnNewLine ? ImGui::GetStyle().ItemSpacing.y : 0);
+            assert(textHeight + BattleReadyPanelLayout::Padding().y * 2 <= panel.size.y);
+            const float pileInset = BattleViewportLayout::CalculatePileHeight(screen.y) + 32;
+            assert(panel.position.x >= viewport->WorkPos.x + pileInset);
+            assert(panel.position.x + panel.size.x <= viewport->WorkPos.x + screen.x - pileInset);
+            assert(panel.position.y + panel.size.y <= viewport->WorkPos.y + screen.y - 16);
+            if (screen.x == 540 && ball.definitionId == "player_reflection_setup")
+                assert(panel.hintOnNewLine);
+        }
+        ImGui::Render();
+    }
+    io.DisplaySize = {1280, 900};
     {
         Game game;
         assert(GameDebugHost::Begin(game));

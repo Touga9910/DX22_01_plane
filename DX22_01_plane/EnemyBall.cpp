@@ -328,6 +328,7 @@ void EnemyBall::Defeat()
         return;
     }
 
+    const EnemyDefeatSnapshot defeatSnapshot = CaptureDefeatSnapshot();
     const Vector3 velocity = m_Ball->GetMutableVelocity();
     const Vector3 acceleration = m_Ball->GetMutableAcceleration();
     m_Ball->Defeat();
@@ -335,13 +336,22 @@ void EnemyBall::Defeat()
     // Enemy corpses stay on the table, so preserve the exact physical state.
     m_Ball->GetMutableVelocity() = velocity;
     m_Ball->GetMutableAcceleration() = acceleration;
-    CompleteDefeatTransition();
+    CompleteDefeatTransition(defeatSnapshot);
+}
+
+/// <summary>
+/// 撃破処理で失われる行動予定と攻撃値を、変更前の値から保存する。
+/// </summary>
+EnemyDefeatSnapshot EnemyBall::CaptureDefeatSnapshot() const
+{
+    return { GetPlannedAction(), GetAttack(), GetPlannedDamageMultiplier(), IsCharging(),
+        GetTurnsUntilAttack(), CanUseCharge(), IsStunned() };
 }
 
 /// <summary>
 /// 未処理の撃破に対して行動や状態効果を解除し、撃破を通知して他の敵の盤面能力を再評価する。
 /// </summary>
-void EnemyBall::CompleteDefeatTransition()
+void EnemyBall::CompleteDefeatTransition(const EnemyDefeatSnapshot& snapshot)
 {
     if (m_Ball == nullptr || !m_Ball->IsDefeated() || m_DefeatProcessed)
     {
@@ -371,7 +381,7 @@ void EnemyBall::CompleteDefeatTransition()
     m_NuisanceWarningVisible = false;
     DestroyNuisanceBall();
 
-    GameBattleEvents::EnemyDefeated(this);
+    GameBattleEvents::EnemyDefeated(this, snapshot);
 
     // Remove this ball as a protection/swarm source immediately. The ball
     // itself remains in the physics world and is still refreshed by rendering.
@@ -512,6 +522,7 @@ void EnemyBall::TakeDamage(
 	{
 		return;
 	}
+	const EnemyDefeatSnapshot defeatSnapshot = CaptureDefeatSnapshot();
 	const int hpBefore = m_Ball->GetHP();
 	const bool wasDefeated = m_Ball->IsDefeated();
 	const Vector3 collisionVelocity =
@@ -552,7 +563,7 @@ void EnemyBall::TakeDamage(
 	{
 		m_Ball->GetMutableVelocity() = collisionVelocity;
 		m_Ball->GetMutableAcceleration() = collisionAcceleration;
-		CompleteDefeatTransition();
+		CompleteDefeatTransition(defeatSnapshot);
 	}
 
 	BalanceLogger::GetInstance().RecordEnemyDamage(

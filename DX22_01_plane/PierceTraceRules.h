@@ -3,6 +3,7 @@
 #include "SimpleMath.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <unordered_set>
 #include <vector>
@@ -13,6 +14,7 @@ namespace PierceTraceRules
 
 	static constexpr std::size_t MaxTraceCount = 3;
 	static constexpr int MaxStackCount = 15;
+	static constexpr int FirstOverchargeStack = 10;
 	static constexpr float MinionLaunchSpeed = 5.0f;
 	static constexpr int MinionBaseAttack = 1;
 	static constexpr float MinionKnockbackUpgrade = 1.5f;
@@ -42,6 +44,7 @@ namespace PierceTraceRules
 		Vector3 direction = Vector3::UnitZ;
 		int attack = MinionBaseAttack;
 		float knockbackMultiplier = 1.0f;
+		float radiusScale = 1.0f;
 	};
 
 	/// <summary>
@@ -113,7 +116,7 @@ namespace PierceTraceRules
 			// two traces from 12 and 13, and three from 14 and 15.
 			for (int index = 0; index < traceCount; ++index)
 			{
-				const int attackThreshold = 10 + index * 2;
+				const int attackThreshold = FirstOverchargeStack + index * 2;
 				const int knockbackThreshold = attackThreshold + 1;
 				if (available >= attackThreshold) useful = attackThreshold;
 				if (available >= knockbackThreshold) useful = knockbackThreshold;
@@ -138,7 +141,8 @@ namespace PierceTraceRules
 	inline std::vector<MinionLaunch> BuildMinionLaunches(
 		const State& state,
 		int consumedStacks,
-		bool finisher)
+		bool finisher,
+		float launchRadius = 2.4f)
 	{
 		std::vector<MinionLaunch> launches;
 		const int launchCount = static_cast<int>(MinionLaunchCount(state, consumedStacks));
@@ -155,11 +159,35 @@ namespace PierceTraceRules
 			if (consumedStacks >= creationStack + 2)
 				launch.knockbackMultiplier *= MinionKnockbackUpgrade;
 
-			if (finisher && consumedStacks >= 10 + minionIndex * 2)
+			if (finisher && consumedStacks >= FirstOverchargeStack + minionIndex * 2)
 				++launch.attack;
-			if (finisher && consumedStacks >= 11 + minionIndex * 2)
+			if (finisher && consumedStacks >= FirstOverchargeStack + 1 + minionIndex * 2)
 				launch.knockbackMultiplier *= MinionOverchargeKnockbackUpgrade;
 			launches.push_back(launch);
+		}
+		if (finisher && consumedStacks == MaxStackCount &&
+			state.traces.size() >= MaxTraceCount)
+		{
+			const Trace& newest = state.traces.back();
+			Vector3 forward = newest.direction;
+			forward.y = 0.0f;
+			if (forward.LengthSquared() > 0.000001f)
+			{
+				forward.Normalize();
+				const Vector3 side(forward.z, 0.0f, -forward.x);
+				const float radius = std::isfinite(launchRadius) && launchRadius > 0.0f
+					? launchRadius : 2.4f;
+				for (float sign : {-1.0f, 1.0f})
+				{
+					MinionLaunch branch;
+					branch.radiusScale = 0.6f;
+					branch.start = newest.start + side *
+						(sign * (radius * (1.0f + branch.radiusScale) + 0.1f));
+					// Fixed +/-12 degree split, independent of enemy positions.
+					branch.direction = forward * 0.9781476f + side * (sign * 0.2079117f);
+					launches.push_back(branch);
+				}
+			}
 		}
 		return launches;
 	}

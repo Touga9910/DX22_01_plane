@@ -16,6 +16,10 @@ enum class CombatSeCategory
 	WallImpact,
     PlayerHurt,
     ShieldBlock,
+	HeavyFinisher,
+	PierceFinisher,
+	ReflectionFinisher,
+	AnchorFinisher,
 	Count,
 };
 
@@ -63,6 +67,10 @@ public:
 		{ 0.045f, 0.45f, 0.16f, 0.62f, 1.05f, 1.01f, 0.98f, 2, 25 },
         { 0.04f, 0.85f, 0.6f, 1.0f, 1, 1, 1, 2, 100 },
         { 0.04f, 0.72f, 0.5f, 0.9f, 1, 1, 1, 2, 100 },
+		{ 0.08f, 0.88f, 0.72f, 0.94f, 1, 1, 1, 1, 120 },
+		{ 0.08f, 0.80f, 0.64f, 0.86f, 1, 1, 1, 1, 120 },
+		{ 0.08f, 0.82f, 0.66f, 0.88f, 1, 1, 1, 1, 120 },
+		{ 0.08f, 0.84f, 0.68f, 0.90f, 1, 1, 1, 1, 120 },
 	}};
 
 	/// <summary>
@@ -189,6 +197,10 @@ public:
 		case CombatSeCategory::WallImpact: return "wall_impact";
         case CombatSeCategory::PlayerHurt: return "player_hurt";
         case CombatSeCategory::ShieldBlock: return "shield_block";
+		case CombatSeCategory::HeavyFinisher: return "heavy_finisher";
+		case CombatSeCategory::PierceFinisher: return "pierce_finisher";
+		case CombatSeCategory::ReflectionFinisher: return "reflection_finisher";
+		case CombatSeCategory::AnchorFinisher: return "anchor_finisher";
 		default: return "unknown";
 		}
 	}

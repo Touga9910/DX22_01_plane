@@ -6,6 +6,11 @@
 #include "GameRuntimeState.h"
 #include "GameWorld.h"
 #include "EnemyBall.h"
+#include "PlayerBall.h"
+#include "GameObject.h"
+#include "BattleHudReservations.h"
+#include "BattleReadyPanel.h"
+#include "ShotResultPresentation.h"
 #include "GameUi.h"
 #include "imgui/imgui.h"
 
@@ -27,6 +32,8 @@ using namespace GamePresentationPrimitives;
 /// </summary>
 void GamePresentation::DrawFeedback(Game& game)
 {
+	PrepareShotSummary(game);
+	PrepareTutorialMessage(game);
 	DrawScreenFlashes(game);
 	DrawWorldFeedback(game);
 	DrawHeavyChainBanner(game);
@@ -145,7 +152,7 @@ void GamePresentation::DrawWorldFeedback(Game& game)
 }
 
 /// <summary>
-/// 重量系の衝突連鎖数と到達した段階をバナーに描画する。
+/// 現在の球の軸色で、衝突連鎖数と到達した段階をバナーに描画する。
 /// </summary>
 void GamePresentation::DrawHeavyChainBanner(Game& game)
 {
@@ -158,13 +165,29 @@ void GamePresentation::DrawHeavyChainBanner(Game& game)
 	{
 		const int tier = CollisionPresentationRules::ChainTier(
 			m_HeavyPhysicsChainCount);
-		const ImU32 colors[5] = {
-			IM_COL32(205, 238, 255, 255),
-			IM_COL32(255, 224, 92, 255),
-			IM_COL32(255, 154, 58, 255),
-			IM_COL32(255, 178, 38, 255),
-			IM_COL32(255, 238, 150, 255),
-		};
+		const char* axisLabel = "STD";
+		ImVec4 axisColor(0.72f, 0.86f, 1.0f, 1.0f);
+		switch (static_cast<BallCategory>(m_CurrentShotBallCategory))
+		{
+		case BallCategory::Heavy:
+			axisLabel = "HEAVY"; axisColor = ImVec4(1.0f, 0.64f, 0.16f, 1.0f); break;
+		case BallCategory::Pierce:
+			axisLabel = "PIERCE"; axisColor = ImVec4(0.24f, 0.88f, 1.0f, 1.0f); break;
+		case BallCategory::Bounce:
+			axisLabel = "BOUNCE"; axisColor = ImVec4(0.88f, 0.48f, 1.0f, 1.0f); break;
+		case BallCategory::Anchor:
+			axisLabel = "ANCHOR"; axisColor = ImVec4(0.30f, 1.0f, 0.65f, 1.0f); break;
+		default: break;
+		}
+		ImU32 colors[5]{};
+		for (int index = 0; index < 5; ++index)
+		{
+			const float white = 0.10f * static_cast<float>(index);
+			colors[index] = ImGui::ColorConvertFloat4ToU32(ImVec4(
+				axisColor.x + (1.0f - axisColor.x) * white,
+				axisColor.y + (1.0f - axisColor.y) * white,
+				axisColor.z + (1.0f - axisColor.z) * white, 1.0f));
+		}
 		const float progress = 1.0f -
 			m_HeavyChainDisplayLifetime / m_HeavyChainDisplayTotalLifetime;
 		const float intro = std::clamp(progress / 0.22f, 0.0f, 1.0f);
@@ -180,21 +203,26 @@ void GamePresentation::DrawHeavyChainBanner(Game& game)
 			0.0f,
 			1.0f);
 		const std::string chainText =
-			"CHAIN " + std::to_string(m_HeavyPhysicsChainCount);
+			std::string(axisLabel) + " CHAIN " + std::to_string(m_HeavyPhysicsChainCount);
 		ImFont* font = ImGui::GetFont();
-		const float fontSize = ImGui::GetFontSize() * scale;
-		const ImVec2 size = font->CalcTextSizeA(
+		float fontSize = ImGui::GetFontSize() * scale;
+		ImVec2 size = font->CalcTextSizeA(
 			fontSize,
 			FLT_MAX,
 			0.0f,
 			chainText.c_str());
+		const float bannerWidth = tier >= 3 ? 360.0f : tier == 2 ? 320.0f : 276.0f;
+		if (size.x > bannerWidth - 44.0f)
+		{
+			fontSize *= (bannerWidth - 44.0f) / size.x;
+			size = font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, chainText.c_str());
+		}
 		const bool avoidDebugWindow = (game.IsDebugMode() && !game.IsStagePracticeMode()) || GameUi::showDebugger;
 		const float centerX = avoidDebugWindow
 			? viewport->Pos.x + viewport->Size.x * 0.405f
 			: viewport->Pos.x + viewport->Size.x * 0.5f;
 		const float centerY = viewport->Pos.y +
 			(avoidDebugWindow ? 108.0f : 88.0f);
-		const float bannerWidth = tier >= 3 ? 360.0f : tier == 2 ? 320.0f : 276.0f;
 		const float bannerHeight = tier >= 3 ? 62.0f : 56.0f;
 		const ImVec2 bannerMinimum(
 			centerX - bannerWidth * 0.5f,
@@ -310,6 +338,7 @@ void GamePresentation::DrawHeavyChainBanner(Game& game)
 /// </summary>
 void GamePresentation::DrawMultiDefeatBanner(Game& game)
 {
+	m_MultiDefeatFrameVisible = false;
 	ImDrawList* foreground = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
 	const ImGuiViewport* viewport = ImGui::GetMainViewport();
 
@@ -318,10 +347,10 @@ void GamePresentation::DrawMultiDefeatBanner(Game& game)
 		game.IsMultiDefeatEffectsEnabled())
 	{
 		const bool avoidDebugWindow = (game.IsDebugMode() && !game.IsStagePracticeMode()) || GameUi::showDebugger;
-		const float centerX = avoidDebugWindow
+		float centerX = avoidDebugWindow
 			? viewport->Pos.x + viewport->Size.x * 0.70f
 			: viewport->Pos.x + viewport->Size.x * 0.5f;
-		const float centerY = viewport->Pos.y +
+		float centerY = viewport->Pos.y +
 			(avoidDebugWindow ? 250.0f :
 				(m_HeavyChainDisplayLifetime > 0.0f ? 154.0f : 94.0f));
 		const float elapsed = (std::max)(
@@ -364,6 +393,39 @@ void GamePresentation::DrawMultiDefeatBanner(Game& game)
 			text.c_str());
 		const float width = (std::max)(252.0f, textSize.x + 82.0f);
 		const float halfHeight = 23.0f * popScale;
+		std::optional<ImVec4> readyRegion;
+		if (game.IsShotPreparationInputEnabled())
+		{
+			const auto ready = BattleReadyPanelLayout::Calculate(viewport,
+				game.GetBallOffer(game.GetSelectedBallOfferIndex()));
+			if (ready.size.x > 0 && ready.size.y > 0)
+				readyRegion = ImVec4(ready.position.x,ready.position.y,
+					ready.position.x+ready.size.x,ready.position.y+ready.size.y);
+		}
+		auto reserved = BattleHudReservations::Calculate(viewport->WorkPos,viewport->WorkSize,
+			game.GetBallOfferCount(),game.GetBallHandHiddenRatio(),readyRegion);
+		if (m_ShotSummaryVisible)
+			reserved.emplace_back(m_ShotSummaryBounds[0],m_ShotSummaryBounds[1],
+				m_ShotSummaryBounds[2],m_ShotSummaryBounds[3]);
+		if (m_TutorialMessageFrame.visible)
+		{
+			const auto& box = m_TutorialMessageFrame.bounds;
+			reserved.emplace_back(box[0],box[1],box[2],box[3]);
+		}
+		const auto battleLayout = BattleViewportLayout::Calculate(viewport->WorkSize.x,viewport->WorkSize.y);
+		const EnemyInfoLayout::BodyRegions empty;
+		EnemyInfoLayout layout(viewport->WorkPos,viewport->WorkSize,
+			viewport->WorkPos.y+battleLayout.stageTop,empty,reserved);
+		// Include the 34px side strokes and their thickness in the visual bounds.
+		const ImVec2 visualSize(width+72.0f,halfHeight*2.0f+4.0f);
+		const auto placement = layout.Resolve({centerX-visualSize.x*.5f,centerY-visualSize.y*.5f},
+			visualSize.x,visualSize.y,false,0,{centerX,centerY},0);
+		if (placement.hidden) return;
+		m_MultiDefeatFrameBounds = {placement.position.x, placement.position.y,
+			placement.position.x + visualSize.x, placement.position.y + visualSize.y};
+		m_MultiDefeatFrameVisible = true;
+		centerX = placement.position.x+visualSize.x*.5f;
+		centerY = placement.position.y+visualSize.y*.5f;
 		const ImVec2 minimum(centerX - width * 0.5f, centerY - halfHeight);
 		const ImVec2 maximum(centerX + width * 0.5f, centerY + halfHeight);
 		foreground->AddRectFilled(
@@ -437,6 +499,21 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 		});
 	std::vector<ImVec4> placedFeedbackRectangles;
 	placedFeedbackRectangles.reserve(m_Feedback.size() + 16);
+	std::vector<ImVec4> protectedHud;
+	if (IsBattleScene(game))
+	{
+		std::optional<ImVec4> readyRegion;
+		if (game.IsShotPreparationInputEnabled())
+		{
+			const auto ready = BattleReadyPanelLayout::Calculate(viewport,
+				game.GetBallOffer(game.GetSelectedBallOfferIndex()));
+			if (ready.size.x > 0.0f && ready.size.y > 0.0f)
+				readyRegion = ImVec4(ready.position.x, ready.position.y,
+					ready.position.x + ready.size.x, ready.position.y + ready.size.y);
+		}
+		protectedHud = BattleHudReservations::Calculate(viewport->WorkPos, viewport->WorkSize,
+			game.GetBallOfferCount(), game.GetBallHandHiddenRatio(), readyRegion);
+	}
 	if (m_HeavyChainDisplayLifetime > 0.0f &&
 		CollisionPresentationRules::ChainTier(m_HeavyPhysicsChainCount) >= 2)
 	{
@@ -452,29 +529,19 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 			protectedCenterX + 205.0f,
 			protectedCenterY + 52.0f);
 	}
-	if (m_MultiDefeatDisplayLifetime > 0.0f &&
-		m_CurrentShotDefeatCount >= 2)
+	if (m_MultiDefeatFrameVisible)
+		protectedHud.emplace_back(m_MultiDefeatFrameBounds[0], m_MultiDefeatFrameBounds[1],
+			m_MultiDefeatFrameBounds[2], m_MultiDefeatFrameBounds[3]);
+	if (m_ShotSummaryVisible)
 	{
-		const bool avoidDebugWindow = (game.IsDebugMode() && !game.IsStagePracticeMode()) || GameUi::showDebugger;
-		const float centerX = avoidDebugWindow
-			? viewport->Pos.x + viewport->Size.x * 0.70f
-			: viewport->Pos.x + viewport->Size.x * 0.5f;
-		const float centerY = viewport->Pos.y +
-			(avoidDebugWindow ? 250.0f :
-				(m_HeavyChainDisplayLifetime > 0.0f ? 154.0f : 94.0f));
-		placedFeedbackRectangles.emplace_back(
-			centerX - 178.0f,
-			centerY - 30.0f,
-			centerX + 178.0f,
-			centerY + 30.0f);
+		protectedHud.emplace_back(
+			m_ShotSummaryBounds[0], m_ShotSummaryBounds[1],
+			m_ShotSummaryBounds[2], m_ShotSummaryBounds[3]);
 	}
-	if (m_HitSummaryLifetime > 0.0f)
+	if (m_TutorialMessageFrame.visible)
 	{
-		placedFeedbackRectangles.emplace_back(
-			viewport->Pos.x + viewport->Size.x - 400.0f,
-			viewport->Pos.y + 264.0f,
-			viewport->Pos.x + viewport->Size.x - 18.0f,
-			viewport->Pos.y + 360.0f);
+		const auto& box = m_TutorialMessageFrame.bounds;
+		protectedHud.emplace_back(box[0], box[1], box[2], box[3]);
 	}
 	for (const EnemyBall* enemy :
 		GameRuntime::World().GetComponents<EnemyBall>())
@@ -496,28 +563,6 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 			center.x + 108.0f,
 			center.y + radius + 108.0f);
 	}
-	const std::array<ImVec2, 24> feedbackOffsets = {
-		ImVec2(0.0f, 0.0f),
-		ImVec2(-34.0f, -26.0f), ImVec2(34.0f, -26.0f),
-		ImVec2(-62.0f, -10.0f), ImVec2(62.0f, -10.0f),
-		ImVec2(-42.0f, 28.0f), ImVec2(42.0f, 28.0f),
-		ImVec2(0.0f, 46.0f),
-		ImVec2(-78.0f, 34.0f), ImVec2(78.0f, 34.0f),
-		ImVec2(-96.0f, 0.0f), ImVec2(96.0f, 0.0f),
-		ImVec2(-72.0f, 68.0f), ImVec2(72.0f, 68.0f),
-		ImVec2(0.0f, 76.0f),
-		ImVec2(-108.0f, 58.0f), ImVec2(108.0f, 58.0f),
-		ImVec2(-120.0f, 18.0f), ImVec2(120.0f, 18.0f),
-		ImVec2(-45.0f, 98.0f), ImVec2(45.0f, 98.0f),
-		ImVec2(0.0f, 112.0f),
-		ImVec2(-105.0f, 96.0f), ImVec2(105.0f, 96.0f),
-	};
-	const std::array<ImVec2, 7> targetFeedbackOffsets = {
-		ImVec2(0.0f, 0.0f),
-		ImVec2(-18.0f, -12.0f), ImVec2(18.0f, -12.0f),
-		ImVec2(-28.0f, 8.0f), ImVec2(28.0f, 8.0f),
-		ImVec2(0.0f, -22.0f), ImVec2(0.0f, 20.0f),
-	};
 	for (const std::size_t feedbackIndex : feedbackOrder)
 	{
 		const FloatingFeedback& feedback = m_Feedback[feedbackIndex];
@@ -584,68 +629,18 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 		ImVec2 textPosition(
 			position.x - textSize.x * 0.5f,
 			position.y - textSize.y * 0.5f);
+		const bool defeated = feedback.text.find("撃破") != std::string::npos;
 		if (!playerHudMessage)
 		{
-			float bestScore = FLT_MAX;
-			ImVec2 bestPosition = textPosition;
-			ImVec4 bestRectangle{};
-			const ImVec2* candidateOffsets = feedback.followsDamageTarget
-				? targetFeedbackOffsets.data()
-				: feedbackOffsets.data();
-			const std::size_t candidateCount = feedback.followsDamageTarget
-				? targetFeedbackOffsets.size()
-				: feedbackOffsets.size();
-			for (std::size_t candidateIndex = 0;
-				candidateIndex < candidateCount;
-				++candidateIndex)
-			{
-				const ImVec2& offset = candidateOffsets[candidateIndex];
-				ImVec2 candidate(
-					textPosition.x + offset.x,
-					textPosition.y + offset.y);
-				candidate.x = std::clamp(
-					candidate.x,
-					viewport->Pos.x + 12.0f,
-					viewport->Pos.x + viewport->Size.x - textSize.x - 12.0f);
-				candidate.y = std::clamp(
-					candidate.y,
-					viewport->Pos.y + 28.0f,
-					viewport->Pos.y + viewport->Size.y - textSize.y - 18.0f);
-				const ImVec4 candidateRectangle(
-					candidate.x - 5.0f,
-					candidate.y - 3.0f,
-					candidate.x + textSize.x + 5.0f,
-					candidate.y + textSize.y + 3.0f);
-				float overlapArea = 0.0f;
-				for (const ImVec4& placed : placedFeedbackRectangles)
-				{
-					const float width = (std::max)(
-						0.0f,
-						(std::min)(candidateRectangle.z, placed.z) -
-						(std::max)(candidateRectangle.x, placed.x));
-					const float height = (std::max)(
-						0.0f,
-						(std::min)(candidateRectangle.w, placed.w) -
-						(std::max)(candidateRectangle.y, placed.y));
-					overlapArea += width * height;
-				}
-				const float distancePenalty =
-					(offset.x * offset.x + offset.y * offset.y) *
-					(feedback.followsDamageTarget ? 0.08f : 0.012f);
-				const float score = overlapArea * 12.0f + distancePenalty;
-				if (score < bestScore)
-				{
-					bestScore = score;
-					bestPosition = candidate;
-					bestRectangle = candidateRectangle;
-					if (overlapArea <= 0.0f && distancePenalty <= 0.0f) break;
-				}
-			}
-			textPosition = bestPosition;
-			placedFeedbackRectangles.push_back(bestRectangle);
+			const auto placement = BattleHudReservations::PlaceFloatingFeedback(viewport->Pos, viewport->Size,
+				textPosition, textSize, feedback.followsDamageTarget, protectedHud, placedFeedbackRectangles,
+				defeated ? ImVec2(7,4) : ImVec2(5,3));
+			if (placement.hidden) continue;
+			textPosition = placement.position;
+			// Keep the earlier, higher-priority label readable. Later labels may
+			// use its exposed edges, but must not overlap its measured background.
+			protectedHud.push_back(placement.bounds);
 		}
-		const bool defeated =
-			feedback.text.find("撃破") != std::string::npos;
 		int damageValue = 0;
 		const bool normalDamage =
 			sscanf_s(feedback.text.c_str(), "-%d HP", &damageValue) == 1;
@@ -767,16 +762,53 @@ void GamePresentation::DrawFeedbackDiagnostics(Game& game)
 }
 
 /// <summary>
-/// 命中、ダメージ、撃破や能力軸の変化をまとめて短時間表示する。
+/// 敵と自球の見た目の範囲を投影し、説明表示が覆ってはいけない矩形を返す。
 /// </summary>
-void GamePresentation::DrawShotSummary()
+std::vector<std::array<float, 4>> GamePresentation::CollectProjectedBattleBodyBounds() const
 {
-	ImDrawList* foreground = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
+	std::vector<std::array<float, 4>> bodies;
+	const auto reserveBody = [&](const Vector3& position, float radius)
+	{
+		ImVec2 center;
+		if (!TryProjectToScreen(position, center)) return;
+		ImVec4 body(center.x - 14, center.y - 14, center.x + 14, center.y + 14);
+		// The enclosing cube covers large models in overhead and tilted views.
+		for (float x : {-radius, radius}) for (float y : {-radius, radius}) for (float z : {-radius, radius})
+		{
+			ImVec2 point;
+			if (!TryProjectToScreen(position + Vector3(x, y, z), point)) continue;
+			body.x = (std::min)(body.x, point.x); body.y = (std::min)(body.y, point.y);
+			body.z = (std::max)(body.z, point.x); body.w = (std::max)(body.w, point.y);
+		}
+		bodies.push_back({body.x - 3, body.y - 3, body.z + 3, body.w + 3});
+	};
+	for (const auto* enemy : GameRuntime::World().GetComponents<EnemyBall>())
+	{
+		if (!enemy || enemy->IsPocketed() || !enemy->GetGameObject() || !enemy->GetGameObject()->IsActive()) continue;
+		reserveBody(enemy->GetPosition(), enemy->GetVisualRadius());
+	}
+	for (const auto* player : GameRuntime::World().GetComponents<PlayerBall>())
+	{
+		if (!player || player->IsPocketed() || player->IsDefeated() || !player->GetBall()) continue;
+		reserveBody(player->GetPosition(), player->GetBall()->GetRadius());
+	}
+	return bodies;
+}
+
+/// <summary>
+/// ショット結果の文字列、実寸と配置を一度だけ決め、他の盤面UIと共有する。
+/// </summary>
+void GamePresentation::PrepareShotSummary(Game& game)
+{
 	const ImGuiViewport* viewport = ImGui::GetMainViewport();
+	m_ShotSummaryVisible = false;
+	m_ShotSummaryBounds = {};
+	m_ShotSummaryLines.clear();
+	if (!IsBattleScene(game)) return;
 
 	if (m_HitSummaryLifetime > 0.0f)
 	{
-		std::vector<std::string> lines;
+		auto& lines = m_ShotSummaryLines;
 		std::ostringstream primary;
 		primary << "SHOT RESULT   DMG " << m_CurrentShotDamage
 			<< "   HIT " << m_CurrentShotHitCount;
@@ -794,30 +826,20 @@ void GamePresentation::DrawShotSummary()
 			}
 			lines.push_back(result.str());
 		}
-		std::ostringstream resources;
-		int resourceItems = 0;
-		for (std::size_t index = 0;
-			index < m_CurrentShotResourceGained.size();
-			++index)
+		std::array<ShotResultPresentation::AxisOutcome, 4> outcomes{};
+		std::array<std::string, 4> labels{};
+		for (std::size_t index = 0; index < outcomes.size(); ++index)
 		{
-			const int gained = m_CurrentShotResourceGained[index];
-			const int consumed = m_CurrentShotResourceConsumed[index];
-			if (gained <= 0 && consumed <= 0) continue;
-			if (resourceItems > 0) resources << "   ";
-			resources << AxisResourceLabel(
-				static_cast<AxisResourceKind>(index));
-			if (gained > 0) resources << " +" << gained;
-			if (consumed > 0) resources << " -" << consumed;
-			++resourceItems;
-			if (resourceItems >= 2) break;
+			outcomes[index] = {m_CurrentShotResourceGained[index],
+				m_CurrentShotResourceConsumed[index], m_CurrentShotAbilityHits[index],
+				m_CurrentShotAbilityDefeats[index], m_CurrentShotAbilityDamage[index],
+				index == static_cast<std::size_t>(AxisResourceKind::Pierce)
+					? m_CurrentShotMinionsLaunched : 0,
+				(m_CurrentShotFinisherMask & (1u << index)) != 0, m_CurrentShotAbilityConsumed[index]};
+			labels[index] = AxisResourceLabel(static_cast<AxisResourceKind>(index));
 		}
-		if (m_CurrentShotFinisherMask != 0)
-		{
-			if (resourceItems > 0) resources << "   ";
-			resources << "FINISHER";
-		}
-		if (resourceItems > 0 || m_CurrentShotFinisherMask != 0)
-			lines.push_back(resources.str());
+		for (auto& line : ShotResultPresentation::BuildAxisLines(outcomes, labels))
+			lines.push_back(std::move(line));
 		if (lines.size() == 1 && m_CurrentShotHitCount == 0)
 			lines.push_back("NO HIT");
 
@@ -825,18 +847,44 @@ void GamePresentation::DrawShotSummary()
 		for (const std::string& line : lines)
 			width = (std::max)(width, ImGui::CalcTextSize(line.c_str()).x);
 		width += 34.0f;
+		m_ShotSummaryLineAdvance = (std::max)(22.0f, ImGui::GetTextLineHeight() + 4.0f);
 		const float height = 18.0f +
-			static_cast<float>(lines.size()) * 22.0f;
-		// Keep the result below the built-in top-right HUD and the debug-battle
-		// controls.  Dense battles also tend to occupy the centre-left, so this
-		// preserves a stable, readable result area without covering enemy state.
-		constexpr float summaryTop = 270.0f;
-		const ImVec2 maximum(
-			viewport->Pos.x + viewport->Size.x - 26.0f,
-			viewport->Pos.y + summaryTop + height);
-		const ImVec2 minimum(
-			maximum.x - width,
-			viewport->Pos.y + summaryTop);
+			static_cast<float>(lines.size()) * m_ShotSummaryLineAdvance;
+		std::optional<ImVec4> readyRegion;
+		if (game.IsShotPreparationInputEnabled())
+		{
+			const auto ready = BattleReadyPanelLayout::Calculate(viewport,
+				game.GetBallOffer(game.GetSelectedBallOfferIndex()));
+			if (ready.size.x > 0 && ready.size.y > 0)
+				readyRegion = ImVec4(ready.position.x, ready.position.y,
+					ready.position.x + ready.size.x, ready.position.y + ready.size.y);
+		}
+		const auto reserved = BattleHudReservations::Calculate(viewport->WorkPos, viewport->WorkSize,
+			game.GetBallOfferCount(), game.GetBallHandHiddenRatio(), readyRegion);
+		EnemyInfoLayout::BodyRegions bodies;
+		for (const auto& body : CollectProjectedBattleBodyBounds())
+			bodies.emplace_back(0, ImVec4(body[0], body[1], body[2], body[3]));
+		const auto battleLayout = BattleViewportLayout::Calculate(viewport->WorkSize.x, viewport->WorkSize.y);
+		const auto placement = BattleHudReservations::PlaceShotSummary(viewport->WorkPos, viewport->WorkSize,
+			viewport->WorkPos.y + battleLayout.stageTop, {width, height}, reserved, bodies);
+		if (placement.hidden) return;
+		m_ShotSummaryBounds = {placement.position.x, placement.position.y,
+			placement.position.x + width, placement.position.y + height};
+		m_ShotSummaryVisible = true;
+	}
+}
+
+/// <summary>
+/// 同じフレームに確定したショット結果の矩形と文字列だけを描画する。
+/// </summary>
+void GamePresentation::DrawShotSummary()
+{
+	if (m_ShotSummaryVisible)
+	{
+		ImDrawList* foreground = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
+		const auto& lines = m_ShotSummaryLines;
+		const ImVec2 minimum(m_ShotSummaryBounds[0], m_ShotSummaryBounds[1]);
+		const ImVec2 maximum(m_ShotSummaryBounds[2], m_ShotSummaryBounds[3]);
 		const float alpha = std::clamp(
 			m_HitSummaryLifetime / 0.28f,
 			0.0f,
@@ -857,7 +905,7 @@ void GamePresentation::DrawShotSummary()
 		for (std::size_t index = 0; index < lines.size(); ++index)
 		{
 			foreground->AddText(
-				ImVec2(minimum.x + 17.0f, minimum.y + 10.0f + index * 22.0f),
+				ImVec2(minimum.x + 17.0f, minimum.y + 10.0f + index * m_ShotSummaryLineAdvance),
 				index == 0
 				? IM_COL32(255, 224, 100, static_cast<int>(242.0f * alpha))
 				: IM_COL32(224, 235, 246, static_cast<int>(217.0f * alpha)),

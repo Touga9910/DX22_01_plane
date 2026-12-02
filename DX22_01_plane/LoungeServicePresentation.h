@@ -42,6 +42,7 @@ namespace LoungeServiceUi
         std::vector<const PlayerBallData*> deck;
         std::string message;
     };
+    int ActualRestHealAmount(const RestModel& model) noexcept;
     Intent DrawShop(const ShopModel& model, State& state);
     Intent DrawShop(const ShopModel& model, State& state, const std::vector<int>& ballCatalogIndices,
         int& pendingBallCatalogIndex);

@@ -1,6 +1,7 @@
 #include "../EnemyActionPlanner.h"
 #include "../EnemyChargeRules.h"
 #include "../EnemyBoardAbilityRules.h"
+#include "../EnemyPhaseActionRules.h"
 
 #include <SimpleMath.h>
 
@@ -55,6 +56,35 @@ namespace
 /// </summary>
 int main()
 {
+    using EnemyPhaseActionRules::Preview;
+    using EnemyPhaseActionRules::PreviewDefeat;
+    using EnemyPhaseActionRules::ReadyAction;
+    assert(ReadyAction(false, false, false) == EnemyActionType::Wait);
+    assert(ReadyAction(true, false, false) == EnemyActionType::NormalAttack);
+    assert(ReadyAction(true, true, false) == EnemyActionType::ChargeStart);
+    assert(ReadyAction(true, true, true) == EnemyActionType::ChargeAttack);
+    for (bool chargeEnabled : {false, true})
+    for (bool charging : {false, true})
+    {
+        assert(Preview(EnemyActionType::Wait, true, 2, false, chargeEnabled, charging) == EnemyActionType::Wait);
+        assert(Preview(EnemyActionType::Wait, true, 1, false, chargeEnabled, charging) ==
+            ReadyAction(true, chargeEnabled, charging));
+        assert(Preview(EnemyActionType::Wait, true, 1, true, chargeEnabled, charging) == EnemyActionType::Wait);
+        // A legacy budget's committed Wait must never inherit another action.
+        assert(Preview(EnemyActionType::Wait, false, 1, false, chargeEnabled, charging) == EnemyActionType::Wait);
+    }
+    EnemyDefeatSnapshot pendingCharge{EnemyActionType::Wait, 7, 1.0f, true, 1, true, false};
+    const auto nextCharge = PreviewDefeat(pendingCharge, true, 2.0f);
+    assert(nextCharge.plannedAction == EnemyActionType::ChargeAttack);
+    assert(nextCharge.plannedDamageMultiplier == 2.0f);
+    assert(std::lround(nextCharge.attack * nextCharge.plannedDamageMultiplier) == 14);
+    assert(pendingCharge.plannedAction == EnemyActionType::Wait && pendingCharge.turnsUntilAttack == 1);
+    const auto legacyWait = PreviewDefeat(pendingCharge, false, 2.0f);
+    assert(legacyWait.plannedAction == EnemyActionType::Wait && legacyWait.plannedDamageMultiplier == 1.0f);
+    pendingCharge.plannedAction = EnemyActionType::ChargeAttack;
+    pendingCharge.plannedDamageMultiplier = 2.5f;
+    assert(PreviewDefeat(pendingCharge, false, 2.0f).plannedDamageMultiplier == 2.5f);
+
 	const std::array<int, 3> swarmAttack{ 1, 2, 3 };
 	assert(EnemyBoardAbilityRules::SwarmStage(0) == 0);
 	assert(EnemyBoardAbilityRules::SwarmStage(1) == 0);
@@ -135,6 +165,15 @@ int main()
     assert(crowdedCharge.budgetSpent <= crowdedCharge.budgetLimit);
     assert(Count(crowdedCharge, EnemyActionType::ChargeAttack) == 1);
     assert(Count(crowdedCharge, EnemyActionType::ChargeStart) == 0);
+
+    // Phase timers do not spend the legacy group budget. Even a zero-budget
+    // legacy configuration does not change a due phase enemy's preview.
+    EnemyActionConfig noBudget = planner.Config();
+    noBudget.maximumBudget = 0;
+    planner.SetConfigForTesting(noBudget);
+    const auto zeroBudgetPlan = planner.PlanTurn({{1, true, false, false}});
+    assert(zeroBudgetPlan.budgetSpent == 0 && zeroBudgetPlan.actions[0].action == EnemyActionType::Wait);
+    assert(Preview(EnemyActionType::Wait, true, 1, false, false, false) == EnemyActionType::NormalAttack);
 
     using DirectX::SimpleMath::Vector3;
     auto below = EnemyChargeRules::EvaluateShot(

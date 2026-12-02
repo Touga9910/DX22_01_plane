@@ -8,6 +8,10 @@
 #include "BalanceLogger.h"
 #include "PlayerBall.h"
 #include "EnemyBall.h"
+#include "AreaImpactRules.h"
+#include "BallComponent.h"
+#include "BallCollisionComponent.h"
+#include "GameObject.h"
 #include "json/json.hpp"
 
 #include <algorithm>
@@ -222,6 +226,7 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 				0,
 				enemyId,
 				currentBall->definitionId,
+				0, 0, status.ricochetStackConsume, 0,
 			});
 		}
 	}
@@ -314,6 +319,7 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 			reinterpret_cast<std::uintptr_t>(enemy),
 			reinterpret_cast<std::uintptr_t>(player),
 			currentBall->definitionId,
+			0, 0, consumed.consumed, 0,
 		});
 		PublishGameEvent(AxisAbilityResolvedEvent{
 			AxisResourceKind::Anchor,
@@ -368,19 +374,35 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 			m_BattleState->anchorStacks,
 			requested,
 			status.anchorStackMax);
+		const int playerStacksAfterDirectRecovery = m_BattleState->anchorStacks.playerStacks;
 
 		int aoeHitCount = 0;
+		int aoeDefeatCount = 0;
+		int aoeAppliedDamage = 0;
 		const int aoeDamage = directBonus / 2;
-		if (consumed.consumed >= status.anchorFinisherAoeThreshold &&
-			aoeDamage > 0 && status.anchorFinisherAoeRadius > 0.0f)
+		const bool areaReady = AreaImpactRules::AnchorAreaReady(consumed.consumed,
+			status.anchorFinisherAoeThreshold, aoeDamage, status.anchorFinisherAoeRadius);
+		// A lethal area hit may publish another player-stack gain synchronously.
+		// Publish this recovery first, with its own captured endpoint, so neither
+		// the shot totals nor same-frame floating feedback count that gain twice.
+		NotifyAxisResourceChanged(
+			AxisResourceKind::Anchor,
+			AxisResourceOwner::Player,
+			playerStacksBefore,
+			playerStacksAfterDirectRecovery,
+			areaReady ? AxisResourceChangeReason::Finisher : AxisResourceChangeReason::AbilityCost,
+			currentBall->definitionId,
+			areaReady,
+			enemy->GetPosition());
+		if (areaReady)
 		{
 			const float radiusSquared = status.anchorFinisherAoeRadius *
 				status.anchorFinisherAoeRadius;
-			for (EnemyBall* other :
-				GameRuntime::World().GetComponents<EnemyBall>())
+			const auto enemies = GameRuntime::World().GetComponents<EnemyBall>();
+			for (std::size_t index = 0; index < enemies.size(); ++index)
 			{
-				if (other == nullptr || other == enemy || other->IsDefeated() ||
-					other->IsPocketed())
+				EnemyBall* other = enemies[index];
+				if (other == nullptr || other == enemy || !other->CanParticipateInCombat())
 				{
 					continue;
 				}
@@ -396,6 +418,17 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 				const int applied = (std::max)(0, hpBefore - other->GetHP());
 				if (!wasDefeated && (applied > 0 || other->IsDefeated()))
 				{
+					++aoeHitCount;
+					if (other->IsDefeated()) ++aoeDefeatCount;
+					aoeAppliedDamage += applied;
+					if (applied > 0 && other->GetBall() != nullptr)
+					{
+						auto& velocity = other->GetBall()->GetMutableVelocity();
+						velocity = AreaImpactRules::OutwardVelocity(enemy->GetPosition(),
+							feedbackPosition, velocity, applied, index);
+						if (auto* collision = other->GetGameObject()->GetComponent<BallCollisionComponent>())
+							collision->BeginPlayerShotMomentum();
+					}
 					NotifyCombatFeedback(
 						feedbackPosition,
 						applied,
@@ -403,15 +436,17 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 						false,
 						other);
 				}
-				++aoeHitCount;
 			}
 		}
-		RecordBalanceEvent("anchor_finisher_triggered", {
+		RecordBalanceEvent(areaReady ? "anchor_finisher_triggered" : "anchor_recovery_triggered", {
 			{ "consumed", consumed.consumed },
 			{ "player_anchor_before", playerStacksBefore },
 			{ "damage_per_stack", damagePerStack },
 			{ "direct_damage_bonus", directBonus },
 			{ "aoe_hit_count", aoeHitCount },
+			{ "aoe_defeat_count", aoeDefeatCount },
+			{ "aoe_applied_damage", aoeAppliedDamage },
+			{ "aoe_activated", areaReady },
 			{ "player_anchor_generated", consumed.playerStacksGenerated },
 		});
 		NotifyAxisResourceChanged(
@@ -419,20 +454,11 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 			AxisResourceOwner::Enemy,
 			available,
 			enemy->GetAnchorStacks(),
-			AxisResourceChangeReason::Finisher,
+			areaReady ? AxisResourceChangeReason::Finisher : AxisResourceChangeReason::AbilityCost,
 			currentBall->definitionId,
-			true,
+			areaReady,
 			enemy->GetPosition(),
 			enemy);
-		NotifyAxisResourceChanged(
-			AxisResourceKind::Anchor,
-			AxisResourceOwner::Player,
-			playerStacksBefore,
-			m_BattleState->anchorStacks.playerStacks,
-			AxisResourceChangeReason::Finisher,
-			currentBall->definitionId,
-			true,
-			enemy->GetPosition());
 		const auto players = GameRuntime::World().GetComponents<PlayerBall>();
 		const PlayerBall* player = players.empty() ? nullptr : players.front();
 		const DirectX::SimpleMath::Vector3 playerPosition = player != nullptr
@@ -446,12 +472,14 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 			consumed.consumed,
 			consumed.playerStacksGenerated,
 			0.0f,
-			true,
-			true,
+			consumed.playerStacksGenerated > 0,
+			false,
 			reinterpret_cast<std::uintptr_t>(enemy),
 			reinterpret_cast<std::uintptr_t>(player),
 			currentBall->definitionId,
+			0, 0, areaReady ? 0 : consumed.consumed, 0,
 		});
+		if (areaReady)
 		PublishGameEvent(AxisAbilityResolvedEvent{
 			AxisResourceKind::Anchor,
 			AxisAbilityAction::AnchorFinisherArea,
@@ -465,6 +493,7 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 			reinterpret_cast<std::uintptr_t>(enemy),
 			reinterpret_cast<std::uintptr_t>(enemy),
 			currentBall->definitionId,
+			aoeHitCount, aoeDefeatCount, consumed.consumed, aoeAppliedDamage,
 		});
 		if (consumed.playerStacksGenerated > 0)
 		{
@@ -477,7 +506,7 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 				m_BattleState->anchorStacks.playerStacks,
 				0.0f,
 				true,
-				true,
+				false,
 				reinterpret_cast<std::uintptr_t>(player),
 				reinterpret_cast<std::uintptr_t>(player),
 				currentBall->definitionId,

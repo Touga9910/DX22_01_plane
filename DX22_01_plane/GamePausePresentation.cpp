@@ -93,7 +93,7 @@ PausePresentationIntent GamePresentation::DrawPause(
 		"衝突強度演出",
 		&settings.collisionImpactEffectsEnabled);
 	settingsChanged |= ImGui::Checkbox(
-		"重量CHAIN演出",
+		"連鎖段階演出",
 		&settings.heavyChainEffectsEnabled);
 	settingsChanged |= ImGui::Checkbox(
 		"敵の被弾フラッシュ",

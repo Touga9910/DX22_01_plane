@@ -14,6 +14,7 @@ struct CollisionImpactEvent;
 struct EnemyDamageEvent;
 struct ShotFiredEvent;
 struct WallImpactEvent;
+struct AxisAbilityResolvedEvent;
 
 struct AudioFeedbackDiagnostics final
 {
@@ -37,6 +38,9 @@ struct AudioFeedbackDiagnostics final
 	int missingAssetFiles = 0;
 	std::uint64_t duplicateDefeatsSuppressed = 0;
 	std::uint64_t duplicateMilestonesSuppressed = 0;
+	std::uint64_t duplicateCollisionEpisodesSuppressed = 0;
+	std::uint64_t duplicateAxisFinishersSuppressed = 0;
+	std::uint64_t voicePreemptions = 0;
 	std::array<std::uint64_t, 4> chainStageRequests{};
 	std::array<std::uint64_t, 4> chainStagePlayed{};
 	std::array<std::uint64_t,
@@ -82,6 +86,7 @@ public:
 	void OnEnemyDamage(const EnemyDamageEvent& event);
 	void OnWallImpact(const WallImpactEvent& event);
     void OnPlayerImpact(int hpDamage, int shieldAbsorbed);
+	void OnAxisAbilityResolved(const AxisAbilityResolvedEvent& event);
 
 	/// <summary>
 	/// 効果音の再生状態や再生結果の診断情報を返す。
@@ -121,6 +126,7 @@ private:
 		int chainMilestone = 0;
 		bool preserveImportantEvent = false;
 		int outcomeCount = 0;
+		int finisherTier = 0;
 	};
 
 	bool LoadClip(CombatSeCategory category, const std::string& path);
@@ -149,6 +155,8 @@ private:
 		m_LastPlayedPriority{};
 	std::unordered_set<std::uintptr_t> m_DefeatedTargets;
 	std::array<bool, 4> m_TriggeredMilestones{};
+	std::array<bool, 4> m_TriggeredAxisFinishers{};
+	std::uint64_t m_LastCollisionEpisodeId = 0;
 	AudioFeedbackDiagnostics m_Diagnostics{};
 	double m_NowSeconds = 0.0;
 	float m_MasterVolume = 0.0f;

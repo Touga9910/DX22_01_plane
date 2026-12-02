@@ -32,7 +32,7 @@ ImVec4 EnemyInfoLayout::MakeFrameRect(const ImVec2& pos, float width, float heig
 /// <summary>
 /// 敵情報ウィンドウが画面内の安全領域に収まるよう表示位置を補正する。
 /// </summary>
-ImVec2 EnemyInfoLayout::ClampHoverPosition(const ImVec2& base, float width, float height) const
+ImVec2 EnemyInfoLayout::ClampToViewport(const ImVec2& base, float width, float height) const
 {
 	const float left = m_ViewportPosition.x + kEnemyFramePadding + 2.0f;
 	const float top = m_SafeTop + kEnemyFramePadding;
@@ -46,10 +46,54 @@ ImVec2 EnemyInfoLayout::ClampHoverPosition(const ImVec2& base, float width, floa
 	);
 }
 
+bool EnemyInfoLayout::OverlapsProtectedRegion(const ImVec4& frame) const
+{
+	return std::any_of(m_ProtectedRegions.begin(), m_ProtectedRegions.end(),
+		[&](const ImVec4& region) {
+			return frame.x < region.z + kEnemyFrameGap && frame.z > region.x - kEnemyFrameGap &&
+				frame.y < region.w + kEnemyFrameGap && frame.w > region.y - kEnemyFrameGap;
+		});
+}
+
+std::vector<ImVec2> EnemyInfoLayout::BoundaryCandidates(const ImVec2& base, float width, float height) const
+{
+	const ImVec2 clamped = ClampToViewport(base, width, height);
+	std::vector<ImVec2> candidates{clamped};
+	const float gap = kEnemyFramePadding + kEnemyFrameGap;
+	for (const ImVec4& region : m_ProtectedRegions)
+	{
+		for (float x : {clamped.x, region.x - width - gap, region.z + gap})
+		{
+			for (float y : {clamped.y, region.y - height - gap, region.w + gap})
+			{
+				candidates.push_back(ClampToViewport({x, y}, width, height));
+			}
+		}
+	}
+	return candidates;
+}
+
+ImVec2 EnemyInfoLayout::ClampHoverPosition(const ImVec2& base, float width, float height) const
+{
+	ImVec2 result = ClampToViewport(base, width, height);
+	float bestTravel = FLT_MAX;
+	for (const ImVec2& candidate : BoundaryCandidates(base, width, height))
+	{
+		if (OverlapsProtectedRegion(MakeFrameRect(candidate, width, height))) continue;
+		const float travel = std::abs(candidate.x - base.x) + std::abs(candidate.y - base.y);
+		if (travel < bestTravel)
+		{
+			bestTravel = travel;
+			result = candidate;
+		}
+	}
+	return result;
+}
+
 /// <summary>
 /// 敵球の周縁と敵情報ウィンドウの外枠をつなぐ線分を求める。
 /// </summary>
-EnemyInfoLink EnemyInfoLayout::MakeLink(const ImVec2& pos, float width, float height, bool upper, const ImVec2& ball, float radius) const
+EnemyInfoLink EnemyInfoLayout::MakeLink(const ImVec2& pos, float width, float height, bool /*upper*/, const ImVec2& ball, float radius) const
 {
 	const ImVec4 frame = MakeFrameRect(pos, width, height);
 	const ImVec2 destination(
@@ -69,7 +113,7 @@ EnemyInfoLink EnemyInfoLayout::MakeLink(const ImVec2& pos, float width, float he
 
 	const ImVec2 end(
 		std::clamp(start.x, frame.x, frame.z),
-		upper ? frame.w : frame.y
+		std::clamp(start.y, frame.y, frame.w)
 	);
 
 	return { start, end };
@@ -129,6 +173,12 @@ EnemyInfoPlacement EnemyInfoLayout::Resolve(const ImVec2& base, float width, flo
 			}
 
 			// 1. 他の上部・下部ウィンドウとの重なり
+			if (OverlapsProtectedRegion(frame))
+			{
+				valid = false;
+				score += 100000.0f;
+			}
+
 			for (const ImVec4& used : m_OccupiedFrames)
 			{
 				const float w = (std::max)(
@@ -361,6 +411,28 @@ EnemyInfoPlacement EnemyInfoLayout::Resolve(const ImVec2& base, float width, flo
 						fallbackPosition = candidate;
 					}
 				}
+			}
+		}
+	}
+
+	// A card can cover the entire local search strip. Try the closest exposed
+	// edge of that UI before hiding the information; the connector preserves
+	// which enemy the displaced panel belongs to.
+	if (!found)
+	{
+		float bestTravel = FLT_MAX;
+		for (const ImVec2& candidate : BoundaryCandidates(base, width, height))
+		{
+			bool valid = false;
+			float score = 0.0f;
+			examine(candidate, valid, score);
+			const float travel = std::abs(candidate.x - base.x) * 2.0f +
+				std::abs(candidate.y - base.y);
+			if (valid && travel < bestTravel)
+			{
+				bestTravel = travel;
+				result.position = candidate;
+				found = true;
 			}
 		}
 	}

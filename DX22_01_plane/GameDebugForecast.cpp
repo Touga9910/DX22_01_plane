@@ -6,6 +6,8 @@
 #include "EnemyBall.h"
 #include "EnemyAttackComponent.h"
 #include "PlayerBall.h"
+#include "BattleController.h"
+#include "EnemyPhaseActionRules.h"
 
 #pragma execution_character_set("utf-8")
 
@@ -17,7 +19,7 @@ namespace
 	/// <summary>
 	/// 敵の生存状態と行動予定、攻撃コンポーネントから、そのターンに攻撃可能かを返す。
 	/// </summary>
-	bool CanEnemyAttackThisTurn(const EnemyBall* enemy)
+	bool CanEnemyAttackThisTurn(const EnemyBall* enemy, EnemyActionType action)
 	{
 		if (enemy == nullptr ||
 			enemy->IsDefeated() ||
@@ -27,7 +29,6 @@ namespace
 			return false;
 		}
 
-		const EnemyActionType action = enemy->GetPlannedAction();
 		if (action != EnemyActionType::NormalAttack &&
 			action != EnemyActionType::ChargeAttack)
 		{
@@ -47,9 +48,9 @@ namespace
 	/// <summary>
 	/// 敵の行動予定をデバッグ表示用のラベルに変換する。
 	/// </summary>
-	const char* EnemyPlanDebugLabel(const EnemyBall& enemy)
+	const char* EnemyPlanDebugLabel(EnemyActionType action)
 	{
-		switch (enemy.GetPlannedAction())
+		switch (action)
 		{
 		case EnemyActionType::NormalAttack: return "通常攻撃予定";
 		case EnemyActionType::ChargeStart: return "Charge開始予定";
@@ -99,6 +100,15 @@ void GameDebugController::RefreshCombatForecast(Game& game)
 		next.hpAfterAttack = (std::max)(0, player->GetHP());
 	}
 	int remainingShield = next.playerShield;
+	const BattleController* battleController = game.GetBattleControllerDiagnostics();
+	const BattleState battleState = game.GetBattleState();
+	// After CompleteShot, Wait is a committed action for this enemy turn.
+	const bool previewUncommittedPhaseAction = battleController != nullptr &&
+		battleController->UsesPhaseAttackTiming() &&
+		(battleState == BattleState::AimingDirection ||
+		 battleState == BattleState::AimingPower ||
+		 battleState == BattleState::BallsMoving);
+	const float chargeDamageMultiplier = game.GetEnemyActionConfig().chargeDamageMultiplier;
 
 	next.enemies.reserve(enemies.size());
 	for (const EnemyBall* enemy : enemies)
@@ -113,7 +123,14 @@ void GameDebugController::RefreshCombatForecast(Game& game)
 		enemySnapshot.currentHp = enemy->GetHP();
 		enemySnapshot.maxHp = enemy->GetMaxHP();
 		enemySnapshot.attack = enemy->GetAttack();
-		const bool canAttack = CanEnemyAttackThisTurn(enemy);
+		const EnemyActionType predictedAction = EnemyPhaseActionRules::Preview(
+			enemy->GetPlannedAction(), previewUncommittedPhaseAction, enemy->GetTurnsUntilAttack(),
+			enemy->IsStunned(), enemy->CanUseCharge(), enemy->IsCharging());
+		const float predictedDamageMultiplier =
+			predictedAction == EnemyActionType::ChargeAttack &&
+			enemy->GetPlannedAction() == EnemyActionType::Wait
+				? chargeDamageMultiplier : enemy->GetPlannedDamageMultiplier();
+		const bool canAttack = CanEnemyAttackThisTurn(enemy, predictedAction);
 		enemySnapshot.defeated = enemy->IsDefeated();
 		enemySnapshot.pocketed = enemy->IsPocketed();
 		enemySnapshot.canAttack = canAttack;
@@ -121,7 +138,7 @@ void GameDebugController::RefreshCombatForecast(Game& game)
 			? "撃破"
 			: enemy->IsPocketed()
 				? "ポケット中"
-				: EnemyPlanDebugLabel(*enemy);
+				: EnemyPlanDebugLabel(predictedAction);
 
 		if (canAttack && player != nullptr && !player->IsDefeated())
 		{
@@ -131,8 +148,7 @@ void GameDebugController::RefreshCombatForecast(Game& game)
 				: nullptr;
 			next.attackerCount++;
 			enemySnapshot.damageBeforeMinimum = attack != nullptr
-				? attack->CalculateDamage(
-					enemy->GetPlannedDamageMultiplier())
+				? attack->CalculateDamage(predictedDamageMultiplier)
 				: 0;
 			enemySnapshot.expectedDamage =
 				PlayerBall::CalculateIncomingDamage(

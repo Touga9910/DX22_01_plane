@@ -10,6 +10,26 @@ def source(name: str) -> str:
 
 
 class DefeatedEnemyRetentionContractTests(unittest.TestCase):
+    def test_anchor_recovery_notifies_its_captured_gain_before_area_defeats(self) -> None:
+        collision = source("GameCollisionSynergy.cpp")
+        recovery = collision.split(
+            'if (currentBall->definitionId == "player_anchor_finisher"', 1
+        )[1].split("const int anchorAmount =", 1)[0]
+        snapshot = "const int playerStacksAfterDirectRecovery = m_BattleState->anchorStacks.playerStacks;"
+        self.assertIn(snapshot, recovery)
+        self.assertLess(recovery.index(snapshot), recovery.index("if (areaReady)"))
+        player_notification = recovery.split("AxisResourceOwner::Player,", 1)[1].split(
+            "enemy->GetPosition());", 1
+        )[0]
+        self.assertIn("playerStacksBefore,", player_notification)
+        self.assertIn("playerStacksAfterDirectRecovery,", player_notification)
+        self.assertNotIn("m_BattleState->anchorStacks.playerStacks,", player_notification)
+        self.assertLess(
+            recovery.index("AxisResourceOwner::Player,"),
+            recovery.index("other->TakeDamage(aoeDamage);"),
+        )
+        self.assertEqual(recovery.count("AxisResourceOwner::Player,"), 1)
+
     def test_defeated_enemy_is_not_destroyed_or_removed_from_physics(self) -> None:
         battle = source("BattleController.cpp")
         collision = source("BallCollisionComponent.cpp")
@@ -85,7 +105,7 @@ class DefeatedEnemyRetentionContractTests(unittest.TestCase):
 
     def test_defeat_side_effects_are_centralized_and_single_shot(self) -> None:
         enemy = source("EnemyBall.cpp")
-        self.assertEqual(enemy.count("GameBattleEvents::EnemyDefeated(this);"), 1)
+        self.assertEqual(enemy.count("GameBattleEvents::EnemyDefeated(this, snapshot);"), 1)
         self.assertIn("m_DefeatProcessed", enemy)
         self.assertIn("m_PendingChargeInterruption.reset();", enemy)
         self.assertIn("m_Ball->SetStatusEffects({});", enemy)
@@ -107,7 +127,7 @@ class DefeatedEnemyRetentionContractTests(unittest.TestCase):
 
         self.assertIn("++m_DefeatedEnemyCount;", controller)
         self.assertIn(
-            "m_BattleState->controller.NotifyEnemyDefeated();",
+            "m_BattleState->controller.NotifyEnemyDefeated(enemy->GetRewardMoney());",
             game_damage,
         )
         self.assertIn(

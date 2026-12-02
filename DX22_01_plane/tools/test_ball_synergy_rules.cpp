@@ -1,4 +1,5 @@
 #include "../AnchorStackRules.h"
+#include "../AreaImpactRules.h"
 #include "../AxisSupportRules.h"
 #include "../CushionChargeRules.h"
 #include "../HeavyCollisionRules.h"
@@ -188,6 +189,24 @@ int main()
 	const auto heavyFinish = HeavyCollisionRules::ConsumeForFinisher(heavy, 2.0f, 5);
 	assert(heavyFinish.referenced == 8 && heavyFinish.consumed == 5);
 	assert(heavyFinish.bonusDamage == 10 && heavy.stackCount == 3);
+	assert(HeavyCollisionRules::IsEffectiveFinisher(heavyFinish));
+	assert(HeavyCollisionRules::FinisherTargetLimit(heavyFinish) == 3);
+	HeavyCollisionRules::State emptyFinisher;
+	const auto emptyPreview = HeavyCollisionRules::PreviewFinisher(emptyFinisher, 1.0f, 5);
+	assert(!HeavyCollisionRules::IsEffectiveFinisher(emptyPreview));
+	assert(HeavyCollisionRules::FinisherTargetLimit(emptyPreview) == 2);
+	emptyFinisher.stackCount = 5;
+	const auto zeroBonus = HeavyCollisionRules::ConsumeForFinisher(emptyFinisher, 0.0f, 5);
+	assert(zeroBonus.consumed == 0 && emptyFinisher.stackCount == 5);
+	assert(!HeavyCollisionRules::IsEffectiveFinisher(zeroBonus));
+	emptyFinisher.stackCount = 4;
+	const auto partialPreview = HeavyCollisionRules::PreviewFinisher(emptyFinisher, 1.0f, 5);
+	assert(partialPreview.consumed == 4 && emptyFinisher.stackCount == 4);
+	assert(HeavyCollisionRules::FinisherTargetLimit(partialPreview) == 2);
+	emptyFinisher.stackCount = 5;
+	const auto fullPreview = HeavyCollisionRules::PreviewFinisher(emptyFinisher, 1.0f, 5);
+	assert(fullPreview.consumed == 5 && fullPreview.bonusDamage == 5);
+	assert(emptyFinisher.stackCount == 5 && HeavyCollisionRules::FinisherTargetLimit(fullPreview) == 3);
 	HeavyCollisionRules::ArmNextEnemyCollisionMultiplier(heavy, 1.5f);
 	HeavyCollisionRules::BeginShot(heavy);
 	assert(HeavyCollisionRules::ScaleEnemyCollisionDamage(heavy, 3) == 5);
@@ -290,6 +309,40 @@ int main()
 		enemyB, anchor, 0, 99);
 	assert(secondConversion.consumed == 4 && secondConversion.playerStacksGenerated == 1);
 	assert(enemyB == 0 && anchor.playerStacks == 1 && anchor.conversionProgress == 2);
+	{
+		// An eight-mark recovery and three surrounding kills consume thirteen
+		// marks in total, but must report exactly two new player stacks.
+		AnchorStackRules::State recovery;
+		int directMarks = 8;
+		const int playerBefore = recovery.playerStacks;
+		const auto direct = AnchorStackRules::ConsumeEnemyStacks(directMarks,recovery,8,99);
+		const int afterDirectRecovery = recovery.playerStacks;
+		std::vector<std::pair<int,int>> notifications;
+		notifications.emplace_back(playerBefore,afterDirectRecovery);
+		assert(direct.consumed == 8 && direct.playerStacksGenerated == 1);
+		int automaticConsumed = 0;
+		for (int enemyMarks : {4,4,2})
+		{
+			const int beforeDefeat = recovery.playerStacks;
+			const auto defeat = AnchorStackRules::ConsumeEnemyStacks(enemyMarks,recovery,
+				AnchorStackRules::DefeatAutoConsumeAmount(enemyMarks),99);
+			automaticConsumed += defeat.consumed;
+			if (beforeDefeat != recovery.playerStacks)
+				notifications.emplace_back(beforeDefeat,recovery.playerStacks);
+		}
+		assert(automaticConsumed == 5 && recovery.playerStacks == 2);
+		assert(notifications.size() == 2);
+		assert(notifications[0] == std::make_pair(0,1));
+		assert(notifications[1] == std::make_pair(1,2));
+		int notifiedGain = 0;
+		for (const auto& [before,after] : notifications) notifiedGain += after-before;
+		assert(notifiedGain == recovery.playerStacks-playerBefore);
+		// Floating feedback retains the first before and latest after in-frame.
+		assert(notifications.back().second-notifications.front().first == notifiedGain);
+		const int oldDoubleCount = recovery.playerStacks-playerBefore +
+			(notifications[1].second-notifications[1].first);
+		assert(oldDoubleCount == 3 && notifiedGain == 2);
+	}
 	assert(AnchorStackRules::CalculateEnemyGrant(2, 6, 4, 0) == 3);
 	assert(AnchorStackRules::CalculateEnemyGrant(2, 6, 3, 1) == 5);
 	// The grant is committed by the collision itself. A later pocket event has
@@ -379,12 +432,40 @@ int main()
 		std::abs(fiveStackMinions[1].knockbackMultiplier - 1.0f) < 0.001f);
 	const auto finisherMinions = PierceTraceRules::BuildMinionLaunches(
 		traces, 15, true);
-	assert(finisherMinions.size() == 3);
-	for (const auto& minion : finisherMinions)
+	assert(finisherMinions.size() == 5);
+	for (std::size_t index = 0; index < PierceTraceRules::MaxTraceCount; ++index)
 	{
+		const auto& minion = finisherMinions[index];
 		assert(minion.attack == 3);
 		assert(std::abs(minion.knockbackMultiplier - 1.875f) < 0.001f);
+		assert(minion.radiusScale == 1.0f);
 	}
+	for (int consumed = 9; consumed < 15; ++consumed)
+	{
+		const auto unchanged = PierceTraceRules::BuildMinionLaunches(traces, consumed, true);
+		assert(unchanged.size() == 3);
+		for (int index = 0; index < 3; ++index)
+		{
+			assert(unchanged[index].attack == 2 + (consumed >= 10 + index * 2 ? 1 : 0));
+			const float expectedKnockback = consumed >= 11 + index * 2 ? 1.875f : 1.5f;
+			assert(std::abs(unchanged[index].knockbackMultiplier - expectedKnockback) < 0.001f);
+			assert(unchanged[index].start == traces.traces[2-index].start);
+			assert(unchanged[index].direction == traces.traces[2-index].direction);
+		}
+	}
+	assert(PierceTraceRules::BuildMinionLaunches(traces, 15, false).size() == 3);
+	const auto largeRadiusLaunches = PierceTraceRules::BuildMinionLaunches(traces, 15, true, 3.7f);
+	for (std::size_t index : {3u,4u})
+	{
+		const auto& branch = largeRadiusLaunches[index];
+		assert(branch.attack == 1 && branch.knockbackMultiplier == 1.0f);
+		assert(branch.radiusScale == 0.6f);
+		assert(std::abs(branch.direction.LengthSquared() - 1.0f) < 0.0001f);
+		assert(std::abs(branch.direction.Dot(traces.traces.back().direction) - 0.9781476f) < 0.0001f);
+		assert((branch.start - largeRadiusLaunches[0].start).Length() > 3.7f * (1.0f + branch.radiusScale));
+	}
+	assert((largeRadiusLaunches[3].direction + largeRadiusLaunches[4].direction -
+		traces.traces.back().direction * (2 * 0.9781476f)).LengthSquared() < 0.000001f);
 	assert(PierceTraceRules::MinionLaunchSpeed == 5.0f);
 	PierceTraceRules::State noTraceStacks{};
 	noTraceStacks.stackCount = 15;
@@ -402,6 +483,22 @@ int main()
 	assert(PierceTraceRules::ConsumeStacks(
 		oneTraceStacks, oneTraceConsume) == 11);
 	assert(oneTraceStacks.stackCount == 4);
+	assert(PierceTraceRules::BuildMinionLaunches(oneTraceStacks, 15, true).size() == 1);
+
+	assert(!AreaImpactRules::AnchorAreaReady(4,5,4,8));
+	assert(AreaImpactRules::AnchorAreaReady(5,5,5,8));
+	assert(AreaImpactRules::AnchorAreaReady(4,4,4,12));
+	const Vector3 areaVelocity(1,0,0);
+	assert(AreaImpactRules::OutwardVelocity(Vector3::Zero,{0,0,6},areaVelocity,0,0) == areaVelocity);
+	const auto outward = AreaImpactRules::OutwardVelocity(Vector3::Zero,{0,0,6},areaVelocity,100,0);
+	assert(outward.x == 1 && std::abs(outward.z - AreaImpactRules::MaximumAddedSpeed) < 0.0001f);
+	const auto capped = AreaImpactRules::OutwardVelocity(Vector3::Zero,{0,0,6},{0,0,3.9f},100,0);
+	assert(capped.Length() <= AreaImpactRules::MaximumPlanarSpeed + 0.0001f);
+	const auto alreadyFast = AreaImpactRules::OutwardVelocity(Vector3::Zero,{0,0,6},{0,0,6},100,0);
+	assert(std::abs(alreadyFast.Length() - 6.0f) < 0.0001f);
+	const auto coincidentX = AreaImpactRules::OutwardVelocity(Vector3::Zero,Vector3::Zero,Vector3::Zero,1,0);
+	const auto coincidentZ = AreaImpactRules::OutwardVelocity(Vector3::Zero,Vector3::Zero,Vector3::Zero,1,1);
+	assert(coincidentX == Vector3(.5f,0,0) && coincidentZ == Vector3(0,0,.5f));
 
 	CushionChargeRules::State cushions{};
 	CushionChargeRules::BeginPlayerShot(cushions);

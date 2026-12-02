@@ -643,12 +643,9 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			PlayerBallText::GetName(ball.definitionId));
 		drawList->PopClipRect();
 
-		// 役割が「[利用] [決着]」のように複数あっても、小枠には先頭だけ出す。
-		// 詳細画面側では従来どおりすべての役割を見られる。
-		std::string primaryRole = PlayerBallText::GetRoles(ball.definitionId);
-		const std::size_t roleEnd = primaryRole.find(']');
-		if (roleEnd != std::string::npos)
-			primaryRole.resize(roleEnd + 1);
+		// Keep the small plate readable while distinguishing resource cash-ins
+		// from generators. The acquisition plates show every role.
+		const std::string primaryRole = PlayerBallText::GetCardRole(ball.definitionId);
 
 		const ImVec2 roleMinimum(
 			position.x + size.x * BallCardLayout::RoleLeft,
@@ -841,7 +838,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			if (id == "player_heavy")
 				term("重量による押し出し", "質量と押し出し倍率を利用して敵を動かします。重量球は敵の移動距離から重量スタックを生成します。");
 			if (id == "player_chain_impact")
-				term("衝撃波", "命中した敵以外の周囲の敵に追加ダメージ。最も近い敵を最大2体対象にします。最初の発動では重量スタックを最大5消費し、1個ごとに衝撃波ダメージが1増えます。");
+				term("衝撃波", "命中した敵の周囲へ追加ダメージ。通常は近い2体、重量5個の有効消費で3体へ広がります。消費1個でダメージ+1。実際にダメージを与えた敵を外向きに押し出します。周囲に有効な対象がなければスタックを温存します。");
 			if (id == "player_collision_boost")
 				term("衝突強化", "次のショット中の敵同士の衝突ダメージを強化します。重量スタックを3消費できる場合は強い倍率を使い、不足時は弱い1.10倍の効果を使います。");
 			if (id == "player_lightweight")
@@ -863,7 +860,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			if (id == "player_minion_finisher")
 				term("ミニオン", "過去の貫通痕からショット開始時に発射する攻撃球。1体につき基本3スタックまで攻撃力・ノックバックが強化されます。");
 			if (id == "player_minion_finisher")
-				term("過充填", "10～15スタック消費でミニオンをさらに強化します。実際に存在する貫通痕の本数に応じて、効果がない余分な消費は防止します。");
+				term("過充填", "10～15スタック消費でミニオンをさらに強化します。貫通痕3本と15個の消費で、最新痕から左右に小型弾を追加し最大5体を射出します。痕が不足する場合は効果のない余分な消費を防止します。");
 
 			// 反射軸
 			if (ball.category == BallCategory::Bounce)

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+import re
 from pathlib import Path
 
 
@@ -71,6 +72,29 @@ class McpBallInformationContractTests(unittest.TestCase):
         self.assertIn('"reflection_setup_armed"', shot_end)
         self.assertIn('"origin_anchor_return_armed"', collector)
         self.assertIn('"reflection_setup_armed"', collector)
+
+    def test_phase_prediction_is_separate_from_committed_action_and_exposes_stun(self) -> None:
+        bridge = source("GameMcpCombatState.cpp")
+        self.assertIn("EnemyPhaseActionRules::Preview(", bridge)
+        self.assertIn("battleController->UsesPhaseAttackTiming()", bridge)
+        self.assertIn('{ "planned_action", ToString(enemy->GetPlannedAction()) }', bridge)
+        self.assertIn('{ "action", ToString(predictedAction) }', bridge)
+        self.assertIn('{ "stunned", enemy->IsStunned() }', bridge)
+        self.assertIn("attack->CalculateDamage(predictedDamageMultiplier)", bridge)
+        self.assertIn("predictedAction == EnemyActionType::ChargeStart || enemy->IsCharging()", bridge)
+        for mutation in ("AdvanceAttackTimer(", "SetPlannedAction(", "PlanPhaseTurn("):
+            self.assertNotIn(mutation, bridge)
+
+    def test_phase_timer_preview_stops_after_enemy_actions_are_committed(self) -> None:
+        bridge = source("GameMcpCombatState.cpp")
+        self.assertIn("const bool previewUncommittedPhaseAction", bridge)
+        start = bridge.index("const bool previewUncommittedPhaseAction")
+        gate = bridge[start:bridge.index(";", start)]
+        self.assertEqual(set(re.findall(r"BattleState::(\w+)", gate)),
+                         {"AimingDirection", "AimingPower", "BallsMoving"})
+        self.assertIn("const BattleState battleState = game.GetBattleState();", bridge)
+        self.assertIn("enemy->GetPlannedAction(), previewUncommittedPhaseAction,", bridge)
+        self.assertIn('"source", previewUncommittedPhaseAction ? "phase_attack_timer" : "committed_action"', bridge)
 
 
 if __name__ == "__main__":

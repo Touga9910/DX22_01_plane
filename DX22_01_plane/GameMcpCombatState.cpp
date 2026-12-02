@@ -14,6 +14,10 @@
 #include "HeavyCollisionRules.h"
 #include "AnchorStackRules.h"
 #include "EnemyActionPlanner.h"
+#include "EnemyPhaseActionRules.h"
+#include "EnemyAttackComponent.h"
+#include "PlayerBall.h"
+#include "BattleController.h"
 #include <cmath>
 
 using namespace GameMcpJson;
@@ -42,6 +46,14 @@ std::vector<EnemyBall*> AppendEnemies(Game& game, nlohmann::json& state)
 	state["enemies"] = nlohmann::json::array();
 	const EnemyActionConfig enemyActionConfig =
 		game.GetEnemyActionConfig();
+	const BattleController* battleController = game.GetBattleControllerDiagnostics();
+	const BattleState battleState = game.GetBattleState();
+	// After CompleteShot, Wait is a committed action for this enemy turn.
+	const bool previewUncommittedPhaseAction = battleController != nullptr &&
+		battleController->UsesPhaseAttackTiming() &&
+		(battleState == BattleState::AimingDirection ||
+		 battleState == BattleState::AimingPower ||
+		 battleState == BattleState::BallsMoving);
 	state["enemy_action_rules"] = {
 		{ "maximum_budget", enemyActionConfig.maximumBudget },
 		{ "normal_attack_cost", enemyActionConfig.normalAttackCost },
@@ -70,19 +82,27 @@ std::vector<EnemyBall*> AppendEnemies(Game& game, nlohmann::json& state)
 		const std::string enemyTargetId =
 			"enemy:" + std::to_string(enemyIndex);
 		const bool combatActive = enemy->CanParticipateInCombat();
+		const EnemyActionType predictedAction = EnemyPhaseActionRules::Preview(
+			enemy->GetPlannedAction(), previewUncommittedPhaseAction, enemy->GetTurnsUntilAttack(),
+			enemy->IsStunned(), enemy->CanUseCharge(), enemy->IsCharging());
+		const float predictedDamageMultiplier =
+			predictedAction == EnemyActionType::ChargeAttack &&
+			enemy->GetPlannedAction() == EnemyActionType::Wait
+				? enemyActionConfig.chargeDamageMultiplier : enemy->GetPlannedDamageMultiplier();
 		const bool attacksThisTurn =
-			combatActive &&
-			(enemy->GetPlannedAction() == EnemyActionType::NormalAttack ||
-			 enemy->GetPlannedAction() == EnemyActionType::ChargeAttack);
-		const int plannedAttackDamage = attacksThisTurn
-			? enemy->IsArmorBoss() ? BossEncounterRules::BossDamage(enemy->BossTurn(),enemy->GetBossState()) : static_cast<int>(std::ceil(
-				static_cast<float>(enemy->GetAttack()) *
-				enemy->GetPlannedDamageMultiplier()))
+			combatActive && !enemy->IsStunned() &&
+			(predictedAction == EnemyActionType::NormalAttack ||
+			 (predictedAction == EnemyActionType::ChargeAttack && enemy->IsCharging()));
+		const GameObject* owner = enemy->GetGameObject();
+		const EnemyAttackComponent* attack = owner != nullptr
+			? owner->GetComponent<EnemyAttackComponent>() : nullptr;
+		const int plannedAttackDamage = attacksThisTurn && attack != nullptr
+			? PlayerBall::CalculateIncomingDamage(attack->CalculateDamage(predictedDamageMultiplier))
 			: 0;
 		const int chargedAttackDamage = combatActive
-			? static_cast<int>(std::ceil(
+			? PlayerBall::CalculateIncomingDamage(static_cast<int>(std::lround(
 				static_cast<float>(enemy->GetAttack()) *
-				enemyActionConfig.chargeDamageMultiplier))
+				enemyActionConfig.chargeDamageMultiplier)))
 			: 0;
 		nlohmann::json affectedAllies = nlohmann::json::array();
 		nlohmann::json protectionSources = nlohmann::json::array();
@@ -152,7 +172,8 @@ std::vector<EnemyBall*> AppendEnemies(Game& game, nlohmann::json& state)
 				enemy->GetBoardAbilityMaximumAttack());
 		nlohmann::json tactics = {
 			{ "next_action_prediction", {
-				{ "action", ToString(enemy->GetPlannedAction()) },
+				{ "action", ToString(predictedAction) },
+				{ "source", previewUncommittedPhaseAction ? "phase_attack_timer" : "committed_action" },
 				{ "budget_cost", enemy->GetPlannedActionCost() },
 				{ "executes_this_turn", attacksThisTurn },
 				{ "predicted_player_damage_before_defense", plannedAttackDamage },
@@ -160,7 +181,8 @@ std::vector<EnemyBall*> AppendEnemies(Game& game, nlohmann::json& state)
 			{ "defeat_prevention", {
 				{ "immediate_attack_damage", plannedAttackDamage },
 				{ "future_charged_attack_damage",
-					enemy->GetPlannedAction() == EnemyActionType::ChargeStart
+					!attacksThisTurn &&
+					(predictedAction == EnemyActionType::ChargeStart || enemy->IsCharging())
 						? chargedAttackDamage : 0 },
 				{ "counted_once_in_shot_score", true },
 			} },
@@ -248,6 +270,7 @@ std::vector<EnemyBall*> AppendEnemies(Game& game, nlohmann::json& state)
             { "wreck_until_shot_end", enemy->IsBossMinion() && enemy->IsDefeated() },
 			{ "can_charge", enemy->CanUseCharge() },
 			{ "charge_state", ToString(enemy->GetChargeState()) },
+			{ "stunned", enemy->IsStunned() },
 			{ "planned_action", ToString(enemy->GetPlannedAction()) },
 			{ "planned_action_cost", enemy->GetPlannedActionCost() },
 			{ "attack_interval", enemy->GetAttackInterval() },

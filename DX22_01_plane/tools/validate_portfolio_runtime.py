@@ -24,7 +24,7 @@ PROJECT = Path(__file__).resolve().parents[1]
 ROOT = PROJECT.parent
 
 
-def prepare(folder: Path, build: str) -> None:
+def prepare(folder: Path, build: str, normal_profile: bool = False) -> None:
     folder.mkdir(parents=True, exist_ok=False)
     shutil.copytree(PROJECT / "assets", folder / "assets")
     shutil.copytree(PROJECT / "shader", folder / "shader")
@@ -35,13 +35,19 @@ def prepare(folder: Path, build: str) -> None:
         if path.exists():
             config = read_json(path)
             config["enabled"] = False
+            if normal_profile and name == "balance_autoplay":
+                config.update({"restart_after_game_over": False, "stop_after_current_run": True, "max_runs": 1})
             write_json(path, config)
     write_json(folder / "assets/data/game_mcp_bridge.json", {
         "enabled": True, "allow_write_actions": True,
         "bridge_directory": "runtime/game_mcp",
         "state_publish_interval_frames": 6, "command_poll_interval_frames": 1,
     })
-    write_json(folder / "assets/data/player_deck.json", {"deck": [f"player_{build}"] * 5})
+    if normal_profile:
+        (folder / "saves").mkdir(parents=True, exist_ok=True)
+        shutil.copy2(PROJECT / "saves/profile_progress.json", folder / "saves/profile_progress.json")
+    else:
+        write_json(folder / "assets/data/player_deck.json", {"deck": [f"player_{build}"] * 5})
     write_json(folder / "saves/settings.json", {
         "bgm_volume": 0, "se_volume": 0, "fullscreen": False,
         "resolution_index": 0, "camera_shake_enabled": False,
@@ -50,10 +56,13 @@ def prepare(folder: Path, build: str) -> None:
 
 
 @contextmanager
-def game(exe: Path, folder: Path, build: str, interactive: bool = False):
-    prepare(folder, build)
+def game(exe: Path, folder: Path, build: str, interactive: bool = False, normal_profile: bool = False):
+    prepare(folder, build, normal_profile)
     session = Session(folder, "legacy_rehide" if interactive else "hidden")
     report = {"exe": str(exe), "exe_sha256": digest(exe), "build": build}
+    if normal_profile:
+        report["profile_progress_sha256"] = digest(folder / "saves/profile_progress.json")
+        report["start_method"] = "Manual START; F8 only after confirming active ascension. Stop after this run."
     try:
         with (folder / "process.log").open("wb") as output:
             process = session.launch([str(exe)], output,
@@ -117,24 +126,31 @@ def main():
     parser.add_argument("--builds", nargs="+", choices=["standard", "heavy", "pierce", "bounce", "anchor"],
         default=["standard", "heavy", "pierce", "bounce", "anchor"])
     parser.add_argument("--counts", nargs="+", type=int, choices=[3, 6, 10, 12], default=[3])
+    parser.add_argument("--normal-profile", action="store_true",
+        help="UI only: copy profile progress and keep the authored deck; never copy the user's run save.")
     args = parser.parse_args()
     assert re.fullmatch(r"[A-Za-z0-9_-]+", args.label)
     args.exe = args.exe.resolve(strict=True)
+    assert not args.normal_profile or args.mode == "ui", "Normal profile is for manual UI checks"
     output = ROOT / "logs/portfolio_20261120" / args.label
     assert not output.exists(), "Use a fresh label"
     output.mkdir(parents=True)
     if args.mode == "ui":
-        with game(args.exe, output / "ui", "standard", interactive=True) as (process, path, report):
+        with game(args.exe, output / "ui", "standard", interactive=True,
+                  normal_profile=args.normal_profile) as (process, path, report):
             print(json.dumps({"ready": True, "pid": process.pid, "folder": str(output / "ui")}), flush=True)
             for line in sys.stdin:
                 request = json.loads(line)
                 if request.get("action") == "close": break
+                state = bridge.wait_for(lambda: s if "available_actions" in
+                    (s := bridge.read(path)) else None, process)
                 if request.get("action") == "state":
-                    state = bridge.read(path)
                     write_json(output / request.get("name", "ui_state.json"), state)
-                    print(json.dumps({k: state.get(k) for k in ("scene", "game_state", "player", "available_actions", "save")}), flush=True)
+                    print(json.dumps({"scene": state.get("scene"), "game_state": state.get("game_state"),
+                        "hp": state.get("player", {}).get("current_hp"),
+                        "money": state.get("player", {}).get("money"),
+                        "available_actions": state.get("available_actions")}), flush=True)
                 else:
-                    state = bridge.read(path)
                     assert request["action"] in state["available_actions"], request
                     bridge.command(output / "ui", process, request.pop("action"), **request)
                     print("bridge command completed", flush=True)

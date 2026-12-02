@@ -245,17 +245,31 @@ void StageSelectScene::DrawUI()
     // Generate in canonical map coordinates, then transform for scrolling/zoom.
     auto curveFor=[&](const RunMapNode& from,const RunMapNode& to)
     {
-        auto curve=RouteVisualPath::Curve(map.Seed(),from.id,to.id,
+        auto curve=RouteVisualPath::MapCurve(map.Seed(),from.floor,
             {laneWidth*from.lane,-115.0f*(from.floor-map.StartArea())},
             {laneWidth*to.lane,-115.0f*(to.floor-map.StartArea())});
-        for(auto& point:curve)
-        {
-            point.x=origin.x+(180+point.x)*ui.scale;
-            point.y=origin.y+(45+(rows-1)*rowHeight+point.y*rowHeight/115.0f)*ui.scale;
-        }
-        return curve;
+        return RouteVisualPath::Transform(curve,
+            {origin.x + 180 * ui.scale, origin.y + (45 + (rows - 1) * rowHeight) * ui.scale},
+            {ui.scale, rowHeight / 115.0f * ui.scale});
     };
     auto* draw=ImGui::GetWindowDrawList();
+    const auto drawCurve = [&](const RunMapNode& from, const RunMapNode& to, ImU32 color, float thickness)
+    {
+        const auto curve = curveFor(from, to);
+        std::array<ImVec2,65> points;
+        ImVec2 minimum(curve[0].x, curve[0].y), maximum = minimum;
+        for (std::size_t i = 0; i < curve.size(); ++i)
+        {
+            points[i] = ImVec2(curve[i].x, curve[i].y);
+            minimum.x = (std::min)(minimum.x, curve[i].x); minimum.y = (std::min)(minimum.y, curve[i].y);
+            maximum.x = (std::max)(maximum.x, curve[i].x); maximum.y = (std::max)(maximum.y, curve[i].y);
+        }
+        const auto clipMin = draw->GetClipRectMin(), clipMax = draw->GetClipRectMax();
+        const float margin = thickness * 0.5f + 2.0f;
+        if (maximum.x + margin < clipMin.x || minimum.x - margin > clipMax.x ||
+            maximum.y + margin < clipMin.y || minimum.y - margin > clipMax.y) return;
+        draw->AddPolyline(points.data(), static_cast<int>(points.size()), color, ImDrawFlags_None, thickness);
+    };
     std::vector<bool> reachable(map.Nodes().size());
     for (const auto& node:map.Nodes()) reachable[node.id]=map.Reachable(node.id);
     for (const auto& node:map.Nodes()) for (int id:node.next)
@@ -265,7 +279,7 @@ void StageSelectScene::DrawUI()
         const bool nextChoice=!map.Path().empty() && node.id==map.Path().back() &&
             std::find(m_RouteNodes.begin(),m_RouteNodes.end(),id)!=m_RouteNodes.end();
         const ImU32 color=used || nextChoice ? Gold : reachable[node.id] ? IM_COL32(220,218,193,170) : IM_COL32(120,125,118,65);
-        draw->AddLine(position(node),position(*next),color,
+        drawCurve(node,*next,color,
             (std::max)(1.5f,ui.scale*(used || nextChoice ? 5.0f : 3.0f)));
     }
     RunMapNode start;
@@ -275,7 +289,7 @@ void StageSelectScene::DrawUI()
     const ImVec2 cueStart=position(current?*current:start);
     if (!current)
         for (int id : m_RouteNodes)
-            draw->AddLine(cueStart,position(*map.Node(id)),Gold,(std::max)(1.5f,4.0f*ui.scale));
+            drawCurve(start,*map.Node(id),Gold,(std::max)(1.5f,4.0f*ui.scale));
     for (const auto& node:map.Nodes())
     {
         const auto center=position(node);
@@ -305,11 +319,8 @@ void StageSelectScene::DrawUI()
         const float t=std::clamp(m_RouteFlight/0.45f,0.0f,1.0f);
         const float ease=t*t*(3-2*t);
         const auto curve=curveFor(current?*current:start,*map.Node(m_RouteNodes[m_FlyingRoute]));
-        const float sample=ease*64;
-        const int i=(std::min)(63,static_cast<int>(sample));
-        const float fraction=sample-i;
-        cue=ImVec2(curve[i].x+(curve[i+1].x-curve[i].x)*fraction,
-            curve[i].y+(curve[i+1].y-curve[i].y)*fraction);
+        const auto point = RouteVisualPath::Sample(curve, ease);
+        cue=ImVec2(point.x, point.y);
         if(t>=1) draw->AddCircle(target,diameter*ui.scale*(0.5f+(m_RouteFlight-0.45f)*3),Gold,48,2*ui.scale);
     }
     const float r=diameter*ui.scale*0.5f;

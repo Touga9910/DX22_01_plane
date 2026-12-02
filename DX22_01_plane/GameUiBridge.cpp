@@ -12,6 +12,10 @@
 #include "RunController.h"
 #include "PlayerRunStatus.h"
 #include "GameDebugController.h"
+#include "GameRuntime.h"
+#include "GameWorld.h"
+#include "EnemyBall.h"
+#include "BallAbilityReadiness.h"
 #include "input.h"
 
 #pragma execution_character_set("utf-8")
@@ -99,11 +103,23 @@ void Game::DrawBallSelectionUI()
 	const int offerCount = GetBallOfferCount();
 	model.offers.reserve(static_cast<std::size_t>(offerCount));
 	model.effectiveAttacks.reserve(static_cast<std::size_t>(offerCount));
+	BallAbilityReadiness::Context readiness;
+	readiness.heavyStacks = GetHeavyCollisionCount();
+	readiness.pierce = &GetPierceTraceState();
+	readiness.reflectionStacks = CushionChargeRules::TotalStacks(GetCushionCharges());
+	readiness.playerAnchorStacks = GetPlayerAnchorStacks();
+	for (const auto* enemy : GameRuntime::World().GetComponents<EnemyBall>())
+		if (enemy && enemy->CanParticipateInCombat())
+			readiness.livingEnemyMarks.push_back(enemy->GetAnchorStacks());
 	for (int index = 0; index < offerCount; ++index)
 	{
 		const PlayerBallData* ball = GetBallOffer(index);
 		model.offers.push_back(ball);
 		model.effectiveAttacks.push_back(GetEffectivePlayerBallAttack(ball));
+		const auto ability = ball ? BallAbilityReadiness::Evaluate(*ball, readiness) : BallAbilityReadiness::Result{};
+		model.abilityHints.push_back(ability.hint);
+		model.abilityReady.push_back(ability.ready);
+		model.abilityOvercharged.push_back(ability.overcharged);
 	}
 
 	const BallSelectionPresentationIntent intent =

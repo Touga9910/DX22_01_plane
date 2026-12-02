@@ -34,6 +34,40 @@ namespace RouteVisualPath
         }
         return result;
     }
+    // Every edge in one map band receives the same sideways deformation.
+    // At a given y, the difference between two paths therefore remains the
+    // difference between their straight lines: their left/right order cannot
+    // change, and linear y keeps them inside their own floor band.
+    inline std::array<Point,65> MapCurve(std::uint32_t seed,int floor,Point a,Point b)
+    {
+        const auto hash=Mix(seed^Mix(static_cast<std::uint32_t>(floor)+0x9e3779b9u));
+        const float bend=(hash&1?1.0f:-1.0f)*(12.0f+12.0f*((hash>>1)&255)/255.0f);
+        std::array<Point,65> result{};
+        for(int i=0;i<=64;++i)
+        {
+            const float t=i/64.0f,u=1-t;
+            const float offset=16*t*t*u*u*bend;
+            result[i]={a.x+(b.x-a.x)*t+offset,a.y+(b.y-a.y)*t};
+        }
+        return result;
+    }
+    inline std::array<Point,65> Transform(std::array<Point,65> curve, Point origin, Point scale)
+    {
+        for (auto& point : curve)
+        {
+            point.x = origin.x + point.x * scale.x;
+            point.y = origin.y + point.y * scale.y;
+        }
+        return curve;
+    }
+    inline Point Sample(const std::array<Point,65>& curve, float progress)
+    {
+        const float sample = std::clamp(progress, 0.0f, 1.0f) * 64.0f;
+        const int index = (std::min)(63, static_cast<int>(sample));
+        const float fraction = sample - index;
+        return {curve[index].x + (curve[index + 1].x - curve[index].x) * fraction,
+            curve[index].y + (curve[index + 1].y - curve[index].y) * fraction};
+    }
     /// <summary>
     /// 曲線に沿って一定間隔で区切り、破線として描く線分を返す。
     /// </summary>

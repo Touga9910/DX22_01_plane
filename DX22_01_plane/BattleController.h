@@ -100,7 +100,7 @@ public:
     void NotifyShotFired(bool heavyShot);
     void NotifyPlayerDefeated();
     // EnemyBallの一度限りのDefeat通知を、削除後も残る戦闘集計へ反映。
-    void NotifyEnemyDefeated();
+    void NotifyEnemyDefeated(int rewardMoney);
     void NotifyEnemyPocketDefeated();
 
     /// <summary>
@@ -227,6 +227,10 @@ public:
     int GetLivingEnemyCount() const;
     int GetDefeatedEnemyCount() const;
     /// <summary>
+    /// 盤面から取り除かれた敵も含め、今回の撃破で確定したMoney報酬を返す。
+    /// </summary>
+    int GetDefeatedEnemyRewardMoney() const { return m_DefeatedEnemyRewardMoney; }
+    /// <summary>
     /// ポケットで撃破した敵の累計を返す。
     /// </summary>
     int GetPocketDefeatedEnemyCount() const
@@ -286,6 +290,7 @@ private:
     int m_EnemyAttackPredicted = 0;
     int m_EnemyAttackHpBefore = 0;
     int m_DefeatedEnemyCount = 0;
+    int m_DefeatedEnemyRewardMoney = 0;
     int m_PocketDefeatedEnemyCount = 0;
     BattlePocketRules m_PocketRules{};
     std::mt19937 m_PocketRandomEngine{ std::random_device{}() };

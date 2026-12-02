@@ -2,12 +2,22 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 
 // Pure presentation tuning for collision feedback. These values never affect
 // physics, damage, resources, or accepted-contact telemetry.
 class CollisionPresentationRules final
 {
 public:
+	// Published IDs increase within a shot; zero remains compatible with legacy fixtures.
+	static bool AcceptEpisode(std::uint64_t episode, std::uint64_t& last)
+	{
+		if (episode == 0) return true;
+		if (episode <= last) return false;
+		last = episode;
+		return true;
+	}
+
 	enum class Strength
 	{
 		Weak,

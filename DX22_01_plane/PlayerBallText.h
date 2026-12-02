@@ -87,7 +87,7 @@ namespace PlayerBallText
         if (id == "player_bounce") return Utf8(u8"有効な壁反射時に反射スタックを消費して加速し、その後の敵への攻撃を強化する。強化で基本攻撃力と追加ダメージ・利用回数が増える。");
         if (id == "player_anchor") return Utf8(u8"最初に接触した敵にその場で錨スタックを付与し、自球は停止する。強化で付与量が2→3→4個に増える。自分の錨スタックが多いほど追加付与する。");
         if (id == "player_cushion_charge") return Utf8(u8"有効な壁反射で共有の反射スタックを生成する。強化で生成可能回数や1回あたりの生成量が増える。");
-        if (id == "player_chain_impact") return Utf8(u8"重量スタックを最大5個消費。命中した敵の周囲から近い最大2体に衝撃波ダメージを与える。消費1個につき衝撃波ダメージが+1。強化で攻撃力と範囲が上昇する。");
+        if (id == "player_chain_impact") return Utf8(u8"重量スタックを最大5個消費。命中した敵の周囲2体に衝撃波。5個の有効消費で3体へ広がり、実ダメージを与えた敵を外向きに押し出す。消費1個でダメージ+1。有効な対象がなければ温存する。");
         if (id == "player_refractive_pierce") return Utf8(u8"敵を貫通した後、通常衝突時に敵が飛ぶ方向へ進行方向を変える。貫通痕とスタックも生成し、強化で攻撃力と速度維持率が上がる。");
         if (id == "player_stop_shield") return Utf8(u8"接触した敵の錨を最大5個消費し、錨1個につきシールドを1→2→3得る。自球は接触で停止せず、シールドはターン終了で消える。反射軸の球がデッキにあれば、変換成功時に反射スタック1も生成する。");
         if (id == "player_pierce_finisher") return Utf8(u8"同じショットで貫通した異なる敵の数に応じ、接触ダメージに追加ボーナスを得る。今回の接触で貫通した敵も数に含む。強化で追加ダメージ・速度維持率が上昇する。");
@@ -95,7 +95,7 @@ namespace PlayerBallText
         if (id == "player_anchor_finisher") return Utf8(u8"最初に接触したアンカースタック保有敵から、スタックを全消費して直接追加ダメージに変換する。一定数以上の消費で周囲にもダメージを与える。強化で攻撃力・範囲・発動条件が改善する。");
         if (id == "player_collision_boost") return Utf8(u8"重量スタック3個で次ショットの敵同士衝突を強化し、不足時も1.10倍を準備する。消費成功時に反射軸がデッキにあれば反射スタック1も生成する。");
         if (id == "player_lightweight") return Utf8(u8"接触した敵の次のノックバックを強化し、異なる敵ごとに重量スタックを1→2→3生成する。貫通軸がデッキにあれば貫通スタック1も生成する。");
-        if (id == "player_minion_finisher") return Utf8(u8"ショット開始時、貫通スタック1/4/7個で貫通痕から1/2/3体のミニオンを発射する（貫通痕の本数まで）。効果のない過剰なスタックは消費せず、10～15個の有効消費でミニオンをさらに強化する。自身も敵を貫通できる。");
+        if (id == "player_minion_finisher") return Utf8(u8"ショット開始時、貫通スタック1/4/7個で貫通痕から1/2/3体を射出する（痕の本数まで）。10～15個の有効消費で強化。痕3本と15個の消費で最新痕から左右の小型弾を追加し最大5体を射出する。自身も敵を貫通できる。");
         if (id == "player_reflection_setup") return Utf8(u8"次のショットの最初の有効反射で反射スタックを追加する。重量軸がデッキにあれば、発動成功時に重量スタック1も生成する。");
         if (id == "player_origin_anchor") return Utf8(u8"敵を吹き飛ばさずに錨を付与し、次ターンに始点へ戻る。強化で今回の錨が1→2→3個に増え、次の錨付与量にも0→1→2を予約する。貫通軸がデッキにあれば復帰成功時に貫通スタック1も生成する。");
         return Utf8(u8"ボールの説明は未登録です。");
@@ -124,11 +124,12 @@ namespace PlayerBallText
         if (id == "player_guard") return Utf8(u8"[防御]");
 
         if (id == "player_heavy" || id == "player_pierce" || id == "player_refractive_pierce" || id == "player_cushion_charge" || id == "player_anchor") return Utf8(u8"[生成]");
-        if (id == "player_stop_shield") return Utf8(u8"[生成] [防御補助]");
-        if (id == "player_chain_impact" || id == "player_pierce_finisher" || id == "player_ricochet_finisher" || id == "player_anchor_finisher") return Utf8(u8"[利用] [決着]");
+        if (id == "player_stop_shield") return Utf8(u8"[利用] [防御補助]");
+        if (id == "player_pierce_finisher") return Utf8(u8"[生成] [多体貫通]");
+        if (id == "player_chain_impact" || id == "player_ricochet_finisher" || id == "player_anchor_finisher") return Utf8(u8"[利用] [決着]");
         if (id == "player_bounce") return Utf8(u8"[利用]");
         if (id == "player_collision_boost") return Utf8(u8"[利用] [準備]");
-        if (id == "player_lightweight" || id == "player_origin_anchor" || id == "player_reflection_setup") return Utf8(u8"[準備]");
+        if (id == "player_lightweight" || id == "player_origin_anchor" || id == "player_reflection_setup") return Utf8(u8"[生成] [準備]");
         if (id == "player_minion_finisher") return Utf8(u8"[利用] [決着]");
         return Utf8(u8"[汎用]");
     }
@@ -147,6 +148,45 @@ namespace PlayerBallText
         case BallCategory::Anchor: return Utf8(u8"最初の敵接触で敵に錨スタックを付ける。");
         default: return "";
         }
+    }
+
+    // Acquisition plates have two short lines between the name and price.
+    // These roles describe resource flow, rather than a temporary ready state.
+    inline const char* GetOfferRoles(const std::string& id)
+    {
+        return GetRoles(id);
+    }
+
+    inline std::string GetCardRole(const std::string& id)
+    {
+        std::string role=GetRoles(id);
+        if(role.find(Utf8(u8"[決着]"))!=std::string::npos) return Utf8(u8"[決着]");
+        const auto end=role.find(']');
+        if(end!=std::string::npos) role.resize(end+1);
+        return role;
+    }
+
+    inline std::string GetOfferCondition(const PlayerBallData& ball)
+    {
+        const auto& id=ball.definitionId;
+        if(id=="player_guard") return std::string(Utf8(u8"ショット時に盾+"))+std::to_string(ball.status.shotShield);
+        if(id=="player_heavy") return Utf8(u8"敵の移動で重量を生成");
+        if(id=="player_pierce") return Utf8(u8"敵を貫通し痕と蓄積を生成");
+        if(id=="player_refractive_pierce") return Utf8(u8"貫通後に進む向きを変える");
+        if(id=="player_anchor") return Utf8(u8"接触した敵へ錨印を付与");
+        if(id=="player_cushion_charge") return Utf8(u8"壁反射で反射を生成");
+        if(id=="player_chain_impact") return Utf8(u8"重量で強化・周囲敵が必要");
+        if(id=="player_stop_shield") return Utf8(u8"敵の錨印を盾へ変換");
+        if(id=="player_pierce_finisher") return Utf8(u8"異なる敵を貫通して強化");
+        if(id=="player_minion_finisher") return Utf8(u8"貫通痕+蓄積で射出");
+        if(id=="player_ricochet_finisher") return std::string(Utf8(u8"反射"))+std::to_string(ball.status.ricochetStackConsume)+Utf8(u8"で敵を跳弾化");
+        if(id=="player_anchor_finisher") return std::string(Utf8(u8"敵印1+追撃/"))+std::to_string(ball.status.anchorFinisherAoeThreshold)+Utf8(u8"+範囲");
+        if(id=="player_bounce") return Utf8(u8"反射蓄積で次の命中を強化");
+        if(id=="player_collision_boost") return std::string(Utf8(u8"重量"))+std::to_string(ball.status.heavySetupStackConsume)+Utf8(u8"で次球を強化");
+        if(id=="player_lightweight") return Utf8(u8"敵接触で重量と吹飛ばし補助");
+        if(id=="player_reflection_setup") return Utf8(u8"次球の最初の壁反射で生成");
+        if(id=="player_origin_anchor") return Utf8(u8"接触で印・次ターン始点へ");
+        return Utf8(u8"特殊効果なし・基本球");
     }
 
     // カード内説明は拡大表示で3～4行に収まりやすい短文にする。
@@ -195,7 +235,7 @@ namespace PlayerBallText
                  << Utf8(u8"。\n1ショット最大") << s.cushionReflectionLimit << Utf8(u8"回生成。");
         else if (id == "player_chain_impact")
             text << Utf8(u8"重量を最大") << s.heavyCollisionConsumeAmount
-                 << Utf8(u8"消費し衝撃波。\n周囲の敵最大2体に、消費1個で+1ダメージ。");
+                 << Utf8(u8"消費し衝撃波。\n周囲2体、5消費で3体。命中した周囲敵を押す。");
         else if (id == "player_refractive_pierce")
 			text << Utf8(u8"敵を貫通し進行方向を変える。\n1体ごとに貫通スタック+")
 				 << 1 + s.eventStackGenerationBonus << Utf8(u8"と貫通痕を生成。");
@@ -236,7 +276,7 @@ namespace PlayerBallText
                      << Utf8(u8"%。");
         }
         else if (id == "player_minion_finisher")
-            text << Utf8(u8"貫通痕から最大3体のミニオン。\n有効分だけ消費（最大15）。\n高消費でミニオン追加強化。");
+            text << Utf8(u8"貫通痕から1～3体を射出。\n痕3本+15消費で左右分岐、最大5体。\n有効分だけ消費（最大15）。");
         else if (id == "player_reflection_setup")
             text << Utf8(u8"次球の最初の壁反射で\n反射スタック") << s.reflectionSetupAmount << Utf8(u8"生成")
                  << Utf8(u8"。\n重量軸併用で重量+1。");

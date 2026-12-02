@@ -28,9 +28,10 @@ public:
     /// <summary>
     /// 敵情報の配置に使うビューポート、安全領域の上端、球の表示領域を保持する。
     /// </summary>
-    EnemyInfoLayout(ImVec2 position, ImVec2 size, float safeTop, const BodyRegions& bodies)
+    EnemyInfoLayout(ImVec2 position, ImVec2 size, float safeTop, const BodyRegions& bodies,
+        const std::vector<ImVec4>& protectedRegions = {})
         : m_ViewportPosition(position), m_ViewportSize(size),
-          m_SafeTop(safeTop), m_BodyRegions(bodies) {}
+          m_SafeTop(safeTop), m_BodyRegions(bodies), m_ProtectedRegions(protectedRegions) {}
 
     ImVec2 ClampHoverPosition(const ImVec2& base, float width, float height) const;
     EnemyInfoLink MakeLink(const ImVec2& pos, float width, float height,
@@ -40,6 +41,9 @@ public:
 
 private:
     ImVec4 MakeFrameRect(const ImVec2& pos, float width, float height) const;
+    ImVec2 ClampToViewport(const ImVec2& base, float width, float height) const;
+    std::vector<ImVec2> BoundaryCandidates(const ImVec2& base, float width, float height) const;
+    bool OverlapsProtectedRegion(const ImVec4& frame) const;
     static float PointSegmentDistanceSquared(const ImVec2& point,
         const ImVec2& a, const ImVec2& b);
 
@@ -47,6 +51,7 @@ private:
     ImVec2 m_ViewportSize;
     float m_SafeTop;
     const BodyRegions& m_BodyRegions;
+    std::vector<ImVec4> m_ProtectedRegions;
     std::vector<ImVec4> m_OccupiedFrames;
     std::vector<EnemyInfoLink> m_OccupiedLinks;
 };

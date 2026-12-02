@@ -43,6 +43,32 @@ class EnemyTurnPredictionTests(unittest.TestCase):
             state["enemies"][0][flag] = True
             self.assertFalse(forecast_enemy_turn(state)["enemies"][0]["can_attack_this_turn"])
 
+    def test_public_stun_and_preview_keep_raw_wait_while_scoring_next_damage(self):
+        for stunned in (False, True):
+            with self.subTest(stunned=stunned):
+                state = self.state()
+                state["enemies"][1]["turns_until_attack"] = 2
+                target = state["enemies"][0]
+                target.update(stunned=stunned, combat_active=True, attack=7,
+                              can_attack_this_turn=not stunned)
+                # Public preview is separate from the still-uncommitted Wait.
+                target["tactics"] = {
+                    "next_action_prediction": {
+                        "action": "wait" if stunned else "normal_attack",
+                        "predicted_player_damage_before_defense": 0 if stunned else 7,
+                    },
+                    "defeat_prevention": {"immediate_attack_damage": 0 if stunned else 7},
+                }
+                original = copy.deepcopy(state)
+                result = forecast_enemy_turn(state)
+                self.assertEqual(result["enemies"][0]["planned_action"], "wait")
+                self.assertEqual(attack_damage(result["enemies"][0], 0), 0 if stunned else 7)
+                choices = evaluate_build_shots(state, {"recommended_power": {"min": 3, "max": 7}})
+                self.assertTrue(choices)
+                self.assertTrue(all(c["expected_incoming_damage"] == (0 if stunned else 7)
+                                    for c in choices))
+                self.assertEqual(state, original)
+
     def test_legacy_preserves_committed_action(self):
         state = self.state()
         state["battle_combat_mode"] = "legacy"

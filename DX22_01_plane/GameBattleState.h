@@ -47,4 +47,10 @@ struct GameBattleState final
 	std::array<int, 4> presentationResourceGained{};
 	std::array<int, 4> presentationResourceConsumed{};
 	std::uint32_t presentationFinisherMask = 0;
+	std::array<int, 4> presentationAbilityHits{};
+	std::array<int, 4> presentationAbilityDefeats{};
+	std::array<int, 4> presentationAbilityDamage{};
+	std::array<int, 4> presentationAbilityConsumed{};
+	int presentationMinionsLaunched = 0;
+	std::uint64_t presentationCollisionEpisodeId = 0;
 };

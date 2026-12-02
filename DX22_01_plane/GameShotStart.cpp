@@ -135,6 +135,12 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 	m_BattleState->presentationChargeInterruptions = 0;
 	m_BattleState->presentationResourceGained.fill(0);
 	m_BattleState->presentationResourceConsumed.fill(0);
+	m_BattleState->presentationAbilityHits.fill(0);
+	m_BattleState->presentationAbilityDefeats.fill(0);
+	m_BattleState->presentationAbilityDamage.fill(0);
+	m_BattleState->presentationAbilityConsumed.fill(0);
+	m_BattleState->presentationMinionsLaunched = 0;
+	m_BattleState->presentationCollisionEpisodeId = 0;
 	m_BattleState->presentationFinisherMask = 0;
 
 	if (player != nullptr)
@@ -232,7 +238,7 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 		pierceMinionLaunches = PierceTraceRules::BuildMinionLaunches(
 			m_BattleState->pierceTraces,
 			pierceStacksConsumedOnStart,
-			pierceMinionFinisher);
+			pierceMinionFinisher, currentBall->status.radius);
 	}
 	if (player != nullptr && currentBall != nullptr)
 	{
@@ -377,6 +383,7 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 				BallStatus minionStatus = currentBall->status;
 				minionStatus.abilities = {};
 				minionStatus.attack = launch.attack;
+				minionStatus.radius *= launch.radiusScale;
 				minionStatus.knockbackTransfer = launch.knockbackMultiplier;
 				BallFactory::CreatePierceMinion(
 					*this,
@@ -400,6 +407,8 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 					0,
 					0,
 					currentBall->definitionId,
+					static_cast<int>(pierceMinionLaunches.size()), 0,
+					pierceStacksConsumedOnStart, 0,
 				});
 			}
 			RecordBalanceEvent("pierce_minions_launched", {

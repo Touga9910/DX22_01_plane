@@ -70,6 +70,7 @@ void Game::NotifyCollisionImpact(
 		currentBall != nullptr
 			? static_cast<int>(currentBall->category)
 			: static_cast<int>(BallCategory::Standard),
+		++m_BattleState->presentationCollisionEpisodeId,
 	});
 }
 
@@ -313,9 +314,9 @@ void Game::PublishGameEvent(const GameEvent& event)
 				if (axis < m_BattleState->presentationResourceGained.size())
 				{
 					const int delta = value.valueAfter - value.valueBefore;
-					if (delta > 0)
+					if (value.owner == AxisResourceOwner::Player && delta > 0)
 						m_BattleState->presentationResourceGained[axis] += delta;
-					else
+					else if (value.owner == AxisResourceOwner::Player)
 						m_BattleState->presentationResourceConsumed[axis] += -delta;
 					if (value.finisher)
 						m_BattleState->presentationFinisherMask |=
@@ -329,6 +330,29 @@ void Game::PublishGameEvent(const GameEvent& event)
 			}
 			else if constexpr (std::is_same_v<EventType, AxisAbilityResolvedEvent>)
 			{
+				const std::size_t axis = static_cast<std::size_t>(value.axis);
+				if (axis < m_BattleState->presentationAbilityHits.size())
+				{
+					// Launch count/tier metadata is not an applied hit or kill.
+					if (value.action == AxisAbilityAction::HeavyFinisherImpact ||
+						value.action == AxisAbilityAction::AnchorFinisherArea)
+					{
+						m_BattleState->presentationAbilityHits[axis] += (std::max)(0, value.affectedCount);
+						m_BattleState->presentationAbilityDefeats[axis] += (std::max)(0, value.defeatCount);
+						m_BattleState->presentationAbilityDamage[axis] += (std::max)(0, value.appliedDamage);
+					}
+					if (value.action == AxisAbilityAction::PierceMinionLaunched)
+						m_BattleState->presentationAbilityConsumed[axis] = (std::max)(
+							m_BattleState->presentationAbilityConsumed[axis], value.consumed);
+					else
+						m_BattleState->presentationAbilityConsumed[axis] += (std::max)(0, value.consumed);
+					if (value.finisher)
+						m_BattleState->presentationFinisherMask |= (1u << static_cast<unsigned int>(axis));
+				}
+				if (value.action == AxisAbilityAction::PierceMinionLaunched)
+					++m_BattleState->presentationMinionsLaunched;
+				if (m_AudioFeedback != nullptr)
+					m_AudioFeedback->OnAxisAbilityResolved(value);
 				if (m_GamePresentation != nullptr &&
 					(!m_BalanceRuntime->autoPlayer.IsEnabled() || IsDebugMode()))
 				{

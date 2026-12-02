@@ -494,7 +494,8 @@ private:
 	void ApplyPresentationTint();
     void DrawNuisanceWarning();
     void DestroyNuisanceBall();
-    void CompleteDefeatTransition();
+    EnemyDefeatSnapshot CaptureDefeatSnapshot() const;
+    void CompleteDefeatTransition(const EnemyDefeatSnapshot& snapshot);
     bool HasLiveNuisanceBall() const;
     void SpawnNuisanceBall();
     int CalculateDamageTakenWithoutProtection(int damage) const;

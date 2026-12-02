@@ -105,6 +105,165 @@ namespace
         assert(result.playerShieldRemaining == 2 && result.stopShieldGranted == 0);
     }
 
+    void CheckHeavyAreaGrowth(int stacks, int expectedHits)
+    {
+        Result result;
+        auto player = MakePlayer();
+        player.physics.status.chainImpactRadius = 12;
+        result.balls = { player, MakeEnemy(2,Vector3::Zero,100),
+            MakeEnemy(3,{0,0,6},20), MakeEnemy(4,{0,0,-6},20),
+            MakeEnemy(5,{6,0,0},20), MakeEnemy(6,{10,0,0},20) };
+        result.shot.ballId = "player_chain_impact";
+        result.shotStatus.heavyFinisherDamagePerCollision = 1;
+        result.shotStatus.heavyCollisionConsumeAmount = 5;
+        result.heavyCollisions.stackCount = stacks;
+        World world{result};
+        const auto liveRule = HeavyCollisionRules::PreviewFinisher(result.heavyCollisions,1,5);
+        world.ChainImpact(result.balls[0],Vector3::Zero,2,3,false);
+        assert(result.chainImpactHits == expectedHits);
+        assert(result.heavyFinisherConsumed == (stacks > 0));
+        assert(result.heavyCollisions.stackCount == (std::max)(0,stacks-5));
+        for (int index = 0; index < 4; ++index)
+        {
+            const auto& target = result.balls[index+2];
+            const int applied = index < expectedHits ? 3 + liveRule.bonusDamage : 0;
+            assert(target.hp == 20-applied);
+            const auto liveVelocity = AreaImpactRules::OutwardVelocity(Vector3::Zero,
+                target.physics.position,Vector3::Zero,applied,index+1);
+            assert((target.physics.velocity-liveVelocity).LengthSquared() < 0.000001f);
+            assert(target.physics.shotMomentum.playerDriven == (applied > 0));
+        }
+    }
+
+    void CheckHeavyEmptyAndProtected()
+    {
+        Result result;
+        auto player = MakePlayer();
+        player.physics.status.chainImpactRadius = 12;
+        result.balls = {player,MakeEnemy(2,Vector3::Zero,100)};
+        result.shot.ballId = "player_chain_impact";
+        result.shotStatus.heavyFinisherDamagePerCollision = 1;
+        result.shotStatus.heavyCollisionConsumeAmount = 5;
+        result.heavyCollisions.stackCount = 5;
+        World world{result};
+        world.ChainImpact(result.balls[0],Vector3::Zero,2,3,false);
+        assert(!result.heavyFinisherConsumed && result.heavyCollisions.stackCount == 5);
+        result.balls.push_back(MakeEnemy(3,{0,0,6},20));
+        auto protection = MakeEnemy(4,{0,0,50},100);
+        protection.boardAbility = EnemyBoardAbilityType::ProtectionResonator;
+        protection.boardAbilityRadius = 100;
+        protection.protectionDamageReduction = 100;
+        result.balls.push_back(protection);
+        world.ChainImpact(result.balls[0],Vector3::Zero,2,3,false);
+        assert(result.chainImpactHits == 0 && result.balls[2].hp == 20);
+        assert(result.balls[2].physics.velocity == Vector3::Zero);
+        assert(!result.balls[2].physics.shotMomentum.playerDriven);
+        assert(!result.heavyFinisherConsumed && result.heavyCollisions.stackCount == 5);
+        result.balls[3].active = false;
+        world.ChainImpact(result.balls[0],Vector3::Zero,2,3,false);
+        assert(result.chainImpactHits == 1 && result.balls[2].hp == 12);
+        assert(result.heavyFinisherConsumed && result.heavyCollisions.stackCount == 0);
+    }
+
+    void CheckAreaGrayRelay(bool reverse)
+    {
+        Result result;
+        auto player = MakePlayer();
+        player.physics.status.chainImpactRadius = 8;
+        result.balls = {player,MakeEnemy(2,Vector3::Zero,100),
+            MakeEnemy(3,{0,0,6},1),MakeEnemy(4,{0,0,10},20)};
+        result.shot.ballId = "player_chain_impact";
+        result.shotStatus.heavyFinisherDamagePerCollision = 1;
+        result.shotStatus.heavyCollisionConsumeAmount = 5;
+        result.shotStatus.impactAttack = 2;
+        result.heavyCollisions.stackCount = 5;
+        World world{result};
+        world.order = {0,1,2,3};
+        world.starts.resize(4);
+        world.ChainImpact(result.balls[0],Vector3::Zero,2,3,false);
+        assert(result.balls[2].defeated && !result.balls[2].physics.enemy);
+        const auto liveVelocity = AreaImpactRules::OutwardVelocity(Vector3::Zero,
+            {0,0,6},Vector3::Zero,1,1);
+        assert(result.balls[2].physics.velocity == liveVelocity);
+        assert(result.balls[2].physics.shotMomentum.playerDriven);
+        world.ResolvePair(reverse ? 3 : 2,reverse ? 2 : 3);
+        assert(result.balls[3].hp == 18 && result.balls[3].physics.velocity.z > 0);
+        assert(result.balls[2].physics.shotMomentum.defeatedImpactSpent);
+    }
+
+    void CheckAnchorAreaBoundary(int stacks, int threshold, bool reverse,
+        bool protectedTarget = false, bool coincident = false)
+    {
+        Result result;
+        result.balls = {MakePlayer(),MakeEnemy(2,{4,0,0},100),
+            MakeEnemy(3,coincident ? Vector3(4,0,0) : Vector3(4,0,6),20)};
+        result.balls[1].anchorStacks = stacks;
+        result.shot.ballId = "player_anchor_finisher";
+        result.shotCategory = BallCategory::Anchor;
+        result.shotStatus.anchorFinisherAoeThreshold = threshold;
+        result.shotStatus.anchorFinisherAoeRadius = 8;
+        if (protectedTarget)
+        {
+            auto protection = MakeEnemy(4,{4,0,50},100);
+            protection.boardAbility = EnemyBoardAbilityType::ProtectionResonator;
+            protection.boardAbilityRadius = 100;
+            protection.protectionDamageReduction = 100;
+            result.balls.push_back(protection);
+        }
+        World world{result};
+        world.playerId = 1;
+        world.order = {0,1,2};
+        world.starts.resize(3);
+        world.ResolvePair(reverse ? 1 : 0,reverse ? 0 : 1);
+        const bool areaReady = stacks >= threshold;
+        const int applied = areaReady && !protectedTarget ? stacks : 0;
+        assert(result.balls[2].hp == 20-applied);
+        const auto liveVelocity = AreaImpactRules::OutwardVelocity({4,0,0},
+            result.balls[2].physics.position,Vector3::Zero,applied,1);
+        assert((result.balls[2].physics.velocity-liveVelocity).LengthSquared() < 0.000001f);
+        assert(result.balls[2].physics.shotMomentum.playerDriven == (applied > 0));
+    }
+
+    void CheckMinionLaunchPrediction(int stacks, int traceCount)
+    {
+        Result result;
+        result.shot.ballId = "player_minion_finisher";
+        result.shotStatus.radius = 3.7f;
+        result.pierceTraces.stackCount = stacks;
+        for (int index = 0; index < traceCount; ++index)
+            PierceTraceRules::AddTrace(result.pierceTraces,{0,0,index*15.0f},{20,0,index*15.0f});
+        const int consumed = PierceTraceRules::CalculateEffectiveMinionStackConsume(
+            result.pierceTraces,15,true);
+        const auto liveLaunches = PierceTraceRules::BuildMinionLaunches(
+            result.pierceTraces,consumed,true,result.shotStatus.radius);
+        World world{result};
+        world.LaunchPierceMinions();
+        assert(result.balls.size() == liveLaunches.size());
+        assert(result.balls.size() == (stacks == 15 && traceCount == 3 ? 5u : static_cast<std::size_t>(traceCount)));
+        assert(result.pierceTraces.stackCount == stacks-consumed);
+        for (std::size_t index = 0; index < liveLaunches.size(); ++index)
+        {
+            const auto& minion = result.balls[index];
+            const auto& live = liveLaunches[index];
+            assert(minion.physics.position == live.start);
+            assert(minion.physics.velocity == live.direction * PierceTraceRules::MinionLaunchSpeed);
+            assert(minion.attack == live.attack);
+            assert(minion.physics.status.radius == 3.7f * live.radiusScale);
+            assert(minion.physics.status.knockbackTransfer == live.knockbackMultiplier);
+            assert(!minion.physics.status.abilities.pierce);
+        }
+        if (result.balls.size() == 5)
+        {
+            const auto& main = result.balls[0];
+            for (std::size_t branchIndex : {3u,4u})
+            {
+                const auto& branch = result.balls[branchIndex];
+                const float separation = main.physics.status.radius + branch.physics.status.radius;
+                assert((main.physics.position-branch.physics.position).LengthSquared() > separation*separation);
+            }
+        }
+    }
+
     void CheckGrayDoesNotDamage(bool driven, float speed, float targetSpeed)
     {
         Result result;
@@ -311,6 +470,25 @@ namespace
 
 int main()
 {
+    CheckHeavyAreaGrowth(0,2);
+    CheckHeavyAreaGrowth(4,2);
+    CheckHeavyAreaGrowth(5,3);
+    CheckHeavyAreaGrowth(9,3);
+    CheckHeavyEmptyAndProtected();
+    CheckAreaGrayRelay(false);
+    CheckAreaGrayRelay(true);
+    for (bool reverse : {false,true})
+    {
+        CheckAnchorAreaBoundary(4,5,reverse);
+        CheckAnchorAreaBoundary(5,5,reverse);
+        CheckAnchorAreaBoundary(4,4,reverse);
+        CheckAnchorAreaBoundary(5,5,reverse,true);
+        CheckAnchorAreaBoundary(5,5,reverse,false,true);
+    }
+    for (int stacks = 9; stacks <= 15; ++stacks)
+        CheckMinionLaunchPrediction(stacks,3);
+    CheckMinionLaunchPrediction(15,1);
+    CheckMinionLaunchPrediction(15,2);
     CheckChainAfterContact(false, 1);
     CheckChainAfterContact(true, 1);
     CheckChainAfterContact(false, 10);

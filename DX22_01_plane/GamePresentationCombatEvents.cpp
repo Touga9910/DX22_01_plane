@@ -31,6 +31,13 @@ void GamePresentation::OnBattleStarted(bool firstBattleOfRun)
 	m_CurrentShotResourceGained.fill(0);
 	m_CurrentShotResourceConsumed.fill(0);
 	m_CurrentShotFinisherMask = 0;
+	m_CurrentShotAbilityHits.fill(0);
+	m_CurrentShotAbilityDefeats.fill(0);
+	m_CurrentShotAbilityDamage.fill(0);
+	m_CurrentShotAbilityConsumed.fill(0);
+	m_CurrentShotMinionsLaunched = 0;
+	m_AxisFinisherPresentedThisShot = false;
+	m_LastCountedCollisionEpisodeId = 0;
 	m_HitSummaryLifetime = 0.0f;
 	m_EnemyHpVisuals.clear();
 	m_MultiDefeatDisplayLifetime = 0.0f;
@@ -78,6 +85,13 @@ void GamePresentation::OnShotFired(int ballCategory)
 	m_CurrentShotResourceGained.fill(0);
 	m_CurrentShotResourceConsumed.fill(0);
 	m_CurrentShotFinisherMask = 0;
+	m_CurrentShotAbilityHits.fill(0);
+	m_CurrentShotAbilityDefeats.fill(0);
+	m_CurrentShotAbilityDamage.fill(0);
+	m_CurrentShotAbilityConsumed.fill(0);
+	m_CurrentShotMinionsLaunched = 0;
+	m_AxisFinisherPresentedThisShot = false;
+	m_LastCountedCollisionEpisodeId = 0;
 	m_HitSummaryLifetime = 0.0f;
 	if (m_TutorialActive && m_TutorialStep == TutorialStep::PracticeShot)
 	{
@@ -230,12 +244,14 @@ void GamePresentation::OnCombatFeedback(
 /// </summary>
 void GamePresentation::OnCollisionImpact(const CollisionImpactEvent& event)
 {
+	// Count the accepted physics episode once; damage notifications are not
+	// another chain hit. Nonzero ids also protect against replayed delivery.
+	if (!CollisionPresentationRules::AcceptEpisode(event.episodeId,
+		m_LastCountedCollisionEpisodeId)) return;
 	const CollisionPresentationRules::Strength strength =
 		CollisionPresentationRules::Classify(event.relativeApproachSpeed);
 	const bool secondary =
 		event.collisionKind == CombatCollisionKind::EnemyEnemy;
-	const bool heavyShot = event.shotBallCategory ==
-		static_cast<int>(BallCategory::Heavy);
 
 	const float feedbackScale = strength == CollisionPresentationRules::Strength::Strong
 		? 1.10f
@@ -262,7 +278,7 @@ void GamePresentation::OnCollisionImpact(const CollisionImpactEvent& event)
 
 	bool milestone = false;
 	int chainTier = 0;
-	if (secondary && heavyShot)
+	if (secondary)
 	{
 		++m_HeavyPhysicsChainCount;
 		chainTier = CollisionPresentationRules::ChainTier(

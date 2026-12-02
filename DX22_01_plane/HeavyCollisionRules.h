@@ -213,6 +213,27 @@ namespace HeavyCollisionRules
 		int bonusDamage = 0;
 	};
 
+	inline bool IsEffectiveFinisher(const FinisherResult& result)
+	{
+		return result.consumed > 0 && result.bonusDamage > 0;
+	}
+
+	inline std::size_t FinisherTargetLimit(const FinisherResult& result)
+	{
+		return IsEffectiveFinisher(result) && result.consumed >= 5 ? 3u : 2u;
+	}
+
+	inline FinisherResult PreviewFinisher(const State& state, float damagePerStack, int consumeAmount)
+	{
+		FinisherResult result;
+		result.referenced = (std::max)(0, state.stackCount);
+		result.consumed = (std::min)(result.referenced, (std::max)(0, consumeAmount));
+		result.bonusDamage = (std::max)(0, static_cast<int>(
+			damagePerStack * static_cast<float>(result.consumed) + 0.5f));
+		if (!IsEffectiveFinisher(result)) result.consumed = 0;
+		return result;
+	}
+
 	/// <summary>
 	/// フィニッシャー用のスタックを消費し、消費数に応じた追加ダメージを求める。
 	/// </summary>
@@ -221,11 +242,8 @@ namespace HeavyCollisionRules
 		float damagePerStack,
 		int consumeAmount)
 	{
-		FinisherResult result;
-		result.referenced = (std::max)(0, state.stackCount);
-		result.consumed = Consume(state, consumeAmount);
-		result.bonusDamage = (std::max)(0, static_cast<int>(
-			damagePerStack * static_cast<float>(result.consumed) + 0.5f));
+		FinisherResult result = PreviewFinisher(state, damagePerStack, consumeAmount);
+		result.consumed = Consume(state, result.consumed);
 		return result;
 	}
 }

@@ -9,9 +9,17 @@
 #include <iostream>
 #include <limits>
 #include <vector>
+#include <objbase.h>
+
+#pragma comment(lib, "ole32.lib")
 
 namespace
 {
+	struct ScopedCom final
+	{
+		HRESULT result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+		~ScopedCom() { if (SUCCEEDED(result)) CoUninitialize(); }
+	};
 	/// <summary>
 	/// 符号なし16ビット整数をリトルエンディアンで書き込む。
 	/// </summary>
@@ -46,7 +54,7 @@ namespace
 		constexpr std::uint32_t SampleRate = 48000;
 		constexpr std::uint16_t Channels = 1;
 		constexpr std::uint16_t Bits = 16;
-		const std::vector<std::int16_t> samples(SampleRate / 20, 0);
+		const std::vector<std::int16_t> samples(SampleRate / 2, 0);
 		const std::uint32_t dataBytes = static_cast<std::uint32_t>(
 			samples.size() * sizeof(std::int16_t));
 		std::ofstream stream(path, std::ios::binary | std::ios::trunc);
@@ -74,6 +82,9 @@ namespace
 /// </summary>
 int main()
 {
+	// Match the normal application's sound initialization before XAudio2.
+	ScopedCom com;
+	assert(SUCCEEDED(com.result));
 	int voiceTotal = 0;
 	for (std::size_t index = 0;
 		index < static_cast<std::size_t>(CombatSeCategory::Count);
@@ -194,6 +205,81 @@ int main()
 	}
 	assert(chain15.Diagnostics().duplicateMilestonesSuppressed == 0);
 
+	// Every axis uses the same accepted enemy-enemy collision milestones.
+	for (const BallCategory ball : { BallCategory::Standard, BallCategory::Pierce,
+		BallCategory::Bounce, BallCategory::Anchor })
+	{
+		AudioFeedback axisChain;
+		axisChain.Update(.01, .8f);
+		axisChain.OnShotFired(ShotFiredEvent{ "fixture", static_cast<int>(ball) });
+		auto impact = enemyImpact;
+		impact.shotBallCategory = static_cast<int>(ball);
+		for (int count = 1; count <= 15; ++count)
+		{
+			impact.episodeId = count;
+			axisChain.OnCollisionImpact(impact, count);
+		}
+		const auto requests = axisChain.Diagnostics().requests;
+		axisChain.OnCollisionImpact(impact, 15);
+		assert(axisChain.Diagnostics().requests == requests);
+		assert(axisChain.Diagnostics().duplicateCollisionEpisodesSuppressed == 1);
+		for (const auto stageRequests : axisChain.Diagnostics().chainStageRequests)
+			assert(stageRequests == 1);
+		axisChain.OnShotFired({ "fixture", static_cast<int>(ball) });
+		impact.episodeId = 1;
+		axisChain.OnCollisionImpact(impact, 3);
+		assert(axisChain.Diagnostics().chainStageRequests[0] == 2);
+	}
+
+	constexpr std::array<CombatSeCategory, 4> finisherCategories = {{
+		CombatSeCategory::HeavyFinisher, CombatSeCategory::PierceFinisher,
+		CombatSeCategory::ReflectionFinisher, CombatSeCategory::AnchorFinisher,
+	}};
+	constexpr std::array<AxisAbilityAction, 4> finisherActions = {{
+		AxisAbilityAction::HeavyFinisherImpact, AxisAbilityAction::PierceMinionLaunched,
+		AxisAbilityAction::ReflectionPinballActivated, AxisAbilityAction::AnchorFinisherArea,
+	}};
+	AudioFeedback axisAudio;
+	axisAudio.Update(.01, .8f);
+	AxisAbilityResolvedEvent ability{};
+	ability.enhanced = true;
+	ability.action = AxisAbilityAction::HeavyFinisherImpact;
+	ability.consumed = 3;
+	axisAudio.OnAxisAbilityResolved(ability);
+	assert(axisAudio.Diagnostics().requests == 0); // enhanced alone is not a finisher.
+	ability.finisher = true;
+	for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
+	{
+		ability.axis = static_cast<AxisResourceKind>(axis);
+		ability.action = finisherActions[axis];
+		for (int minion = 0; minion < 5; ++minion)
+			axisAudio.OnAxisAbilityResolved(ability);
+		assert(axisAudio.Diagnostics().categoryRequests[
+			CombatAudioRules::Index(finisherCategories[axis])] == 1);
+	}
+	assert(axisAudio.Diagnostics().duplicateAxisFinishersSuppressed == 16);
+	ability.axis = AxisResourceKind::Count;
+	axisAudio.OnAxisAbilityResolved(ability);
+	assert(axisAudio.Diagnostics().requests == 4);
+	ability.axis = AxisResourceKind::Anchor;
+	ability.action = AxisAbilityAction::AnchorRecovered;
+	axisAudio.OnAxisAbilityResolved(ability);
+	assert(axisAudio.Diagnostics().requests == 4);
+	ability.action = AxisAbilityAction::AnchorFinisherArea;
+	ability.consumed = 0;
+	axisAudio.OnAxisAbilityResolved(ability);
+	assert(axisAudio.Diagnostics().requests == 4); // Empty activation has no decision sound.
+	ability.consumed = 3;
+	axisAudio.OnShotFired({ "fixture", 0 });
+	for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
+	{
+		ability.axis = static_cast<AxisResourceKind>(axis);
+		ability.action = finisherActions[axis];
+		axisAudio.OnAxisAbilityResolved(ability);
+		assert(axisAudio.Diagnostics().categoryRequests[
+			CombatAudioRules::Index(finisherCategories[axis])] == 2);
+	}
+
 	const std::filesystem::path originalWorkingDirectory =
 		std::filesystem::current_path();
 	const std::filesystem::path fixture =
@@ -205,7 +291,8 @@ int main()
 	for (const char* filename : {
 		"direct_impact.wav", "enemy_impact.wav", "enemy_defeat.wav",
 		"chain_milestone.wav", "wall_impact.wav",
-		"player_hurt.wav", "shield_block.wav" })
+		"player_hurt.wav", "shield_block.wav", "axis_heavy_finisher.wav",
+		"axis_pierce_finisher.wav", "axis_reflection_finisher.wav", "axis_anchor_finisher.wav" })
 	{
 		WriteTestWav(combatAssets / filename);
 	}
@@ -231,7 +318,7 @@ int main()
 		const AudioFeedbackDiagnostics& wavDiagnostics =
 			wavBackend.Diagnostics();
 		assert(wavDiagnostics.requests == 5);
-		assert(wavDiagnostics.loadedAssetFiles == 7);
+		assert(wavDiagnostics.loadedAssetFiles == 11);
 		assert(wavDiagnostics.missingAssetFiles == 4);
 		assert(wavDiagnostics.chainStageRequests[0] == 1);
 		if (deviceReady)
@@ -253,7 +340,74 @@ int main()
 			assert(wavDiagnostics.deviceUnavailableSkipped == 5);
 		}
 	}
+	{
+		AudioFeedback stress;
+		const bool ready = stress.Initialize(false);
+		stress.Update(.1, .8f);
+		for (int i = 0; i < 4; ++i)
+		{
+			stress.Update(.1, .8f); stress.OnCollisionImpact(directImpact, 0);
+		}
+		for (int i = 0; i < 3; ++i)
+		{
+			stress.Update(.1, .8f); stress.OnCollisionImpact(enemyImpact, 1);
+			EnemyDamageEvent defeat{}; defeat.defeated = true; defeat.targetKey = i + 1;
+			stress.OnEnemyDamage(defeat);
+		}
+		for (int i = 0; i < 2; ++i)
+		{
+			stress.Update(.1, .8f); stress.OnWallImpact(wall);
+			stress.OnPlayerImpact(1, 0); stress.OnPlayerImpact(0, 1);
+		}
+		if (ready)
+		{
+			assert(stress.Diagnostics().activeVoices == CombatAudioRules::MaximumVoices);
+			stress.Update(.1, .8f); stress.OnCollisionImpact(directImpact, 0);
+			assert(stress.Diagnostics().voiceLimitSkipped == 1);
+		}
+		ability.finisher = true;
+		for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
+		{
+			ability.axis = static_cast<AxisResourceKind>(axis);
+			ability.action = finisherActions[axis];
+			stress.OnAxisAbilityResolved(ability);
+			if (ready) assert(stress.Diagnostics().categoryPlayed[
+				CombatAudioRules::Index(finisherCategories[axis])] == 1);
+		}
+		if (ready) assert(stress.Diagnostics().voicePreemptions == 4);
+		stress.OnShotFired({ "fixture", 0 });
+		ability.axis = AxisResourceKind::Heavy;
+		ability.action = AxisAbilityAction::HeavyFinisherImpact;
+		stress.OnAxisAbilityResolved(ability);
+		if (ready) assert(stress.Diagnostics().categoryPlayed[
+			CombatAudioRules::Index(CombatSeCategory::HeavyFinisher)] == 2);
+		assert(stress.Diagnostics().maximumActiveVoices <= CombatAudioRules::MaximumVoices);
+		std::cout << "voice stress: device=" << ready << " max_active="
+			<< stress.Diagnostics().maximumActiveVoices << " preemptions="
+			<< stress.Diagnostics().voicePreemptions << '\n';
+	}
 	std::filesystem::current_path(originalWorkingDirectory);
+	{
+		// Normal production loading must work without generated test tones.
+		AudioFeedback formal;
+		const bool ready = formal.Initialize(false);
+		formal.Update(.01, .8f);
+		assert(!formal.Diagnostics().testToneMode);
+		assert(formal.Diagnostics().missingAssetFiles == 0);
+		for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
+		{
+			assert(formal.HasLoadedAsset(finisherCategories[axis]));
+			ability.axis = static_cast<AxisResourceKind>(axis);
+			ability.action = finisherActions[axis];
+			formal.OnAxisAbilityResolved(ability);
+			if (ready) assert(formal.Diagnostics().categoryPlayed[
+				CombatAudioRules::Index(finisherCategories[axis])] == 1);
+		}
+		std::cout << "formal assets: device=" << ready << " loaded="
+			<< formal.Diagnostics().loadedAssetFiles << " missing="
+			<< formal.Diagnostics().missingAssetFiles << " axis_played="
+			<< formal.Diagnostics().played << '\n';
+	}
 
 	std::cout << "combat audio feedback tests passed\n";
 	return 0;

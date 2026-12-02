@@ -9,11 +9,13 @@
 #include "GameWorld.h"
 #include "PlayerBall.h"
 #include "EnemyAttackTiming.h"
+#include "EnemyPhaseActionRules.h"
 #include "BalanceLogger.h"
 
 #include <algorithm>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <sstream>
 #include <utility>
 #include <vector>
@@ -56,6 +58,7 @@ void BattleController::BeginStage(const StageData& stage)
     m_CurrentPhase = phaseStart.currentPhase;
     m_TurnsUntilNextPhase = phaseStart.turnsUntilNextPhase;
     m_DefeatedEnemyCount = 0;
+    m_DefeatedEnemyRewardMoney = 0;
     m_PocketDefeatedEnemyCount = 0;
     m_BountyRewardClaimed = false;
     m_EnemyActionPlanner.Reset();
@@ -214,15 +217,22 @@ void BattleController::Reset()
     m_TotalPhases = 0;
     m_TurnsUntilNextPhase = 0;
     m_DefeatedEnemyCount = 0;
+    m_DefeatedEnemyRewardMoney = 0;
     m_PocketDefeatedEnemyCount = 0;
 }
 
 /// <summary>
-/// 敵の累計撃破数を1増やす。
+/// 一度限りの撃破通知から、敵の撃破数とクリア時に受け取るMoneyを累積する。
 /// </summary>
-void BattleController::NotifyEnemyDefeated()
+void BattleController::NotifyEnemyDefeated(int rewardMoney)
 {
     ++m_DefeatedEnemyCount;
+    // A pocket removes its EnemyBall before clear rewards are collected.
+    // Keep the earned amount with the battle, not with the remaining objects.
+    const std::int64_t total = static_cast<std::int64_t>(m_DefeatedEnemyRewardMoney) +
+        (std::max)(0, rewardMoney);
+    m_DefeatedEnemyRewardMoney = static_cast<int>((std::min)(
+        total, static_cast<std::int64_t>((std::numeric_limits<int>::max)())));
 }
 
 /// <summary>
@@ -842,20 +852,9 @@ void BattleController::PlanPhaseTurn()
     {
         if (enemy == nullptr || !enemy->CanParticipateInCombat()) continue;
 
-        EnemyActionType action = EnemyActionType::Wait;
-        if (!enemy->IsStunned() && enemy->AdvanceAttackTimer())
-        {
-            if (enemy->CanUseCharge())
-            {
-                action = enemy->IsCharging()
-                    ? EnemyActionType::ChargeAttack
-                    : EnemyActionType::ChargeStart;
-            }
-            else
-            {
-                action = EnemyActionType::NormalAttack;
-            }
-        }
+        const bool timerReady = !enemy->IsStunned() && enemy->AdvanceAttackTimer();
+        const EnemyActionType action = EnemyPhaseActionRules::ReadyAction(timerReady,
+            enemy->CanUseCharge(), enemy->IsCharging());
         enemy->SetPlannedAction(
             action, 0, m_EnemyActionPlanner.Config().chargeDamageMultiplier);
         plan.actions.push_back({

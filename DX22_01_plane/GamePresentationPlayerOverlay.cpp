@@ -5,6 +5,10 @@
 #include "GameRuntime.h"
 #include "GameWorld.h"
 #include "PlayerBall.h"
+#include "EnemyBall.h"
+#include "BallAbilityReadiness.h"
+#include "BattleHudReservations.h"
+#include "BattleReadyPanel.h"
 #include "imgui/imgui.h"
 
 #pragma execution_character_set("utf-8")
@@ -90,28 +94,86 @@ void GamePresentation::DrawPlayerResourceBadges(Game& game)
 		resources.push_back({ CombatIconKind::ResourceAnchor, PresentationUtf8(u8"プレイヤー錨スタック"),
 							 PresentationUtf8(u8"錨軸の変換・防御能力に使う共有資源です。"),
 							 game.GetPlayerAnchorStacks(), IM_COL32(75, 225, 183, 255) });
-	if (resources.empty())
+	BallAbilityReadiness::Result ability;
+	if (game.IsShotPreparationInputEnabled() &&
+		(game.GetBattleState() == BattleState::AimingDirection || game.GetBattleState() == BattleState::AimingPower))
+	{
+		const auto* selected = game.GetBallOffer(game.GetSelectedBallOfferIndex());
+		if (selected)
+		{
+			BallAbilityReadiness::Context context;
+			context.heavyStacks = heavyStacks;
+			context.pierce = &game.GetPierceTraceState();
+			context.reflectionStacks = cushionStacks;
+			context.playerAnchorStacks = game.GetPlayerAnchorStacks();
+			for (const auto* enemy : GameRuntime::World().GetComponents<EnemyBall>())
+				if (enemy && enemy->CanParticipateInCombat())
+					context.livingEnemyMarks.push_back(enemy->GetAnchorStacks());
+			ability = BallAbilityReadiness::Evaluate(*selected,context);
+		}
+	}
+	if (resources.empty() && ability.hint.empty())
 		return;
 
 	constexpr float pierceSideWidth = 12.0f;
 	constexpr float pierceGroupWidth = kCombatIconSize + pierceSideWidth * 2.0f;
-	float rowWidth = (resources.size() - 1) * kCombatIconSpacing;
+	float rowWidth = resources.empty() ? 0.0f : (resources.size() - 1) * kCombatIconSpacing;
 	for (const ResourceBadge& resource : resources)
 	{
 		rowWidth += resource.icon == CombatIconKind::ResourcePierce ? pierceGroupWidth : kResourceBadgeWidth;
 	}
-	const ImVec2 rowPosition(center.x - rowWidth * 0.5f, center.y + projectedRadius + 7.0f);
-	if (rowPosition.x + rowWidth < viewport->Pos.x || rowPosition.x > viewport->Pos.x + viewport->Size.x ||
-		rowPosition.y + kResourceBadgeHeight < viewport->Pos.y || rowPosition.y > viewport->Pos.y + viewport->Size.y)
-		return;
+	const float hintTop = resources.empty() ? 0.0f : kResourceBadgeHeight + 3.0f;
+	const float rowHeight = ability.hint.empty() ? kResourceBadgeHeight : hintTop + 20.0f;
+	if (!ability.hint.empty())
+		rowWidth = (std::max)(rowWidth, ImGui::GetFont()->CalcTextSizeA(13,FLT_MAX,0,ability.hint.c_str()).x+12);
+	std::optional<ImVec4> readyRegion;
+	if (game.IsShotPreparationInputEnabled())
+	{
+		const auto ready = BattleReadyPanelLayout::Calculate(viewport,
+			game.GetBallOffer(game.GetSelectedBallOfferIndex()));
+		readyRegion = ImVec4(ready.position.x, ready.position.y,
+			ready.position.x + ready.size.x, ready.position.y + ready.size.y);
+	}
+	auto reserved = BattleHudReservations::Calculate(viewport->WorkPos, viewport->WorkSize,
+		game.GetBallOfferCount(), game.GetBallHandHiddenRatio(), readyRegion);
+	if (m_ShotSummaryVisible)
+		reserved.emplace_back(m_ShotSummaryBounds[0], m_ShotSummaryBounds[1],
+			m_ShotSummaryBounds[2], m_ShotSummaryBounds[3]);
+	if (m_TutorialMessageFrame.visible)
+	{
+		const auto& box = m_TutorialMessageFrame.bounds;
+		reserved.emplace_back(box[0], box[1], box[2], box[3]);
+	}
+	const auto battleLayout = BattleViewportLayout::Calculate(viewport->WorkSize.x, viewport->WorkSize.y);
+	const auto placement = BattleHudReservations::PlacePlayerResources(viewport->WorkPos, viewport->WorkSize,
+		viewport->WorkPos.y + battleLayout.stageTop, center, projectedRadius,
+		ImVec2(rowWidth, rowHeight), reserved);
+	if (placement.hidden) return;
+	const ImVec2 rowPosition = placement.position;
+	if (placement.moved)
+	{
+		ImGui::GetBackgroundDrawList(ImGui::GetMainViewport())->AddLine(placement.link.start, placement.link.end,
+			IM_COL32(133, 203, 220, 110), 1.0f);
+	}
 
 	ImGui::SetNextWindowViewport(viewport->ID);
 	ImGui::SetNextWindowPos(rowPosition);
-	ImGui::SetNextWindowSize(ImVec2(rowWidth, kResourceBadgeHeight));
+	ImGui::SetNextWindowSize(ImVec2(rowWidth, rowHeight));
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 	ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(kCombatIconSpacing, 0.0f));
 	if (ImGui::Begin("##player_synergy_resources", nullptr, flags))
 	{
+		if (!ability.hint.empty())
+		{
+			const ImU32 color = ability.overcharged ? IM_COL32(255,210,84,245) : ability.ready
+				? IM_COL32(94,238,190,245) : IM_COL32(190,197,209,230);
+			const ImVec2 lo(rowPosition.x,rowPosition.y+hintTop);
+			const ImVec2 hi(rowPosition.x+rowWidth,rowPosition.y+rowHeight);
+			auto* draw = ImGui::GetWindowDrawList();
+			draw->AddRectFilled(lo,hi,IM_COL32(6,15,24,225),4);
+			draw->AddRect(lo,hi,color,4,0,ability.overcharged?1.8f:1.0f);
+			draw->AddText(ImGui::GetFont(),13,{lo.x+6,lo.y+3},color,ability.hint.c_str());
+		}
 		for (std::size_t index = 0; index < resources.size(); ++index)
 		{
 			if (index > 0)

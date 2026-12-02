@@ -2,11 +2,14 @@
 #include "../BattleFlowRules.h"
 #include "../GameObject.h"
 #include "../GameWorld.h"
+#include "../PlayerRunStatus.h"
+#include "../RunController.h"
 #include "../StageDataLoader.h"
 
 #include <algorithm>
 #include <cassert>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <utility>
 #include <vector>
@@ -121,13 +124,36 @@ namespace
         controller.StartBattle();
         assert(!controller.AreAllEnemiesDefeated()); // Empty while loading.
         // EnemyBall has emitted its once-only defeat; the pocket removed its object.
-        controller.NotifyEnemyDefeated();
+        controller.NotifyEnemyDefeated(7);
         controller.NotifyEnemyPocketDefeated();
+        assert(controller.GetDefeatedEnemyRewardMoney() == 7);
         assert(controller.AreAllEnemiesDefeated());
         controller.Update();
         assert(controller.GetResult() == BattleResult::Victory);
+        // No EnemyBall remains, but the pocketed enemy still pays at clear.
+        assert(controller.GetDefeatedEnemyRewardMoney() == 7);
+        RunController run;
+        run.Status().money = 0;
+        run.BeginStageReward();
+        assert(run.CollectStageReward(5 + controller.GetDefeatedEnemyRewardMoney()));
+        assert(run.Status().money == 12);
+        assert(!run.CollectStageReward(5 + controller.GetDefeatedEnemyRewardMoney()));
+        assert(run.Status().money == 12);
         assert(controller.ConsumeResult() == BattleResult::Victory);
         assert(controller.ConsumeResult() == BattleResult::None);
+
+        // Both entering another battle and restoring its start checkpoint
+        // rebuild the arena via BeginStage; neither inherits earned rewards.
+        controller.BeginStage(stage);
+        controller.StartBattle();
+        assert(controller.GetDefeatedEnemyRewardMoney() == 0);
+        controller.NotifyEnemyDefeated(-20);
+        assert(controller.GetDefeatedEnemyRewardMoney() == 0);
+        controller.NotifyEnemyDefeated((std::numeric_limits<int>::max)());
+        controller.NotifyEnemyDefeated(10);
+        assert(controller.GetDefeatedEnemyRewardMoney() == (std::numeric_limits<int>::max)());
+        controller.Reset();
+        assert(controller.GetDefeatedEnemyRewardMoney() == 0);
     }
 
     /// <summary>
@@ -184,11 +210,12 @@ namespace
         assert(controller.GetNextPhaseEnemyCount() ==
             expectedSecondPhaseCount);
         assert(!BattleControllerTestAccess::IsPhaseVictory(controller, 0));
-		controller.NotifyEnemyDefeated();
-		controller.NotifyEnemyDefeated();
+		controller.NotifyEnemyDefeated(5);
+		controller.NotifyEnemyDefeated(12);
 		controller.NotifyEnemyPocketDefeated();
 		assert(controller.GetDefeatedEnemyCount() == 2);
 		assert(controller.GetPocketDefeatedEnemyCount() == 1);
+		assert(controller.GetDefeatedEnemyRewardMoney() == 17);
 
         assert(!BattleControllerTestAccess::AdvancePhase(controller, expectedFirstPhaseCount));
         assert(spawns.calls == 0);
@@ -200,6 +227,9 @@ namespace
         assert(spawns.phaseNumbers == std::vector<int>({ 2 }));
         assert(controller.GetCurrentPhase() == 2);
         assert(controller.GetTurnsUntilNextPhase() == 0);
+        assert(controller.GetDefeatedEnemyRewardMoney() == 17);
+        controller.NotifyEnemyDefeated(8);
+        assert(controller.GetDefeatedEnemyRewardMoney() == 25);
         assert(!BattleControllerTestAccess::IsPhaseVictory(controller, 1));
         assert(BattleControllerTestAccess::IsPhaseVictory(controller, 0));
         assert(!BattleControllerTestAccess::AdvancePhase(controller, 0));
@@ -288,5 +318,5 @@ int main()
 
     std::cout <<
         "BattleController runtime: 6x1, 3->3, boss, 6->4, 6->6, final victory, "
-        "mid-phase defeat, and duplicate update guards passed\n";
+        "mid-phase defeat, pocket rewards, reward reset, and duplicate guards passed\n";
 }

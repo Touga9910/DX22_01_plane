@@ -338,7 +338,8 @@ void GamePresentation::DrawPierceTraces(Game& game)
         game.GetLastBattleResult() != BattleResult::None)
         return;
 
-    const auto& traces = GameShotTraceView::Current().traces;
+    const auto& traceState = GameShotTraceView::Current();
+    const auto& traces = traceState.traces;
     if (traces.empty()) return;
 
     const std::size_t firstHighlighted = traces.size() - GameShotTraceView::SelectedMinionTraceCount();
@@ -372,6 +373,37 @@ void GamePresentation::DrawPierceTraces(Game& game)
             const float tail = (std::max)(0.0f, pulse * 1.14f - 0.14f);
             draw->AddLine(alongTrace(tail), alongTrace(head), IM_COL32(252, 235, 255, 255),
                 4.0f * scale);
+        }
+    }
+    // Preview only the extra high-stock branches, from the exact launch
+    // starts/directions shared by execution and prediction. No target snapping.
+    const auto* selected = game.IsShotPreparationInputEnabled() &&
+        (game.GetBattleState() == BattleState::AimingDirection || game.GetBattleState() == BattleState::AimingPower)
+        ? game.GetBallOffer(game.GetSelectedBallOfferIndex()) : nullptr;
+    if (selected && selected->definitionId == "player_minion_finisher")
+    {
+        const int consumed = PierceTraceRules::CalculateEffectiveMinionStackConsume(
+            traceState,PierceTraceRules::MaxStackCount,true);
+        const auto launches = PierceTraceRules::BuildMinionLaunches(
+            traceState,consumed,true,selected->status.radius);
+        for (std::size_t index=PierceTraceRules::MaxTraceCount;index<launches.size();++index)
+        {
+            ImVec2 start,end;
+            const auto& launch = launches[index];
+            if (!TryProjectToScreen(launch.start+height,start) ||
+                !TryProjectToScreen(launch.start+launch.direction*8.0f+height,end)) continue;
+            const float dx=end.x-start.x,dy=end.y-start.y;
+            const float length=std::hypot(dx,dy);
+            if (length<=1.0f) continue;
+            const ImVec2 heading(dx/length,dy/length);
+            const float arrow=5.0f*scale;
+            const ImU32 color=IM_COL32(255,219,111,235);
+            draw->AddLine(start,end,IM_COL32(167,99,245,95),5.0f*scale);
+            draw->AddLine(start,end,color,1.8f*scale);
+            draw->AddLine(end,{end.x-heading.x*arrow-heading.y*arrow*.6f,
+                end.y-heading.y*arrow+heading.x*arrow*.6f},color,1.8f*scale);
+            draw->AddLine(end,{end.x-heading.x*arrow+heading.y*arrow*.6f,
+                end.y-heading.y*arrow-heading.x*arrow*.6f},color,1.8f*scale);
         }
     }
 }

@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <random>
 
 struct RunController::Impl
@@ -207,11 +208,18 @@ bool RunController::CanRestHeal() const
 /// </summary>
 int RunController::GetRestHealAmount() const
 {
+    const float ratio = m_Impl->restHealRatio;
+    const double scaled = static_cast<double>(m_Impl->status.maxHp) * ratio;
+    // floatで保存した比率の丸め幅（半ULP）内だけ整数へ戻す。
+    // doubleで積を計算し、明確な端数は従来どおりceilで切り上げる。
+    const double ratioStep = static_cast<double>(std::nextafter(
+        ratio, (std::numeric_limits<float>::infinity)())) - ratio;
+    const double tolerance = std::abs(static_cast<double>(m_Impl->status.maxHp) * ratioStep) * 0.5;
+    const double integer = std::round(scaled);
+    const double corrected = std::abs(scaled - integer) <= tolerance ? integer : scaled;
     return (std::max)(
         1,
-        static_cast<int>(std::ceil(
-            static_cast<float>(m_Impl->status.maxHp) *
-            m_Impl->restHealRatio)));
+        static_cast<int>(std::ceil(corrected)));
 }
 
 /// <summary>

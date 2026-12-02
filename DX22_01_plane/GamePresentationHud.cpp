@@ -3,6 +3,7 @@
 #include "Game.h"
 #include "BattleController.h"
 #include "BattleViewportLayout.h"
+#include "BattleReadyPanel.h"
 #include "Camera.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
@@ -18,6 +19,8 @@
 #pragma execution_character_set("utf-8")
 
 #include <algorithm>
+#include <cmath>
+#include <cstdio>
 
 using namespace GamePresentationPrimitives;
 
@@ -123,22 +126,28 @@ void DrawBossEncounterPanel(Game& game, const ImGuiViewport* viewport, float hud
     }
     const auto& armor = boss->GetBossState();
     const int damage = BossEncounterRules::BossDamage(boss->BossTurn(),armor);
-    const auto* ball = game.GetCurrentPlayerBallData();
-    const int shield = ball ? ball->status.shotShield : 0;
-    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x+viewport->WorkSize.x-470,
+    const int shield = game.GetPlayerShield();
+    char header[256]{};
+    std::snprintf(header,sizeof(header),PresentationUtf8(u8"%s  HP %d/%d   装甲 %d/2   BREAK %d"),
+        EnemyLabel(boss->GetEnemyId()),boss->GetHP(),boss->GetMaxHP(),armor.armor,armor.shotsRemaining);
+    const float panelWidth=(std::min)(
+        (std::max)(450.0f,std::ceil(ImGui::CalcTextSize(header).x+ImGui::GetStyle().WindowPadding.x*2+2)),
+        (std::max)(1.0f,viewport->WorkSize.x-40.0f));
+    ImGui::SetNextWindowPos(ImVec2(viewport->WorkPos.x+viewport->WorkSize.x-panelWidth-20,
         viewport->WorkPos.y+hudHeight+6),ImGuiCond_Always);
     ImGui::SetNextWindowBgAlpha(0.88f);
-    ImGui::SetNextWindowSize(ImVec2(450,0),ImGuiCond_Always);
+    ImGui::SetNextWindowSize(ImVec2(panelWidth,0),ImGuiCond_Always);
     if (ImGui::Begin("##boss_encounter_intent",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_AlwaysAutoResize|ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoSavedSettings))
     {
-        ImGui::TextColored(ImVec4(1, 0.65f, 0.2f, 1), PresentationUtf8(u8"%s  HP %d/%d   装甲 %d/2   BREAK %d"),
-            EnemyLabel(boss->GetEnemyId()), boss->GetHP(), boss->GetMaxHP(), armor.armor, armor.shotsRemaining);
+        ImGui::PushStyleColor(ImGuiCol_Text,ImVec4(1,0.65f,0.2f,1));
+        ImGui::TextWrapped("%s",header);
+        ImGui::PopStyleColor();
         ImGui::TextWrapped(PresentationUtf8(u8"予告：%s   本体%d + 取り巻き%d"),armor.IsBroken() ? PresentationUtf8(u8"BREAK中：本体攻撃なし") : intent,damage,minionDamage);
         if (armor.IsBroken())
             ImGui::TextWrapped("%s",PresentationUtf8(u8"BREAK復帰後：次のショットに強攻撃4（再BREAKで中断）"));
         if (armor.shotsRemaining==1 && boss->BossTurn().advanceSummonConsumed)
             ImGui::TextWrapped("%s",PresentationUtf8(u8"前借り補充済み：取り巻きを残して次の中断を準備"));
-        ImGui::Text(PresentationUtf8(u8"合計%d / 球の停止シールド%d / 取り巻き%d体"),damage+minionDamage,shield,living);
+        ImGui::Text(PresentationUtf8(u8"合計%d / 現在シールド%d / 取り巻き%d体"),damage+minionDamage,shield,living);
         ImGui::TextWrapped("%s",PresentationUtf8(u8"黄色の敵・残骸を本体へ：Armor-1 / 固定4ダメージ"));
     }
     ImGui::End();
@@ -186,12 +195,25 @@ void GamePresentation::DrawBattleHud(Game& game)
 	char progressText[192]{};
 	if (controller != nullptr && controller->IsPhasePrototype())
 	{
-		sprintf_s(progressText,
-			compact
-			? PresentationUtf8(u8"進行 %d/%d  F%d/%d  次%dT")
-			: PresentationUtf8(u8"進行 %d / %d    PHASE %d / %d    次まで %dターン"),
-			area, areaGoal, controller->GetCurrentPhase(),
-			controller->GetTotalPhases(), controller->GetTurnsUntilNextPhase());
+		const bool finalPhase = controller->GetTotalPhases() > 0 &&
+			controller->GetCurrentPhase() >= controller->GetTotalPhases();
+		if (finalPhase)
+		{
+			sprintf_s(progressText,
+				compact
+				? PresentationUtf8(u8"進行 %d/%d  F%d/%d  最終波")
+				: PresentationUtf8(u8"進行 %d / %d    PHASE %d / %d    最終波"),
+				area, areaGoal, controller->GetCurrentPhase(), controller->GetTotalPhases());
+		}
+		else
+		{
+			sprintf_s(progressText,
+				compact
+				? PresentationUtf8(u8"進行 %d/%d  F%d/%d  次%dT")
+				: PresentationUtf8(u8"進行 %d / %d    PHASE %d / %d    次まで %dターン"),
+				area, areaGoal, controller->GetCurrentPhase(),
+				controller->GetTotalPhases(), controller->GetTurnsUntilNextPhase());
+		}
 	}
 	else
 	{
@@ -384,25 +406,21 @@ void GamePresentation::DrawBattleHud(Game& game)
 			game.GetSelectedBallOfferIndex());
 		if (selected != nullptr)
 		{
-			const float readyWidth = std::clamp(workSize.x * 0.30f, 280.0f, 460.0f);
-			const ImVec2 readyPosition(
-				workPosition.x + (workSize.x - readyWidth) * 0.5f,
-				workPosition.y + workSize.y - 62.0f);
+			const auto ready = BattleReadyPanelLayout::Calculate(viewport, selected);
 			ImGui::SetNextWindowViewport(viewport->ID);
-			ImGui::SetNextWindowPos(readyPosition);
-			ImGui::SetNextWindowSize(ImVec2(readyWidth, 46.0f));
-			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10.0f, 6.0f));
+			ImGui::SetNextWindowPos(ready.position);
+			ImGui::SetNextWindowSize(ready.size);
+			ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, BattleReadyPanelLayout::Padding());
 			if (ImGui::Begin("##selected_ball_compact", nullptr,
 				fixedFlags | ImGuiWindowFlags_NoInputs))
 			{
 				ImDrawList* draw = ImGui::GetWindowDrawList();
-				draw->AddRectFilled(readyPosition,
-					ImVec2(readyPosition.x + readyWidth, readyPosition.y + 46.0f),
+				draw->AddRectFilled(ready.position,
+					ImVec2(ready.position.x + ready.size.x, ready.position.y + ready.size.y),
 					IM_COL32(7, 17, 27, 220), 8.0f);
-				ImGui::Text("%s  Lv.%d", PlayerBallText::GetName(selected->definitionId),
-					selected->upgradeLevel);
-				ImGui::SameLine();
-				ImGui::TextDisabled(PresentationUtf8(u8"右クリック: カード選択に戻る"));
+				ImGui::TextUnformatted(ready.title);
+				if (!ready.hintOnNewLine) ImGui::SameLine();
+				ImGui::TextDisabled("%s", BattleReadyPanelLayout::Hint());
 			}
 			ImGui::End();
 			ImGui::PopStyleVar();

@@ -1,6 +1,8 @@
 ﻿#include "GamePresentation.h"
 #include "Game.h"
 #include "BattleViewportLayout.h"
+#include "BattleHudReservations.h"
+#include "BattleReadyPanel.h"
 #include "GamePresentationPrimitives.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
@@ -131,31 +133,59 @@ ImVec2 KeepMouseHintsOnScreen(const ImGuiViewport& viewport, ImVec2 position, Im
 		std::clamp(position.y, minimum.y, (std::max)(minimum.y, maximum.y)));
 }
 
-void DrawTutorialMessage(const ImGuiViewport& viewport, ImDrawList& draw, float top,
-	const char* message, const char* detail = nullptr)
+struct TutorialMessageMetrics
+{
+	ImFont* font = nullptr;
+	float fontSize = 0.0f;
+	float wrapWidth = 0.0f;
+	float messageHeight = 0.0f;
+	ImVec2 size{};
+};
+
+TutorialMessageMetrics MeasureTutorialMessage(const ImGuiViewport& viewport,
+	const char* message, const char* detail)
 {
 	constexpr float horizontalPadding = 12.0f;
 	constexpr float verticalPadding = 7.0f;
-	const float wrapWidth = (std::min)(420.0f, viewport.WorkSize.x - 2.0f * (kHintMargin + horizontalPadding));
-	if (wrapWidth <= 0.0f) return;
+	TutorialMessageMetrics result;
+	result.wrapWidth = (std::min)(420.0f, viewport.WorkSize.x - 2.0f * (kHintMargin + horizontalPadding));
+	if (result.wrapWidth <= 0.0f) return result;
+	result.font = ImGui::GetFont();
+	result.fontSize = ImGui::GetFontSize();
+	const ImVec2 messageSize = result.font->CalcTextSizeA(result.fontSize, FLT_MAX, result.wrapWidth, message);
+	const ImVec2 detailSize = detail
+		? result.font->CalcTextSizeA(result.fontSize, FLT_MAX, result.wrapWidth, detail) : ImVec2(0, 0);
+	result.messageHeight = messageSize.y;
+	result.size = ImVec2((std::max)(messageSize.x, detailSize.x) + 2.0f * horizontalPadding,
+		messageSize.y + detailSize.y + 2.0f * verticalPadding);
+	return result;
+}
 
-	ImFont* font = ImGui::GetFont();
-	const float fontSize = ImGui::GetFontSize();
-	const ImVec2 messageSize = font->CalcTextSizeA(fontSize, FLT_MAX, wrapWidth, message);
-	const ImVec2 detailSize = detail ? font->CalcTextSizeA(fontSize, FLT_MAX, wrapWidth, detail) : ImVec2(0, 0);
-	const ImVec2 minimum(viewport.WorkPos.x + kHintMargin, top);
-	const ImVec2 maximum(minimum.x + (std::max)(messageSize.x, detailSize.x) + 2.0f * horizontalPadding,
-		minimum.y + messageSize.y + detailSize.y + 2.0f * verticalPadding);
+void DrawMeasuredTutorialMessage(ImDrawList& draw, ImVec2 minimum,
+	const TutorialMessageMetrics& metrics, const char* message, const char* detail)
+{
+	constexpr float horizontalPadding = 12.0f;
+	constexpr float verticalPadding = 7.0f;
+	const ImVec2 maximum(minimum.x + metrics.size.x, minimum.y + metrics.size.y);
 	draw.AddRectFilled(minimum, maximum, IM_COL32(8, 16, 25, 235), 7.0f, ImDrawFlags_RoundCornersBottom);
 	draw.AddLine(ImVec2(minimum.x + 2.0f, minimum.y + verticalPadding),
 		ImVec2(minimum.x + 2.0f, maximum.y - verticalPadding), IM_COL32(102, 222, 253, 255), 2.0f);
 	const ImVec2 textPosition(minimum.x + horizontalPadding, minimum.y + verticalPadding);
-	draw.AddText(font, fontSize, textPosition, IM_COL32(232, 247, 254, 255), message, nullptr, wrapWidth);
+	draw.AddText(metrics.font, metrics.fontSize, textPosition, IM_COL32(232, 247, 254, 255),
+		message, nullptr, metrics.wrapWidth);
 	if (detail)
 	{
-		draw.AddText(font, fontSize, ImVec2(textPosition.x, textPosition.y + messageSize.y),
-			IM_COL32(174, 198, 219, 255), detail, nullptr, wrapWidth);
+		draw.AddText(metrics.font, metrics.fontSize, ImVec2(textPosition.x, textPosition.y + metrics.messageHeight),
+			IM_COL32(174, 198, 219, 255), detail, nullptr, metrics.wrapWidth);
 	}
+}
+
+void DrawTutorialMessage(const ImGuiViewport& viewport, ImDrawList& draw, float top,
+	const char* message, const char* detail = nullptr)
+{
+	const auto metrics = MeasureTutorialMessage(viewport, message, detail);
+	if (metrics.size.x <= 0.0f || metrics.size.y <= 0.0f) return;
+	DrawMeasuredTutorialMessage(draw, {viewport.WorkPos.x + kHintMargin, top}, metrics, message, detail);
 }
 }
 
@@ -268,6 +298,62 @@ void GamePresentation::DrawTutorialShotHint(BattleState state)
 }
 
 /// <summary>
+/// 観察中・操作完了ガイドを実寸で配置し、同フレームの他の盤面表示へ予約する。
+/// </summary>
+void GamePresentation::PrepareTutorialMessage(Game& game)
+{
+	m_TutorialMessageFrame = {};
+	if (!m_TutorialActive || !IsBattleScene(game) ||
+		m_TutorialStep == TutorialStep::PracticeShot || game.IsPaused() || game.IsDebugEditorOpen() ||
+		IsBattleInteractionBlocked() || DeckGalleryPresentation::OwnsBackShortcut() ||
+		ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId)) return;
+
+	const char* message = m_TutorialStep == TutorialStep::WatchShot
+		? PresentationUtf8(u8"赤い数字が与えたダメージです")
+		: PresentationUtf8(u8"基本操作は完了です");
+	const char* detail = m_TutorialStep == TutorialStep::ReadResult
+		? PresentationUtf8(u8"球が止まると敵が反撃。次の球を選びます。\n"
+			u8"生成球で資源を作り、利用球・決着球へ。\n"
+			u8"貫通痕・クッションは全カテゴリで利用可。同じカテゴリで効果アップ。")
+		: nullptr;
+	const ImGuiViewport& viewport = *ImGui::GetMainViewport();
+	const auto metrics = MeasureTutorialMessage(viewport, message, detail);
+	if (metrics.size.x <= 0.0f || metrics.size.y <= 0.0f) return;
+	std::optional<ImVec4> readyRegion;
+	if (game.IsShotPreparationInputEnabled())
+	{
+		const auto ready = BattleReadyPanelLayout::Calculate(&viewport,
+			game.GetBallOffer(game.GetSelectedBallOfferIndex()));
+		if (ready.size.x > 0.0f && ready.size.y > 0.0f)
+			readyRegion = ImVec4(ready.position.x, ready.position.y,
+				ready.position.x + ready.size.x, ready.position.y + ready.size.y);
+	}
+	auto reserved = BattleHudReservations::Calculate(viewport.WorkPos, viewport.WorkSize,
+		game.GetBallOfferCount(), game.GetBallHandHiddenRatio(), readyRegion);
+	if (m_ShotSummaryVisible)
+		reserved.emplace_back(m_ShotSummaryBounds[0], m_ShotSummaryBounds[1],
+			m_ShotSummaryBounds[2], m_ShotSummaryBounds[3]);
+	EnemyInfoLayout::BodyRegions bodies;
+	for (const auto& body : CollectProjectedBattleBodyBounds())
+		bodies.emplace_back(0, ImVec4(body[0], body[1], body[2], body[3]));
+	const auto battleLayout = BattleViewportLayout::Calculate(viewport.WorkSize.x, viewport.WorkSize.y);
+	const auto placement = BattleHudReservations::PlaceTutorialMessage(viewport.WorkPos, viewport.WorkSize,
+		viewport.WorkPos.y + battleLayout.stageTop, metrics.size, reserved, bodies);
+	// No safe space: keep the tutorial step and retry next frame, without covering targets.
+	if (placement.hidden) return;
+	auto& frame = m_TutorialMessageFrame;
+	frame.bounds = {placement.position.x, placement.position.y,
+		placement.position.x + metrics.size.x, placement.position.y + metrics.size.y};
+	frame.message = message;
+	frame.detail = detail;
+	frame.font = metrics.font;
+	frame.fontSize = metrics.fontSize;
+	frame.wrapWidth = metrics.wrapWidth;
+	frame.messageHeight = metrics.messageHeight;
+	frame.visible = true;
+}
+
+/// <summary>
 /// 現在の操作またはショット結果の案内を、メイン画面に入力を受け取らずに描画する。
 /// </summary>
 void GamePresentation::DrawTutorial(Game& game)
@@ -286,7 +372,6 @@ void GamePresentation::DrawTutorial(Game& game)
 		return;
 	}
 
-	const float hudBottom = TutorialTop(viewport) - kHintMargin;
 	switch (m_TutorialStep)
 	{
 	case TutorialStep::PracticeShot:
@@ -298,15 +383,15 @@ void GamePresentation::DrawTutorial(Game& game)
 		break;
 	}
 	case TutorialStep::WatchShot:
-		DrawTutorialMessage(viewport, *ImGui::GetBackgroundDrawList(&viewport), hudBottom,
-			PresentationUtf8(u8"赤い数字が与えたダメージです"));
-		break;
 	case TutorialStep::ReadResult:
-		DrawTutorialMessage(viewport, *ImGui::GetBackgroundDrawList(&viewport), hudBottom,
-			PresentationUtf8(u8"基本操作は完了です"),
-			PresentationUtf8(u8"球が止まると敵が反撃。次の球を選びます。\n"
-				u8"生成球で資源を作り、利用球・決着球へ。\n"
-				u8"貫通痕・クッションは全カテゴリで利用可。同じカテゴリで効果アップ。"));
+		if (m_TutorialMessageFrame.visible)
+		{
+			const auto& frame = m_TutorialMessageFrame;
+			const TutorialMessageMetrics metrics{frame.font, frame.fontSize, frame.wrapWidth, frame.messageHeight,
+				{frame.bounds[2] - frame.bounds[0], frame.bounds[3] - frame.bounds[1]}};
+			DrawMeasuredTutorialMessage(*ImGui::GetBackgroundDrawList(&viewport),
+				{frame.bounds[0], frame.bounds[1]}, metrics, frame.message, frame.detail);
+		}
 		break;
 	}
 }

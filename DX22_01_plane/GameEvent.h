@@ -60,6 +60,7 @@ enum class AxisAbilityAction
 	AnchorShieldAbsorbed,
 	AnchorFinisherArea,
 	AnchorPlayerEmpowered,
+	HeavyFinisherImpact,
 };
 
 // プレイヤーがボールを発射したことを通知するイベント
@@ -85,6 +86,7 @@ struct CollisionImpactEvent
 	std::string firstTargetEnemyId;
 	std::string secondTargetEnemyId;
 	int shotBallCategory = 0;
+	std::uint64_t episodeId = 0;
 };
 
 // An already accepted wall reflection. Presentation consumers must not run a
@@ -163,6 +165,11 @@ struct AxisAbilityResolvedEvent
 	std::uintptr_t sourceKey = 0;
 	std::uintptr_t targetKey = 0;
 	std::string abilityId;
+	// Applied facts, never theoretical damage or unfulfilled activation attempts.
+	int affectedCount = 0;
+	int defeatCount = 0;
+	int consumed = 0;
+	int appliedDamage = 0;
 };
 
 struct ChargeInterruptedEvent
@@ -202,6 +209,15 @@ struct ShotResolvedEvent
 	std::array<int, static_cast<std::size_t>(AxisResourceKind::Count)>
 		resourceConsumed{};
 	std::uint32_t finisherMask = 0;
+	std::array<int, static_cast<std::size_t>(AxisResourceKind::Count)>
+		abilityHits{};
+	std::array<int, static_cast<std::size_t>(AxisResourceKind::Count)>
+		abilityDefeats{};
+	std::array<int, static_cast<std::size_t>(AxisResourceKind::Count)>
+		abilityDamage{};
+	std::array<int, static_cast<std::size_t>(AxisResourceKind::Count)>
+		abilityConsumed{};
+	int minionsLaunched = 0;
 };
 
 // 新しいボールを取得したことを通知するイベント

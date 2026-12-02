@@ -1,6 +1,7 @@
 #include "AudioFeedback.h"
 
 #include "GameEvent.h"
+#include "AxisFinisherPresentation.h"
 #include "PlayerBallData.h"
 
 #include <algorithm>
@@ -23,6 +24,10 @@ namespace
 		"assets/audio/combat/wall_impact.wav",
         "assets/audio/combat/player_hurt.wav",
         "assets/audio/combat/shield_block.wav",
+		"assets/audio/combat/axis_heavy_finisher.wav",
+		"assets/audio/combat/axis_pierce_finisher.wav",
+		"assets/audio/combat/axis_reflection_finisher.wav",
+		"assets/audio/combat/axis_anchor_finisher.wav",
 	}};
 	constexpr std::array<const char*, 4> ChainStageAssetPaths = {{
 		"assets/audio/combat/chain_3.wav",
@@ -93,6 +98,8 @@ bool AudioFeedback::Initialize(bool allowGeneratedTestTones)
 	m_LastPlayedPriority.fill(std::numeric_limits<int>::min());
 	m_DefeatedTargets.clear();
 	m_TriggeredMilestones.fill(false);
+	m_TriggeredAxisFinishers.fill(false);
+	m_LastCollisionEpisodeId = 0;
 	m_NowSeconds = 0.0;
 	m_MasterVolume = 0.0f;
 	m_DefeatsThisShot = 0;
@@ -212,7 +219,32 @@ void AudioFeedback::OnShotFired(const ShotFiredEvent&)
 {
 	m_DefeatedTargets.clear();
 	m_TriggeredMilestones.fill(false);
+	m_TriggeredAxisFinishers.fill(false);
+	m_LastCollisionEpisodeId = 0;
 	m_DefeatsThisShot = 0;
+}
+
+/// <summary>
+/// 有効な大技の確定通知から軸別の決着音を、一ショットにつき各軸一度だけ要求する。
+/// </summary>
+void AudioFeedback::OnAxisAbilityResolved(const AxisAbilityResolvedEvent& event)
+{
+	const int tier = AxisFinisherPresentation::Tier(event);
+	if (tier <= 0) return;
+	const std::size_t axis = static_cast<std::size_t>(event.axis);
+	if (axis >= m_TriggeredAxisFinishers.size()) return;
+	if (m_TriggeredAxisFinishers[axis])
+	{
+		++m_Diagnostics.duplicateAxisFinishersSuppressed;
+		return;
+	}
+	m_TriggeredAxisFinishers[axis] = true;
+	constexpr std::array<CombatSeCategory, 4> categories = {{
+		CombatSeCategory::HeavyFinisher, CombatSeCategory::PierceFinisher,
+		CombatSeCategory::ReflectionFinisher, CombatSeCategory::AnchorFinisher,
+	}};
+	Request({ categories[axis], CollisionPresentationRules::Strength::Strong,
+		0.0f, 0, true, (std::max)(event.affectedCount, event.defeatCount), tier });
 }
 
 /// <summary>
@@ -222,6 +254,11 @@ void AudioFeedback::OnCollisionImpact(
 	const CollisionImpactEvent& event,
 	int existingHeavyChainCount)
 {
+	if (!CollisionPresentationRules::AcceptEpisode(event.episodeId, m_LastCollisionEpisodeId))
+	{
+		++m_Diagnostics.duplicateCollisionEpisodesSuppressed;
+		return;
+	}
 	const CollisionPresentationRules::Strength strength =
 		CollisionPresentationRules::Classify(event.relativeApproachSpeed);
 	if (event.collisionKind == CombatCollisionKind::PlayerEnemy)
@@ -237,11 +274,6 @@ void AudioFeedback::OnCollisionImpact(
 
 	Request({ CombatSeCategory::EnemyImpact, strength,
 		event.relativeApproachSpeed, 0, false });
-	if (event.shotBallCategory != static_cast<int>(BallCategory::Heavy))
-	{
-		return;
-	}
-
 	if (!CollisionPresentationRules::IsChainMilestone(existingHeavyChainCount))
 	{
 		return;
@@ -454,10 +486,12 @@ void AudioFeedback::GenerateTestTone(CombatSeCategory category)
 		clip.format.nSamplesPerSec * clip.format.nBlockAlign;
 
 	const std::size_t index = CombatAudioRules::Index(category);
-	const std::array<float, 7> frequencies = { 150.0f, 260.0f, 520.0f,
-		690.0f, 210.0f, 110.0f, 880.0f };
-	const std::array<float, 7> durations = { 0.11f, 0.07f, 0.16f,
-		0.19f, 0.065f, 0.12f, 0.10f };
+	const std::array<float, static_cast<std::size_t>(CombatSeCategory::Count)>
+		frequencies = { 150.0f, 260.0f, 520.0f, 690.0f, 210.0f,
+			110.0f, 880.0f, 90.0f, 760.0f, 1040.0f, 180.0f };
+	const std::array<float, static_cast<std::size_t>(CombatSeCategory::Count)>
+		durations = { 0.11f, 0.07f, 0.16f, 0.19f, 0.065f,
+			0.12f, 0.10f, 0.22f, 0.18f, 0.24f, 0.22f };
 	const int sampleCount = static_cast<int>(
 		durations[index] * static_cast<float>(clip.format.nSamplesPerSec));
 	clip.samples.resize(static_cast<std::size_t>(sampleCount) * 2);
@@ -598,13 +632,56 @@ void AudioFeedback::Request(const PlayRequest& request)
 	VoiceSlot* slot = nullptr;
 	if (skipReason == CombatSeSkipReason::None)
 	{
+		RefreshVoiceStates();
 		slot = FindAvailableVoice(request.category);
-		if (slot == nullptr)
+		if (slot == nullptr && request.preserveImportantEvent)
 		{
-			RefreshVoiceStates();
-			slot = FindAvailableVoice(request.category);
+			// A new shot may resolve before the previous clip's tail ends.
+			// Reuse only this category, without allocating another voice.
+			for (VoiceSlot& candidate : m_Voices)
+			{
+				if (candidate.category == request.category && candidate.active &&
+					candidate.priority <= priority &&
+					(slot == nullptr || candidate.priority < slot->priority))
+				{
+					slot = &candidate;
+				}
+			}
+			if (slot != nullptr)
+			{
+				StopVoice(*slot);
+				++m_Diagnostics.voicePreemptions;
+				RefreshVoiceStates();
+			}
 		}
-		if (slot == nullptr)
+		if (slot != nullptr && m_Diagnostics.activeVoices >=
+			CombatAudioRules::MaximumVoices)
+		{
+			VoiceSlot* victim = nullptr;
+			if (request.preserveImportantEvent)
+			{
+				for (VoiceSlot& candidate : m_Voices)
+				{
+					if (candidate.active && candidate.priority < priority &&
+						(victim == nullptr || candidate.priority < victim->priority))
+					{
+						victim = &candidate;
+					}
+				}
+			}
+			if (victim != nullptr)
+			{
+				StopVoice(*victim);
+				++m_Diagnostics.voicePreemptions;
+				RefreshVoiceStates();
+			}
+			else
+			{
+				slot = nullptr;
+				skipReason = CombatSeSkipReason::VoiceLimit;
+			}
+		}
+		if (slot == nullptr && skipReason == CombatSeSkipReason::None)
 		{
 			skipReason = m_Diagnostics.activeVoices >=
 				CombatAudioRules::MaximumVoices
@@ -629,6 +706,14 @@ void AudioFeedback::Request(const PlayRequest& request)
 			request.category,
 			request.strength,
 			request.chainMilestone);
+		if (request.finisherTier > 0)
+		{
+			const float stage = static_cast<float>(std::clamp(request.finisherTier, 1, 3) - 1);
+			volume = (std::min)(CombatAudioRules::Get(request.category).maximumVolume,
+				volume * (1.0f + .035f * stage));
+			pitch = std::clamp(pitch + .018f * stage,
+				CombatAudioRules::MinimumPitch, CombatAudioRules::MaximumPitch);
+		}
 		if (request.category == CombatSeCategory::EnemyDefeat &&
 			request.outcomeCount > 1)
 		{

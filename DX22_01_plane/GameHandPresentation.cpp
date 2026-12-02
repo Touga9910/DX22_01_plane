@@ -1,5 +1,7 @@
 ﻿#include "GamePresentation.h"
 #include "BallCardPresentation.h"
+#include "BattleHandLayout.h"
+#include "BallAbilityReadiness.h"
 #include "PlayerBallData.h"
 #include "imgui/imgui.h"
 
@@ -33,47 +35,18 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 	{
 		return intent;
 	}
-	const float easedHiddenRatio = hiddenRatio * hiddenRatio *
-		(3.0f - 2.0f * hiddenRatio);
-	// 左下・右下の山札表示ぶんを空け、手札は中央にまとめる。
-	const float horizontalPadding = std::clamp(
-		viewport->WorkSize.x * 0.105f,
-		70.0f,
-		132.0f);
-	const float gap = 14.0f;
-	constexpr float cardAspectRatio = 3.0f / 4.0f;
-	const float fixedCardHeightLimit = std::clamp(
-		viewport->WorkSize.y * 0.31f,
-		228.0f,
-		280.0f);
-	const float cardBottom =
-		viewport->WorkPos.y + viewport->WorkSize.y - 12.0f +
-		easedHiddenRatio * (fixedCardHeightLimit + 52.0f);
-	const float availableCardWidth =
-		(viewport->WorkSize.x - horizontalPadding * 2.0f -
-			gap * static_cast<float>((std::max)(0, offerCount - 1))) /
-		static_cast<float>(offerCount);
-	const float fixedCardWidth = (std::min)(
-		(std::min)(210.0f, availableCardWidth),
-		fixedCardHeightLimit * cardAspectRatio);
-	const ImVec2 fixedCardSize(
-		fixedCardWidth,
-		fixedCardWidth / cardAspectRatio);
-	const float cardsWidth = fixedCardSize.x * static_cast<float>(offerCount) +
-		gap * static_cast<float>((std::max)(0, offerCount - 1));
-	const float cardsStartX = viewport->WorkPos.x +
-		(viewport->WorkSize.x - cardsWidth) * 0.5f;
-
-	constexpr float hoverScale = 1.07f;
-	constexpr float hoverLift = 8.0f;
+	const auto hand = BattleHandLayout::Calculate(viewport->WorkSize.x,
+		viewport->WorkSize.y, offerCount, hiddenRatio);
+	constexpr float gap = BattleHandLayout::Gap;
+	const float cardBottom = viewport->WorkPos.y + hand.cardBottom;
+	const ImVec2 fixedCardSize(hand.cardWidth, hand.cardHeight);
+	const float cardsStartX = viewport->WorkPos.x + hand.cardsStartX;
+	constexpr float hoverScale = BattleHandLayout::HoverScale;
+	constexpr float hoverLift = BattleHandLayout::HoverLift;
 	// The hovered card grows upward. Reserve that overflow inside the ImGui
 	// window so the illustration and frame are not clipped at its top edge.
-	const float hoverTopAllowance =
-		fixedCardSize.y * (hoverScale - 1.0f) + hoverLift + 4.0f;
-	const float panelHeight = fixedCardSize.y + 24.0f + hoverTopAllowance;
-	const ImVec2 panelPosition(
-		viewport->WorkPos.x,
-		cardBottom - fixedCardSize.y - 12.0f - hoverTopAllowance);
+	const float panelHeight = hand.panelHeight;
+	const ImVec2 panelPosition(viewport->WorkPos.x, viewport->WorkPos.y + hand.panelTop);
 
 	ImGui::SetNextWindowViewport(viewport->ID);
 	ImGui::SetNextWindowPos(panelPosition, ImGuiCond_Always);
@@ -154,6 +127,19 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 			cardSize,
 			selected,
 			held);
+		if (static_cast<std::size_t>(index) < model.abilityHints.size() && !model.abilityHints[index].empty())
+		{
+			const bool ready = static_cast<std::size_t>(index) < model.abilityReady.size() && model.abilityReady[index];
+			const bool peak = static_cast<std::size_t>(index) < model.abilityOvercharged.size() && model.abilityOvercharged[index];
+			const auto badge = BallAbilityReadiness::LayoutBadge(cardPosition, cardSize, model.abilityHints[index].c_str());
+			const ImU32 accent = peak ? IM_COL32(255,210,84,245) : ready
+				? IM_COL32(94,238,190,245) : IM_COL32(190,197,209,225);
+			drawList->AddRectFilled(badge.minimum,badge.maximum,IM_COL32(6,15,24,235),4);
+			drawList->AddRect(badge.minimum,badge.maximum,accent,4,0,peak?1.8f:1.0f);
+			drawList->AddText(ImGui::GetFont(),badge.fontSize,
+				{badge.minimum.x+4,badge.minimum.y+(badge.maximum.y-badge.minimum.y-badge.fontSize)*.5f},
+				accent,model.abilityHints[index].c_str());
+		}
 
 		if (interaction.openDetails)
 		{

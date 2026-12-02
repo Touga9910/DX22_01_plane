@@ -28,6 +28,11 @@ int Game::GetHeldBallOfferIndex() const
 	return m_BallSelectionState->HeldOfferIndex();
 }
 
+float Game::GetBallHandHiddenRatio() const
+{
+	return m_BallSelectionState != nullptr ? m_BallSelectionState->HandHiddenRatio() : 1.0f;
+}
+
 /// <summary>
 /// 戦闘の進行や操作の制限を確認し、ショット準備の入力が可能かを返す。
 /// </summary>

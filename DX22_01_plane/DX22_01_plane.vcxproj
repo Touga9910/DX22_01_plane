@@ -180,6 +180,8 @@
     <ClInclude Include="BattleFlowRules.h" />
     <ClInclude Include="EnemyAttackTiming.h" />
     <ClInclude Include="BattleTypes.h" />
+    <ClInclude Include="EnemyPhaseActionRules.h" />
+    <ClInclude Include="AreaImpactRules.h" />
     <ClInclude Include="EnemyActionPlanner.h" />
     <ClInclude Include="EnemyChargeRules.h" />
     <ClInclude Include="EnemyHpScaling.h" />
@@ -630,6 +632,12 @@
   <ItemGroup>
     <ClCompile Include="EnemyInfoLayout.cpp" />
     <ClInclude Include="EnemyInfoLayout.h" />
+    <ClInclude Include="BattleHandLayout.h" />
+    <ClInclude Include="BattleHudReservations.h" />
+    <ClInclude Include="BattleReadyPanel.h" />
+    <ClInclude Include="BallAbilityReadiness.h" />
+    <ClInclude Include="AxisFinisherPresentation.h" />
+    <ClInclude Include="ShotResultPresentation.h" />
     <ClCompile Include="GamePresentationPlayerOverlay.cpp" />
   </ItemGroup>
   <ItemGroup>

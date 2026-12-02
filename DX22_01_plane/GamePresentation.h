@@ -10,12 +10,14 @@
 #include <SimpleMath.h>
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
 
 class Game;
 struct ImVec2;
+struct ImFont;
 struct CollisionImpactEvent;
 struct AxisResourceChangedEvent;
 struct AxisAbilityResolvedEvent;
@@ -68,6 +70,9 @@ struct BallSelectionPresentationModel
 {
 	std::vector<const PlayerBallData*> offers;
 	std::vector<int> effectiveAttacks;
+	std::vector<std::string> abilityHints;
+	std::vector<bool> abilityReady;
+	std::vector<bool> abilityOvercharged;
 	int selectedOfferIndex = 0;
 	int selectedHoldIndex = -1;
 	float handHiddenRatio = 0.0f;
@@ -170,6 +175,18 @@ private:
 		PracticeShot,
 		WatchShot,
 		ReadResult,
+	};
+
+	struct TutorialMessageFrame
+	{
+		bool visible = false;
+		std::array<float, 4> bounds{};
+		const char* message = nullptr;
+		const char* detail = nullptr;
+		ImFont* font = nullptr;
+		float fontSize = 0.0f;
+		float wrapWidth = 0.0f;
+		float messageHeight = 0.0f;
 	};
 
 	struct FloatingFeedback
@@ -317,6 +334,7 @@ private:
 	void StartTutorial(bool openedManually);
 	void ToggleTutorial();
 	void DrawTutorial(Game& game);
+	void PrepareTutorialMessage(Game& game);
 	void DrawTutorialBallChoice(ImVec2 cardTopCenter);
 	void DrawTutorialShotHint(BattleState state);
 	void DrawFeedback(Game& game);
@@ -326,6 +344,8 @@ private:
 	void DrawMultiDefeatBanner(Game& game);
 	void DrawFloatingFeedback(Game& game);
 	void DrawFeedbackDiagnostics(Game& game);
+	void PrepareShotSummary(Game& game);
+	std::vector<std::array<float, 4>> CollectProjectedBattleBodyBounds() const;
 	void DrawShotSummary();
 	void DrawPierceTraces(Game& game);
 	void UpdatePlayerAura(Game& game, float deltaSeconds);
@@ -357,6 +377,7 @@ private:
 	bool m_TutorialActive = false;
 	bool m_TutorialOpenedManually = false;
 	TutorialStep m_TutorialStep = TutorialStep::PracticeShot;
+	TutorialMessageFrame m_TutorialMessageFrame{};
 	int m_PreviousBattleState = -1;
 	bool m_DashboardOpen = false;
 	float m_ImpactFlashLifetime = 0.0f;
@@ -364,6 +385,10 @@ private:
 	int m_RewardPurchaseOfferIndex = -1;
 	float m_DamageFlashLifetime = 0.0f;
 	float m_HitSummaryLifetime = 0.0f;
+	bool m_ShotSummaryVisible = false;
+	std::array<float, 4> m_ShotSummaryBounds{};
+	std::vector<std::string> m_ShotSummaryLines;
+	float m_ShotSummaryLineAdvance = 22.0f;
 	float m_CameraShakeLifetime = 0.0f;
 	float m_CameraShakeStrength = 0.0f;
 	float m_CameraShakePhase = 0.0f;
@@ -373,6 +398,13 @@ private:
 	std::array<int, 4> m_CurrentShotResourceGained{};
 	std::array<int, 4> m_CurrentShotResourceConsumed{};
 	unsigned int m_CurrentShotFinisherMask = 0;
+	std::array<int, 4> m_CurrentShotAbilityHits{};
+	std::array<int, 4> m_CurrentShotAbilityDefeats{};
+	std::array<int, 4> m_CurrentShotAbilityDamage{};
+	std::array<int, 4> m_CurrentShotAbilityConsumed{};
+	int m_CurrentShotMinionsLaunched = 0;
+	bool m_AxisFinisherPresentedThisShot = false;
+	std::uint64_t m_LastCountedCollisionEpisodeId = 0;
 	int m_BallDetailOfferIndex = -1;
 	bool m_DeckListOpen = false;
 	bool m_RelicListOpen = false;
@@ -402,6 +434,8 @@ private:
 	int m_CurrentShotDefeatCount = 0;
 	float m_MultiDefeatDisplayLifetime = 0.0f;
 	float m_MultiDefeatDisplayTotalLifetime = 1.0f;
+	std::array<float, 4> m_MultiDefeatFrameBounds{};
+	bool m_MultiDefeatFrameVisible = false;
 	CombatReactionDiagnostics m_CombatReactionDiagnostics{};
 	DashboardData m_Dashboard;
 	DeckGalleryPresentation::State m_BattleDeckGallery;

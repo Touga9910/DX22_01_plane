@@ -98,6 +98,11 @@ void Game::ApplyEndOfShotRelicEffects(PlayerBall* player)
 		m_BattleState->presentationResourceGained,
 		m_BattleState->presentationResourceConsumed,
 		m_BattleState->presentationFinisherMask,
+		m_BattleState->presentationAbilityHits,
+		m_BattleState->presentationAbilityDefeats,
+		m_BattleState->presentationAbilityDamage,
+		m_BattleState->presentationAbilityConsumed,
+		m_BattleState->presentationMinionsLaunched,
 	});
 	// The first verification snapshot is taken at physics stop. Overwrite it
 	// after end-of-shot resource generation so the debug comparison covers the

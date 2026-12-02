@@ -447,9 +447,9 @@ void GameBattleEvents::EnemyPocketed(EnemyBall* enemy)
 /// <summary>
 /// 敵球が撃破されたことをゲームに通知する。
 /// </summary>
-void GameBattleEvents::EnemyDefeated(EnemyBall* enemy)
+void GameBattleEvents::EnemyDefeated(EnemyBall* enemy, const EnemyDefeatSnapshot& snapshot)
 {
-    Game::GetInstance()->NotifyEnemyDefeated(enemy);
+    Game::GetInstance()->NotifyEnemyDefeated(enemy, snapshot);
 }
 
 /// <summary>

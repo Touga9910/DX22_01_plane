@@ -11,6 +11,11 @@
 #include "RunController.h"
 #include "PlayerBall.h"
 #include "EnemyBall.h"
+#include "EnemyPhaseActionRules.h"
+#include "AreaImpactRules.h"
+#include "BallComponent.h"
+#include "BallCollisionComponent.h"
+#include "GameObject.h"
 #include "json/json.hpp"
 
 #include <algorithm>
@@ -118,50 +123,24 @@ void Game::NotifyPlayerChainImpact(
 	float radius)
 {
 	const PlayerBallData* currentBall = m_RunController->Deck().GetCurrent();
-	if (currentBall != nullptr &&
+	const bool canUseFinisher = currentBall != nullptr &&
 		currentBall->definitionId == "player_chain_impact" &&
-		!m_BattleState->heavyFinisherConsumedThisShot)
-	{
-		m_BattleState->heavyFinisherConsumedThisShot = true;
-		const int stacksBefore =
-			m_BattleState->heavyCollisions.stackCount;
-		const auto finisher = HeavyCollisionRules::ConsumeForFinisher(
+		!m_BattleState->heavyFinisherConsumedThisShot;
+	HeavyCollisionRules::FinisherResult finisher;
+	if (canUseFinisher)
+		finisher = HeavyCollisionRules::PreviewFinisher(
 			m_BattleState->heavyCollisions,
 			currentBall->status.heavyFinisherDamagePerCollision,
 			currentBall->status.heavyCollisionConsumeAmount);
-		attackDamage += finisher.bonusDamage;
-		RecordBalanceEvent("heavy_finisher_triggered", {
-			{ "referenced_collision_count", finisher.referenced },
-			{ "consumed_collision_count", finisher.consumed },
-			{ "damage_bonus", finisher.bonusDamage },
-			{ "remaining_collision_count", m_BattleState->heavyCollisions.stackCount },
-		});
-		NotifyAxisResourceChanged(
-			AxisResourceKind::Heavy,
-			AxisResourceOwner::Player,
-			stacksBefore,
-			m_BattleState->heavyCollisions.stackCount,
-			AxisResourceChangeReason::Finisher,
-			currentBall->definitionId,
-			true,
-			center,
-			excludedTarget);
-	}
+	attackDamage += finisher.bonusDamage;
 	if (attackDamage <= 0 || radius <= 0.0f) return;
 	const float radiusSquared = radius * radius;
-	struct ChainTarget
-	{
-		EnemyBall* enemy = nullptr;
-		float distanceSquared = 0.0f;
-		std::size_t stableOrder = 0;
-	};
-	std::vector<ChainTarget> targets;
+	std::vector<AreaImpactRules::Target> targets;
 	const auto enemies = GameRuntime::World().GetComponents<EnemyBall>();
 	for (std::size_t index = 0; index < enemies.size(); ++index)
 	{
 		EnemyBall* enemy = enemies[index];
-		if (enemy == nullptr || enemy == excludedTarget || enemy->IsDefeated() ||
-			enemy->IsPocketed())
+		if (enemy == nullptr || enemy == excludedTarget || !enemy->CanParticipateInCombat())
 		{
 			continue;
 		}
@@ -170,24 +149,18 @@ void Game::NotifyPlayerChainImpact(
 		const float distanceSquared = offset.LengthSquared();
 		if (distanceSquared <= radiusSquared)
 		{
-			targets.push_back({ enemy, distanceSquared, index });
+			targets.push_back({ index, distanceSquared, index });
 		}
 	}
-	std::sort(
-		targets.begin(),
-		targets.end(),
-		[](const ChainTarget& left, const ChainTarget& right)
-		{
-			if (left.distanceSquared != right.distanceSquared)
-				return left.distanceSquared < right.distanceSquared;
-			return left.stableOrder < right.stableOrder;
-		});
-	if (targets.size() > 2) targets.resize(2);
+	std::sort(targets.begin(), targets.end(), AreaImpactRules::NearerFirst);
+	const auto targetLimit = HeavyCollisionRules::FinisherTargetLimit(finisher);
+	if (targets.size() > targetLimit) targets.resize(targetLimit);
 	int hitCount = 0;
+	int defeatCount = 0;
 	int totalDamage = 0;
-	for (const ChainTarget& target : targets)
+	for (const auto& target : targets)
 	{
-		EnemyBall* enemy = target.enemy;
+		EnemyBall* enemy = enemies[target.index];
 		const int hpBefore = enemy->GetHP();
 		const DirectX::SimpleMath::Vector3 feedbackPosition = enemy->GetPosition();
 		enemy->TakeDamage(attackDamage);
@@ -197,13 +170,49 @@ void Game::NotifyPlayerChainImpact(
 			continue;
 		}
 		++hitCount;
+		if (enemy->IsDefeated()) ++defeatCount;
 		totalDamage += applied;
+		if (applied > 0 && enemy->GetBall() != nullptr)
+		{
+			auto& velocity = enemy->GetBall()->GetMutableVelocity();
+			velocity = AreaImpactRules::OutwardVelocity(center, feedbackPosition,
+				velocity, applied, target.stableOrder);
+			if (auto* collision = enemy->GetGameObject()->GetComponent<BallCollisionComponent>())
+				collision->BeginPlayerShotMomentum();
+		}
 		NotifyCombatFeedback(
 			feedbackPosition,
 			applied,
 			enemy->IsDefeated(),
 			true,
 			enemy);
+	}
+	if (hitCount > 0 && HeavyCollisionRules::IsEffectiveFinisher(finisher))
+	{
+		const int stacksBefore = m_BattleState->heavyCollisions.stackCount;
+		finisher = HeavyCollisionRules::ConsumeForFinisher(m_BattleState->heavyCollisions,
+			currentBall->status.heavyFinisherDamagePerCollision,
+			currentBall->status.heavyCollisionConsumeAmount);
+		m_BattleState->heavyFinisherConsumedThisShot = true;
+		RecordBalanceEvent("heavy_finisher_triggered", {
+			{ "referenced_collision_count", finisher.referenced },
+			{ "consumed_collision_count", finisher.consumed },
+			{ "damage_bonus", finisher.bonusDamage },
+			{ "remaining_collision_count", m_BattleState->heavyCollisions.stackCount },
+			{ "hit_count", hitCount }, { "defeat_count", defeatCount },
+			{ "applied_damage", totalDamage },
+		});
+		NotifyAxisResourceChanged(AxisResourceKind::Heavy, AxisResourceOwner::Player,
+			stacksBefore, m_BattleState->heavyCollisions.stackCount,
+			AxisResourceChangeReason::Finisher, currentBall->definitionId,
+			true, center, excludedTarget);
+		PublishGameEvent(AxisAbilityResolvedEvent{
+			AxisResourceKind::Heavy, AxisAbilityAction::HeavyFinisherImpact,
+			center, center, totalDamage, static_cast<int>(targetLimit), radius,
+			targetLimit == 3, true, reinterpret_cast<std::uintptr_t>(excludedTarget),
+			0, currentBall->definitionId,
+			hitCount, defeatCount, finisher.consumed, totalDamage,
+		});
 	}
 	if (hitCount > 0)
 	{
@@ -250,10 +259,10 @@ void Game::NotifyAnchorStopped(EnemyBall* directTarget)
 /// <summary>
 /// 敵の撃破を戦闘に反映し、対象と戦闘状況に応じて記録や後続処理を行う。
 /// </summary>
-void Game::NotifyEnemyDefeated(EnemyBall* enemy)
+void Game::NotifyEnemyDefeated(EnemyBall* enemy, const EnemyDefeatSnapshot& snapshot)
 {
 	if (enemy == nullptr) return;
-	m_BattleState->controller.NotifyEnemyDefeated();
+	m_BattleState->controller.NotifyEnemyDefeated(enemy->GetRewardMoney());
 	const std::string enemyId = enemy->GetEnemyId();
 	const auto enemies = m_RuntimeState->World().GetComponents<EnemyBall>();
 	const auto found = std::find(enemies.begin(), enemies.end(), enemy);
@@ -261,21 +270,23 @@ void Game::NotifyEnemyDefeated(EnemyBall* enemy)
 		? "enemy:" + std::to_string(
 			static_cast<std::size_t>(std::distance(enemies.begin(), found)))
 		: std::string();
-	const EnemyActionType plannedAction = enemy->GetPlannedAction();
+	const auto upcoming = EnemyPhaseActionRules::PreviewDefeat(snapshot,
+		m_BattleState->controller.UsesPhaseAttackTiming(), GetEnemyActionConfig().chargeDamageMultiplier);
+	const EnemyActionType plannedAction = upcoming.plannedAction;
 	const bool attacksNextTurn =
 		plannedAction == EnemyActionType::NormalAttack ||
 		plannedAction == EnemyActionType::ChargeAttack;
 	const int plannedDamage = attacksNextTurn
 		? PlayerBall::CalculateIncomingDamage(
 			static_cast<int>(std::lround(
-				enemy->GetAttack() * enemy->GetPlannedDamageMultiplier())))
+				upcoming.attack * upcoming.plannedDamageMultiplier)))
 		: 0;
 	const int futureChargeDamage =
 		!attacksNextTurn &&
-		(plannedAction == EnemyActionType::ChargeStart || enemy->IsCharging())
+		(plannedAction == EnemyActionType::ChargeStart || snapshot.charging)
 			? PlayerBall::CalculateIncomingDamage(
 				static_cast<int>(std::lround(
-					enemy->GetAttack() *
+					snapshot.attack *
 					GetEnemyActionConfig().chargeDamageMultiplier)))
 			: 0;
 	RecordBalanceEvent("enemy_defeated", {
@@ -283,6 +294,10 @@ void Game::NotifyEnemyDefeated(EnemyBall* enemy)
 		{ "target_id", targetId },
 		{ "board_ability", ToString(enemy->GetBoardAbilityType()) },
 		{ "planned_action", ToString(plannedAction) },
+		{ "action_committed_before_defeat", ToString(snapshot.plannedAction) },
+		{ "turns_until_attack_before_defeat", snapshot.turnsUntilAttack },
+		{ "stunned_before_defeat", snapshot.stunned },
+		{ "uses_phase_attack_timing", m_BattleState->controller.UsesPhaseAttackTiming() },
 		{ "prevented_next_turn_damage_before_defense", plannedDamage },
 		{ "prevented_future_charge_damage_before_defense", futureChargeDamage },
 	});

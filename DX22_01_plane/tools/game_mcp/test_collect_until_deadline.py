@@ -175,5 +175,34 @@ class DeadlineTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(result["builds"][1]["losses"], 1)
 
 
+class RequestedBuildAnalysisTests(unittest.TestCase):
+    def test_missing_completion_flag_does_not_claim_an_unmet_quota(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            result = subject.analyze(root, [], dict(deadline='bounded', target_runs_per_build=10))
+            self.assertEqual(result['valid_runs'], 0)
+            self.assertFalse(result['finished_campaign'])
+            report = next(root.glob('*ラン自動収集分析.txt')).read_text(encoding='utf-8-sig')
+            self.assertNotIn('固定目標で終了', report)
+
+    def test_subset_metadata_denominators_and_pair_coverage_stay_explicit(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            log = root / 'run.json'
+            log.write_text(json.dumps({'stages': []}), encoding='utf-8')
+            builds = ['standard', 'heavy', 'pierce']
+            records = [dict(run_id=build, run_seed=1001, build_profile=build,
+                source_log=str(log), final_boss_defeated=False, run_result='game_over',
+                total_shots=2, final_hp=0) for build in builds]
+            (root / 'all_runs.jsonl').write_text(''.join(json.dumps(row)+'\n' for row in records), encoding='utf-8')
+            result = subject.analyze(root, [root], dict(deadline='bounded', builds_requested=builds,
+                target_runs_per_build=1, finished_campaign=True))
+            self.assertEqual(result['builds_requested'], builds)
+            self.assertEqual([row['build'] for row in result['builds']], builds)
+            self.assertTrue(all(row['runs'] == row['losses'] == 1 for row in result['builds']))
+            self.assertEqual(result['paired_seeds_all_requested_builds'], [1001])
+            self.assertEqual(result['paired_seeds_all_five_builds'], [])
+
+
 if __name__ == "__main__":
     unittest.main()

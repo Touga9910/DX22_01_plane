@@ -7,12 +7,52 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cmath>
 #include <iostream>
 #include <limits>
 #include <utility>
 
 namespace
 {
+bool VerifyRestHealRounding()
+{
+	struct Case { int maxHp; float ratio; int expected; };
+	const Case cases[] = {
+		{50, .30f, 15}, {100, .30f, 30}, {51, .30f, 16},
+		{50, .25f, 13}, {100, .33f, 33}, {100, .10f, 10},
+		{50, .31f, 16}, {50, .30001f, 16},
+		{50, std::nextafter(.30f, 1.0f), 16},
+		{100, std::nextafter(.30f, 1.0f), 31},
+		{50, 0.0f, 1}, {50, .0001f, 1}, {1, .30f, 1}, {50, 1.0f, 50},
+	};
+	RunController run;
+	for (const auto& value : cases)
+	{
+		run.Status().maxHp = value.maxHp;
+		run.Status().currentHp = 0;
+		run.RestHealRatio() = value.ratio;
+		const int actual = run.GetRestHealAmount();
+		if (actual != value.expected || !run.RestHeal() ||
+			run.Status().currentHp != (std::min)(value.maxHp, value.expected))
+		{
+			std::cerr << "Rest heal mismatch: maxHP=" << value.maxHp
+				<< " ratio=" << value.ratio << " expected=" << value.expected
+				<< " actual=" << actual << '\n';
+			return false;
+		}
+	}
+	run.Status().maxHp = 50;
+	run.Status().currentHp = 29;
+	run.RestHealRatio() = .30f;
+	if (run.GetRestHealPercent() != 30 || !run.RestHeal() || run.Status().currentHp != 44)
+		return false;
+	run.Status().currentHp = 49;
+	if (!run.RestHeal() || run.Status().currentHp != 50 || run.CanRestHeal() || run.RestHeal())
+		return false;
+	std::cout << "Rest healing: integer boundaries, ceil, one-ULP-above boundary, minimum and full-HP cap passed\n";
+	return true;
+}
+
 PlayerBallData Ball(const char* id)
 {
 	PlayerBallData ball;
@@ -129,6 +169,7 @@ void CheckShopStock()
 
 int main()
 {
+	if (!VerifyRestHealRounding()) return 1;
 	RunMap map;
 	map.Generate(1125);
 	assert(map.SetDebugEventEntry());

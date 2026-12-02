@@ -1,0 +1,70 @@
+﻿作成日：2026年12月02日
+対象：B0018・難度4の通常13球デッキからの短期操作診断。
+観測更新：2026-12-02T20:51:05.168492+09:00
+
+観測方法と集計範囲
+盤面を実画面で読み、球・狙い・威力を親担当が決定した。CONTINUE側はsky.dragの威力取りこぼしを避け、既存file APIで指定方向/威力を実行した。人間study、自動方策の勝率、有効ラン数としては扱わない。
+通常プロフィールの私有コピー、ascension4、初期HP40、標準6/Guard6/Heavy1、DDA off、validation.enabled=false、debug=false、legacy。元セーブとデータは変更しない。
+変更前のRelease exeはSHA256 ec61c714a92dcd04551d344b02f5f215e029e9a57d7d2886a6d39928ed0eb7e4。assets/data20件、46managed、C++方策関連10ソースをlogs/day1202/b0018_before_manual_203332へ凍結した。
+このUIフォルダのdynamic_balance.jsonにはenabled:falseだけが追加されている。他の9 managed JSONはbyte一致。36個のC++/hがlogger cwdにないためnative configuration全46一致とは表現しない。compiled Release/登録hashと実ロードJSONの来歴を分ける。
+
+旧UI操作の2shot（run_20261202_203315_310.json）
+Heavy power1.0は敵ダメージ0、撃破0、重量生成0。Guard power4.0は敵ダメージ2、撃破0。敵ターンのHP被害3、終了時HP37。application_exitであり有効ランへ受理しない。
+
+stage開始checkpointからCONTINUE（run_20261202_204402_707.json）
+旧2shotの後続ではなく、同seed851741110のstage開始HP40/敵3体へ戻って再開した別log。威力が異なるため旧2shotとの数値差をバランス変更の効果とは扱わない。
+第1戦normal_002は6shotで6体撃破、HP40→38、敵攻撃によるHP被害2。重量生成合計15、消費0。元の初期デッキに重量消費役ChainImpactはない。
+各resolved shot（敵ダメージnullは0に置換しない）:
+shot1 player_heavy power=8.00 敵ダメージ=4 撃破=1 重量生成/消費=10/0
+shot2 player_standard power=8.00 敵ダメージ=5 撃破=2 重量生成/消費=0/0
+shot3 player_guard power=8.00 敵ダメージ=1 撃破=1 重量生成/消費=0/0
+shot4 player_standard power=8.00 敵ダメージ=3 撃破=1 重量生成/消費=0/0
+shot5 player_heavy power=8.00 敵ダメージ=未計測(null) 撃破=0 重量生成/消費=5/0
+shot6 player_guard power=7.00 敵ダメージ=1 撃破=1 重量生成/消費=0/0
+
+第5shotは敵同士の有効衝突3回、敵同士ダメージ2、撃破0、重量生成5。生存対象の移動218.07/40のfloor=5と一致し、灰球側の移動304.31と222.30を生成へ足していない。範囲の資源自己循環がこの観測で暴走した根拠はない。
+同shotのplayer_enemy_hit_count=2に対して直接HPダメージ通知がないため、BalanceLoggerShot.cpp:119〜135の計測規則によりtotal_enemy_damageはnull。戦闘全体の総ダメージも未計測となる。NaN/0/推定値へ置換しない。
+rawのplayer_hp_afterは敵ターン前の値となるため、実際の被害はstage.damage_eventsとstage_result.player_hp、同じactive runのlive HPで照合する。CONTINUEでは同seedの別logができるため、旧logへ新しいlive HPを結び付けない。
+
+現時点の所見（数値調整の結論ではない）
+・初回Heavy高威力で生成上限10へ達し、Standardでも2体同時撃破が起きた。狙いと威力に応じる初期の物理的な連鎖は観測できた。
+・15の重量資源を作れても消費役は未取得で、まだ大技の成長体験は観測していない。生成量の大きさと決着の体験を同一視せず、消費役の入手・提示と次の戦闘での実放出を追う必要がある。
+・第1戦だけから難度4が易しい/Guardが強すぎる等は判定しない。低威力無命中と、画面判断＋正確なfile API実行の差も分離する。
+
+比較基盤の制約
+C++ BalanceAutoPlayerは5軸別の方策設定を持たず、全ラン共通の球取得/選択方策。現行の50本を5軸各10と誤表示せず、自動収集を開始していない。過去ordinary3本694秒は別exeであり、B18の速度実測や強弱比較ではない。
+診断集計: logs/day1202/analyze_manual_play.py、manual_b18_observation_latest.json。C++経路調査: b0018_cpp_comparison_feasibility.json。通常の完走比較とは別の短期観測として保存する。
+ラン継続後の入手・発動・後半戦・終了状態は、原本確認後に追記する。
+
+観測追記：2026-12-02T21:05:15.335142+09:00
+
+第2戦とB0019同checkpoint再プレイの追記
+・第1戦の報酬でPierceFinisherを25Moneyで取得（85→60）、同じ報酬画面で15Moneyを払い+1へ強化（60→45）した。単一行動だけの取得画面ではなく、購入と強化の選択を組み合わせた。
+・B18第2戦normal_001はHeavy0 power8→PierceFinisher+1 power8→Standard0 power8→Guard0 power2.5の4shotで6体撃破。総ダメージ17（直接13＋敵同士4）、HP38維持・HP被害0。Heavy生成10、貫通生成4、いずれも消費0。
+・PF+1のshotは6damage/2kills、2本の貫通痕と4資源を生成。直接finisherイベントはdamage_bonus2→3、unique_enemies1→2と変化し、複数対象を通すことで結果が変わる分岐を観測した。MinionFinisherを取得/使用した結果ではない。
+・Standardの8damage/2killsには敵同士4回の衝突も含む。場面と敵の残HPが違うため、PF6とStandard8の大小だけで球の強弱を比較しない。
+・第2戦開始の私有run_save（HP38、normal_001、clear1、PF+1所持）・game_state・rawをlogs/day1202/manual_checkpoint_stage2_before_after/b0018_beforeへ凍結。元ユーザーrun_saveは使わない。
+・B18の再開Session33928はclose時にexit1。再利用folderに残った旧PID34116のshutdown履歴をSessionが拾い、既に終了中と誤認してWM_QUITを送らず、timeout後に強制cleanupされた。自然GameOverやゲーム自身のクラッシュとは分類しない。旧初回Session34116はtagged WM_QUITでexit0。詳細はsession_notes.json。
+・B19用にnormal_b19_stage2/uiを新規prepare(normal_profile=True)で作成した。B18のlogs/runtime/process履歴はコピーせず、凍結したtask私有savesだけを使用。sourceの46managedを元の相対位置へbyte一致でコピーし、dynamic_balance.jsonもsource byteを維持した。元ユーザーrun_saveのSHAは不変。
+・B19再開時のnative configuration全46件一致を確認。B18のstage開始敵位置/HP、14球デッキ、所持金45が一致。共通4shotは入力position/velocity/power、球/強化、ダメージ/撃破、資源生成/消費が全件一致。入力の数値比較許容は2e-4で、戦果は両版17damage/6kills/4shots/HP38/被害0。rawにある次shot開始位置で先行3shotの停止位置を照合し、最後の停止位置は親担当のlive画面確認として区別した。
+・比較JSONはlogs/day1202/manual_checkpoint_stage2_before_after/stage2_comparison.json。これは同checkpointの4shot短期回帰であり、完走ランの勝率比較、5軸各10、一般プレイヤーのstudyではない。通知/UIの変更がこの4shotの物理・戦果を変えなかった範囲の確認である。
+
+B19の継続観測（進行中）
+・2戦目後、Lightweightを25で取得、PFを30で+2へ強化し3戦目へ進んだ（Money80→25）。
+・3戦目初回PF+2 power8は6damage/2kills、貫通痕2本/資源6を生成。HP38→36はstage.damage_eventsのsource=pocketによる2ダメージと確認。次のHeavy後の2ダメージはsource=enemy_attackであり、同じ失敗原因へまとめない。
+・現時点でMinionFinisher/重量消費役の取得・実放出は未観測。生成の増加と、成長後の広い決着を分けて評価する。後半戦・完走の結論は置かない。
+
+C++方策の追加制約
+・kAutoMaximumDeckSize=8に対し通常開始は13球。FindMissingClearRewardBallOffer/FindMissingCatalogBallはdeck>=8で新球候補を返さないため、今回の第1報酬購入→即+1という成長を既存C++方策はそのまま再現しない。ショップで十分に重複球を除外するまで取得が遅れる方策上の制約として扱い、プレイヤー向けの入手難度や軸の弱さと混同しない。AI/上限値は変更していない。
+
+固有4戦・22shotの集計（B19 area6 shop時点）
+・初期ドラッグ診断2shot、B19でのstage2再生4shot、今後のB20再生は固有shotへ足さない。固有分はB18のnormal_002 6shot＋normal_001 4shot、B19のnormal_003 6shot＋midboss_001 6shot＝22shot。撃破は6/6/7/5で計24体。完走ラン数や5軸比較の分母にはしない。
+・第1戦HP40→38：敵攻撃2。第2戦HP38→38：0。第3戦HP38→29：自球pocket2＋敵攻撃7。中ボスHP45→36：自球pocket6＋敵攻撃3。被害計20＝pocket8＋enemy_attack12、旧休憩+16を含めると40−20＋16=36と一致した。
+・player_pocket_returnedはHP被害そのものではない。Guard時などにreturnがあってもdamage_eventsのpocket被害が無い例があるため、return件数×2で損失を補完しない。被害は実HP通知を用いる。
+・第3戦の貫通生成は12、中ボスは5、いずれも消費0。戦闘ごとのリセットがあるので、複数戦の生成を合算して一戦で15蓄積したとは扱わない。反射/錨/ミニオン/重量放出の完成後評価には到達していない。
+・中ボスの9被害のうち6は自球pocketで、敵攻撃全体が過大だったとは読めない。正確なfile API入力でも狙いと帰り道の選択による失敗が残った短期観測として保存する。
+・表と生イベント：logs/day1202/manual_unique_four_battles.json。B19原本の該当時点bytesはmanual_four_battles_source_snapshotへ保存し、後続更新によるSHA変化と区別した。
+・通常休憩はUI30%に対して旧式が16回復したためB20で丸めだけ修正した。最大HP50/30%は15へ修正し、29→44のnative回帰に合格。B20実機での同checkpoint再生は親担当が確認中。
+
+最終確認
+B20FinalDebugの再生10shotはB19と入力/開始位置/速度/HP/撃破/資源が一致（未計測nullダメージ2本を数値へ変換しない）。FinalReleaseの休憩は29→44/+15、30%/configured15を実操作で確認した。固有4戦22shot、B19再生4shot、B20再生10shot、初期ドラッグ診断2shotを混ぜず、通常完走0・5軸50比較未実施の範囲を維持する。詳細はrest_heal_fix_result.json、b19_b20_ten_shots_comparison.json、normal_play_final_identity.json参照。

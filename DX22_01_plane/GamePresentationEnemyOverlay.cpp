@@ -5,12 +5,16 @@
 #include "Game.h"
 #include "BattleController.h"
 #include "BattleViewportLayout.h"
+#include "BattleHudReservations.h"
+#include "BattleReadyPanel.h"
+#include "BallAbilityReadiness.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
 #include "GameObject.h"
 #include "EnemyBall.h"
 #include "EnemyText.h"
 #include "EnemyAttackComponent.h"
+#include "EnemyPhaseActionRules.h"
 #include "PlayerBall.h"
 #include "GameUi.h"
 #include "imgui/imgui.h"
@@ -61,7 +65,7 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 		viewport->Size.x, viewport->Size.y);
 	const float enemyUiSafeTop = viewport->Pos.y + battleLayout.stageTop;
 	std::vector<std::pair<std::uintptr_t, ImVec4>> enemyBodyRegions;
-	EnemyInfoLayout layout(viewport->Pos, viewport->Size, enemyUiSafeTop, enemyBodyRegions);
+	std::vector<ImVec4> protectedEnemyUiRegions;
 
 	// ============================================================
 	// 点線描画：ホバー中は色を強調
@@ -118,6 +122,11 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 			{
 				return;
 			}
+			if (std::any_of(protectedEnemyUiRegions.begin(), protectedEnemyUiRegions.end(),
+				[&](const ImVec4& region) {
+					return markerCenter.x + markerRadius > region.x && markerCenter.x - markerRadius < region.z &&
+						markerCenter.y + markerRadius > region.y && markerCenter.y - markerRadius < region.w;
+				})) return;
 
 			ImDrawList* layer = ImGui::GetForegroundDrawList(ImGui::GetMainViewport());
 			layer->AddCircleFilled(markerCenter, markerRadius, IM_COL32(15, 25, 31, 240), 16);
@@ -144,37 +153,29 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 			}
 		};
 
-	std::vector<ImVec4> placedEnemyPanels;
 	std::vector<std::uintptr_t> liveEnemyInfoKeys;
-	std::vector<ImVec4> protectedEnemyUiRegions;
 	const ImVec2 workPosition = viewport->WorkPos;
 	const ImVec2 workSize = viewport->WorkSize;
-	protectedEnemyUiRegions.emplace_back(
-		workPosition.x + 8.0f,
-		workPosition.y + 8.0f,
-		workPosition.x + 306.0f,
-		workPosition.y + 136.0f);
-	protectedEnemyUiRegions.emplace_back(
-		workPosition.x + workSize.x - 210.0f,
-		workPosition.y + 8.0f,
-		workPosition.x + workSize.x - 8.0f,
-		workPosition.y + 82.0f);
-	// Ball cards occupy the bottom center, while draw/discard piles use the
-	// corners. Treat the complete strip as protected so enemy intent never
-	// becomes part of the card silhouette.
-	protectedEnemyUiRegions.emplace_back(
-		workPosition.x + 8.0f,
-		workPosition.y + workSize.y - 184.0f,
-		workPosition.x + workSize.x - 8.0f,
-		workPosition.y + workSize.y - 4.0f);
-	if (m_HitSummaryLifetime > 0.0f)
+	std::optional<ImVec4> readyRegion;
+	if (game.IsShotPreparationInputEnabled())
 	{
-		protectedEnemyUiRegions.emplace_back(
-			viewport->Pos.x + viewport->Size.x - 408.0f,
-			viewport->Pos.y + 256.0f,
-			viewport->Pos.x + viewport->Size.x - 10.0f,
-			viewport->Pos.y + 368.0f);
+		const auto ready = BattleReadyPanelLayout::Calculate(viewport,
+			game.GetBallOffer(game.GetSelectedBallOfferIndex()));
+		readyRegion = ImVec4(ready.position.x, ready.position.y,
+			ready.position.x + ready.size.x, ready.position.y + ready.size.y);
 	}
+	protectedEnemyUiRegions = BattleHudReservations::Calculate(workPosition, workSize,
+		game.GetBallOfferCount(), game.GetBallHandHiddenRatio(), readyRegion);
+	if (m_ShotSummaryVisible)
+		protectedEnemyUiRegions.emplace_back(m_ShotSummaryBounds[0], m_ShotSummaryBounds[1],
+			m_ShotSummaryBounds[2], m_ShotSummaryBounds[3]);
+	if (m_TutorialMessageFrame.visible)
+	{
+		const auto& box = m_TutorialMessageFrame.bounds;
+		protectedEnemyUiRegions.emplace_back(box[0], box[1], box[2], box[3]);
+	}
+	EnemyInfoLayout layout(viewport->Pos, viewport->Size, enemyUiSafeTop,
+		enemyBodyRegions, protectedEnemyUiRegions);
 
 	int visibleEnemyCount = 0;
 	for (const EnemyBall* candidate :
@@ -212,8 +213,14 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 
 	const ImVec2 mousePos = ImGui::GetIO().MousePos;
 
+	const bool mouseOverHud = std::any_of(protectedEnemyUiRegions.begin(), protectedEnemyUiRegions.end(),
+		[&](const ImVec4& region) {
+			return mousePos.x >= region.x && mousePos.x <= region.z &&
+				mousePos.y >= region.y && mousePos.y <= region.w;
+		});
 	for (const auto& [key, body] : enemyBodyRegions)
 	{
+		if (mouseOverHud) break;
 		const float cx = (body.x + body.z) * 0.5f;
 		const float cy = (body.y + body.w) * 0.5f;
 
@@ -265,21 +272,8 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 				(boardAbility != EnemyBoardAbilityType::None ? 1 : 0) +
 				(protectedByResonator ? 1 : 0);
 			const EnemyActionType plannedAction = enemy->GetPlannedAction();
-			EnemyActionType action = plannedAction;
-			if (phasePrototype && action == EnemyActionType::Wait &&
-				enemy->GetTurnsUntilAttack() <= 1)
-			{
-				if (enemy->CanUseCharge())
-				{
-					action = enemy->IsCharging()
-						? EnemyActionType::ChargeAttack
-						: EnemyActionType::ChargeStart;
-				}
-				else
-				{
-					action = EnemyActionType::NormalAttack;
-				}
-			}
+			const EnemyActionType action = EnemyPhaseActionRules::Preview(plannedAction, phasePrototype,
+				enemy->GetTurnsUntilAttack(), enemy->IsStunned(), enemy->CanUseCharge(), enemy->IsCharging());
 			const bool hasActionIntent = showActionPlan && (phasePrototype ||
 				(action == EnemyActionType::NormalAttack ||
 				 action == EnemyActionType::ChargeStart ||
@@ -836,11 +830,21 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 						{ CombatIconKind::ResourceEnemyAnchor, PresentationUtf8(u8"敵の錨スタック"),
 						 PresentationUtf8(u8"この敵が個別に保持する資源です。"), anchorStacks,
 						 IM_COL32(75, 225, 183, 255) });
+					const auto* selected = game.IsShotPreparationInputEnabled() &&
+						(game.GetBattleState() == BattleState::AimingDirection || game.GetBattleState() == BattleState::AimingPower)
+						? game.GetBallOffer(game.GetSelectedBallOfferIndex()) : nullptr;
+					const bool areaReady = selected && BallAbilityReadiness::AnchorAreaAvailable(
+						*selected, anchorStacks, game.GetPlayerAnchorStacks());
+					if (areaReady)
+						drawList->AddRect({iconMinimum.x-1,iconMinimum.y-1},{iconMaximum.x+1,iconMaximum.y+1},
+							IM_COL32(255,218,91,245),4.0f,2.0f,ImDrawFlags_None);
 					if (allowEnemyIconTooltip && IsMouseInside(iconMinimum, iconMaximum))
 					{
 						ImGui::BeginTooltip();
 						ImGui::TextColored(ImVec4(0.29f, 0.88f, 0.72f, 1.0f), "%s", PresentationUtf8(u8"敵の錨スタック"));
 						ImGui::Text(PresentationUtf8(u8"現在値: %d"), anchorStacks);
+						if (areaReady)
+							ImGui::TextUnformatted(PresentationUtf8(u8"選択球で命中すると範囲回収可能。巻き込みは周囲の配置次第。"));
 						ImGui::TextUnformatted(PresentationUtf8(u8"この敵が個別に保持する資源です。"));
 						ImGui::EndTooltip();
 					}

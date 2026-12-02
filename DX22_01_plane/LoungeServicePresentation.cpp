@@ -230,6 +230,8 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
             BallCardPresentation::DrawBallIcon(*ball,ui.At(x+22,285),ui.Size(132,132));
             const std::string name=std::string(PlayerBallText::GetName(ball->definitionId))+" +"+std::to_string(ball->upgradeLevel);
             ui.Text(name.c_str(),x+162,282,260,54,27,Brown);
+            ui.Text(PlayerBallText::GetOfferRoles(ball->definitionId),x+162,340,260,22,20,Brown);
+            ui.Text(PlayerBallText::GetOfferCondition(*ball).c_str(),x+162,364,260,20,20,Brown);
             GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+257,386),m.ballPrice,38*ui.scale,30*ui.scale,Brown);
             const int catalogIndex = CatalogIndex(ballCatalogIndices, i);
             ImGui::PushID(i);
@@ -341,6 +343,14 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
 }
 
 /// <summary>
+/// 設定された回復量を現在の不足HPで制限し、実際に回復する量を返す。
+/// </summary>
+int LoungeServiceUi::ActualRestHealAmount(const RestModel& model) noexcept
+{
+    return (std::min)((std::max)(0, model.healAmount), (std::max)(0, model.maxHp - model.hp));
+}
+
+/// <summary>
 /// 休憩所で回復やボールの強化を選ぶ画面を描き、操作内容を返す。
 /// </summary>
 LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& state)
@@ -379,8 +389,7 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& stat
     }
     ui.Text("休息",290,470,450,58,43,Brown);
     ui.Text("HPを回復する",290,537,450,40,27,Brown);
-    const int healAmount = m.bossPreparation ? m.healAmount
-        : (std::min)(m.healAmount, (std::max)(0, m.maxHp - m.hp));
+    const int healAmount = ActualRestHealAmount(m);
     ui.Text(("+"+std::to_string(healAmount)+" HP").c_str(),290,584,450,52,42,IM_COL32(25,93,60,255));
     ui.Text("ボール強化",932,470,450,58,40,Brown);
     ui.Text("所持ボールを1個強化する",932,537,450,40,27,Brown);
@@ -425,7 +434,8 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawRest(const RestModel& m,State& stat
         ModalSize(540,250);
         if(ImGui::BeginPopupModal(Heal,nullptr,ImGuiWindowFlags_NoSavedSettings))
         {
-            ImGui::Text("HPを%d回復します（最大HPの%d%%）。",m.healAmount,m.healPercent);
+            ImGui::Text("HPを%d回復します（%d → %d / %d）。",healAmount,m.hp,m.hp+healAmount,m.maxHp);
+            ImGui::Text("回復上限：最大HPの%d%%（最大%d HP）。",m.healPercent,m.healAmount);
             ImGui::TextUnformatted("この休憩所では、ボール強化を選べなくなります。");
             if(ModalButton("休息する",canHeal)) { intent.action=0; ImGui::CloseCurrentPopup(); }
             ImGui::SameLine(); if(ModalButton("戻る")) ImGui::CloseCurrentPopup();

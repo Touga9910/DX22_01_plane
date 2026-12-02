@@ -508,6 +508,9 @@
     <ClInclude Include="BattleTypes.h">
       <Filter>ヘッダー ファイル\02_Gameplay\Battle</Filter>
     </ClInclude>
+    <ClInclude Include="EnemyPhaseActionRules.h">
+      <Filter>ヘッダー ファイル\02_Gameplay\Battle</Filter>
+    </ClInclude>
     <ClInclude Include="GameBattleState.h">
       <Filter>ヘッダー ファイル\02_Gameplay\Battle</Filter>
     </ClInclude>
@@ -1437,6 +1440,13 @@
   <ItemGroup>
     <ClCompile Include="EnemyInfoLayout.cpp"><Filter>ソース ファイル\05_UI</Filter></ClCompile>
     <ClInclude Include="EnemyInfoLayout.h"><Filter>ヘッダー ファイル\05_UI</Filter></ClInclude>
+    <ClInclude Include="BattleHandLayout.h"><Filter>ヘッダー ファイル\05_UI</Filter></ClInclude>
+    <ClInclude Include="BattleHudReservations.h"><Filter>ヘッダー ファイル\05_UI</Filter></ClInclude>
+    <ClInclude Include="BattleReadyPanel.h"><Filter>ヘッダー ファイル\05_UI</Filter></ClInclude>
+    <ClInclude Include="BallAbilityReadiness.h"><Filter>ヘッダー ファイル\05_UI</Filter></ClInclude>
+    <ClInclude Include="AxisFinisherPresentation.h"><Filter>ヘッダー ファイル\05_UI</Filter></ClInclude>
+    <ClInclude Include="ShotResultPresentation.h"><Filter>ヘッダー ファイル\05_UI</Filter></ClInclude>
+    <ClInclude Include="AreaImpactRules.h"><Filter>ヘッダー ファイル\02_Gameplay\Battle</Filter></ClInclude>
     <ClCompile Include="GamePresentationPlayerOverlay.cpp"><Filter>ソース ファイル\05_UI</Filter></ClCompile>
   </ItemGroup>
   <ItemGroup>

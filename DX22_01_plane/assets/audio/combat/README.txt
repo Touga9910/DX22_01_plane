@@ -52,3 +52,11 @@ CHAIN段階別:
 検証音は正式な戦闘SEではなく、配布素材として採用しないでください。
 
 詳細な再生時間・ピーク・用途・出典・許諾は manifest.json を参照してください。
+
+最終更新日：2026年12月02日
+軸別決着音（通常ルート用の同梱WAV）:
+- axis_heavy_finisher.wav: 低い衝撃と短い爆発
+- axis_pierce_finisher.wav: 切る空気と鋭い攻撃
+- axis_reflection_finisher.wav: 加速する3回の跳弾
+- axis_anchor_finisher.wav: 吸引から低い固定音へ
+既存CC0実録素材＋オリジナル合成層をオフライン加工。再生成: tools/generate_axis_finisher_se.py。出典・SHA・形式: axis_finisher_manifest.json。--audio-test-tonesは不要。

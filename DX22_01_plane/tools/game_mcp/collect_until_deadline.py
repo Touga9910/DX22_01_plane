@@ -53,6 +53,7 @@ def write_csv(path, rows):
 
 def analyze(output, batches, metadata):
     """Only normally completed, integrity-validated runs enter the denominators."""
+    requested_builds = tuple(metadata.get('builds_requested', BUILDS))
     records = []
     exclusions = []
     for batch in batches:
@@ -92,7 +93,7 @@ def analyze(output, batches, metadata):
             "source_log": record["source_log"],
         })
     build_rows = []
-    for build in BUILDS:
+    for build in requested_builds:
         samples = [row for row in runs if row["build"] == build]
         wins = sum(row["won"] for row in samples)
         count = len(samples)
@@ -131,8 +132,17 @@ def analyze(output, batches, metadata):
     for row in runs:
         seed_builds[row["run_seed"]].add(row["build"])
     complete_seeds = [seed for seed, builds in seed_builds.items() if set(BUILDS) <= builds]
+    requested_complete_seeds = [seed for seed, builds in seed_builds.items()
+                                if set(requested_builds) <= builds]
+    target = metadata.get('target_runs_per_build')
+    quota_complete = bool(target and requested_builds and
+                          all(row['runs'] >= target for row in build_rows))
+    if metadata.get('finished_campaign') is False:
+        quota_complete = False
     result = {**metadata, "analysis_finished_at": datetime.now().astimezone().isoformat(),
+              "finished_campaign": quota_complete,
               "valid_runs": len(runs), "paired_seeds_all_five_builds": complete_seeds,
+              "paired_seeds_all_requested_builds": requested_complete_seeds,
               "builds": build_rows, "stages": by_order, "build_stages": by_build_order,
               "exclusions_and_retries": exclusions,
               "definitions": {"run_win": "final_boss_defeated",
@@ -142,6 +152,8 @@ def analyze(output, batches, metadata):
     save(output/"analysis.json", result)
     lines = [datetime.now().astimezone().strftime('作成日：%Y年%m月%d日'), "ラン自動収集結果", "",
              f"停止予定：{metadata['deadline']}", f"有効ラン数：{len(runs)}",
+             f"対象軸：{', '.join(requested_builds)}",
+             f"対象軸すべて比較できるseed数：{len(requested_complete_seeds)}",
              f"5軸すべて比較できるseed数：{len(complete_seeds)}", "",
              "軸別勝率（最終ボス撃破数／正常終了ラン数）"]
     for row in build_rows:
@@ -154,7 +166,8 @@ def analyze(output, batches, metadata):
         lines.append(f"第{row['stage_index']}戦: {row['wins']}/{row['finished']} = {rate}, 平均被ダメージ {damage}")
     lines += ["", "注意：軸は指定したビルド方針。ビルド完成を意味しません。",
               "未到達ステージは敗北に含めません。途中終了や整合性検証失敗は有効ランから除外します。",
-              (f"各軸{metadata['target_runs_per_build']}有効ランの固定目標で終了。" if metadata.get('target_runs_per_build') else "時刻による終了のため軸ごとのサンプル数には最大1seed周分の差が生じます。"),
+              (f"各軸{metadata['target_runs_per_build']}有効ランの固定目標で終了。" if quota_complete
+               else "収集目標に未達のため完了分だけを集計。未完ランは除外し、軸ごとの完了数と共通seedだけを比較してください。"),
               "詳細はCSVとanalysis.jsonを参照してください。"]
     (output/(datetime.now().astimezone().strftime('%m%d_')+'ラン自動収集分析.txt')).write_text("\n".join(lines)+"\n", encoding="utf-8-sig")
     return result

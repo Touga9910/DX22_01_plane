@@ -2,6 +2,8 @@
 #include "GamePresentationPrimitives.h"
 #include "Game.h"
 #include "GameEvent.h"
+#include "AxisFinisherPresentation.h"
+#include "input.h"
 #include "imgui/imgui.h"
 
 #pragma execution_character_set("utf-8")
@@ -105,9 +107,28 @@ void GamePresentation::OnAxisAbilityResolved(
 {
 	Game* game = Game::GetInstance();
 	if (game == nullptr || !game->IsCollisionImpactEffectsEnabled()) return;
+	const int finisherTier = AxisFinisherPresentation::Tier(event);
+	const bool presentFinisher = finisherTier > 0 && !m_AxisFinisherPresentedThisShot;
+	if (presentFinisher)
+	{
+		m_AxisFinisherPresentedThisShot = true;
+		if (game->IsCameraShakeEnabled())
+		{
+			const float strength = finisherTier >= 3 ? .95f : finisherTier == 2 ? .70f : .45f;
+			const float lifetime = finisherTier >= 3 ? .18f : finisherTier == 2 ? .14f : .10f;
+			m_CameraShakeStrength = (std::max)(m_CameraShakeStrength,strength);
+			m_CameraShakeLifetime = (std::max)(m_CameraShakeLifetime,lifetime);
+			m_CameraShakeCooldown = (std::max)(m_CameraShakeCooldown,.18f);
+		}
+		if (game->IsVibrationEnabled())
+			Input::SetVibration(finisherTier >= 3 ? 5 : finisherTier == 2 ? 4 : 3,
+				finisherTier >= 3 ? .65f : finisherTier == 2 ? .50f : .30f);
+	}
 
 	CollisionVfxSystem::Style style = CollisionVfxSystem::Style::Pierce;
-	if (event.axis == AxisResourceKind::Reflection)
+	if (event.axis == AxisResourceKind::Heavy)
+		style = CollisionVfxSystem::Style::Neutral;
+	else if (event.axis == AxisResourceKind::Reflection)
 		style = CollisionVfxSystem::Style::Reflection;
 	else if (event.axis == AxisResourceKind::Anchor)
 		style = CollisionVfxSystem::Style::Anchor;
@@ -126,8 +147,8 @@ void GamePresentation::OnAxisAbilityResolved(
 		trail.startPosition = event.sourcePosition;
 		trail.endPosition = event.targetPosition;
 		trail.style = style;
-		trail.lifetime = isTravel ? 0.20f : event.finisher ? 0.62f : 0.34f;
-		trail.width = isTravel ? 2.3f : event.finisher ? 5.0f : 3.2f;
+		trail.lifetime = isTravel ? 0.20f : finisherTier >= 3 ? .75f : finisherTier == 2 ? .62f : .34f;
+		trail.width = isTravel ? 2.3f : finisherTier >= 3 ? 6.0f : finisherTier == 2 ? 5.0f : 3.2f;
 		trail.priority = event.finisher ? 4 : event.enhanced ? 3 : 2;
 		trail.frame = m_PresentationFrame;
 		trail.sourceKey = event.sourceKey;
@@ -141,16 +162,16 @@ void GamePresentation::OnAxisAbilityResolved(
 		CollisionVfxSystem::SpawnRequest burst;
 		burst.worldPosition = event.targetPosition;
 		burst.collisionAxis = event.targetPosition - event.sourcePosition;
-		burst.strength = event.finisher
+		burst.strength = finisherTier >= 2
 			? CollisionPresentationRules::Strength::Strong
-			: event.enhanced
+			: event.enhanced || finisherTier == 1
 			? CollisionPresentationRules::Strength::Medium
 			: CollisionPresentationRules::Strength::Weak;
 		burst.chainTier = std::clamp(event.tier, 0, 5);
 		burst.priority = event.finisher ? 4 : event.enhanced ? 3 : 2;
 		burst.density = game->GetDecorativeRingAmount();
 		burst.frame = m_PresentationFrame;
-		burst.milestone = event.tier >= 3;
+		burst.milestone = event.finisher ? finisherTier >= 3 : event.tier >= 3;
 		burst.enhanced = event.enhanced;
 		burst.finisher = event.finisher;
 		burst.radius = event.radius;
@@ -161,15 +182,14 @@ void GamePresentation::OnAxisAbilityResolved(
 	const char* label = nullptr;
 	switch (event.action)
 	{
+	case AxisAbilityAction::HeavyFinisherImpact:
+		label = "HEAVY FINISHER";
+		break;
 	case AxisAbilityAction::PierceTraceCreated:
 		label = PresentationUtf8(u8"貫通痕 生成");
 		break;
 	case AxisAbilityAction::PierceMinionLaunched:
-		label = event.finisher && event.enhanced
-			? "PIERCE OVERCHARGE"
-			: event.enhanced
-			? PresentationUtf8(u8"強化ミニオン 発進")
-			: PresentationUtf8(u8"ミニオン 発進");
+		label = AxisFinisherPresentation::MinionLaunchLabel(event);
 		break;
 	case AxisAbilityAction::PierceFinisherHit:
 		label = "PIERCE FINISHER";
@@ -218,9 +238,10 @@ void GamePresentation::OnAxisAbilityResolved(
 	}
 	feedback.totalLifetime = event.finisher ? 1.65f : 0.92f;
 	feedback.lifetime = feedback.totalLifetime;
-	feedback.fontScale = event.finisher ? 1.16f : 0.84f;
+	feedback.fontScale = finisherTier >= 3 ? 1.28f : finisherTier == 2 ? 1.16f :
+		finisherTier == 1 ? 1.04f : 0.84f;
 	feedback.color = AxisResourceColor(event.axis);
-	feedback.drawRing = event.finisher;
+	feedback.drawRing = presentFinisher;
 	feedback.createdFrame = m_PresentationFrame;
 	feedback.createdTimeSeconds = m_PresentationTimeSeconds;
 	feedback.targetKey = event.targetKey;
@@ -240,5 +261,10 @@ void GamePresentation::OnShotResolved(const ShotResolvedEvent& event)
 	m_CurrentShotResourceGained = event.resourceGained;
 	m_CurrentShotResourceConsumed = event.resourceConsumed;
 	m_CurrentShotFinisherMask = event.finisherMask;
-	m_HitSummaryLifetime = 2.15f;
+	m_CurrentShotAbilityHits = event.abilityHits;
+	m_CurrentShotAbilityDefeats = event.abilityDefeats;
+	m_CurrentShotAbilityDamage = event.abilityDamage;
+	m_CurrentShotAbilityConsumed = event.abilityConsumed;
+	m_CurrentShotMinionsLaunched = event.minionsLaunched;
+	m_HitSummaryLifetime = 3.6f;
 }

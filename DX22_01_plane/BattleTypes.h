@@ -40,6 +40,19 @@ enum class EnemyChargeState
     Charging,
 };
 
+// Immutable combat intent captured before HP and defeat cleanup change it.
+// Telemetry consumes this fact; it must not query a defeated enemy's live attack.
+struct EnemyDefeatSnapshot
+{
+    EnemyActionType plannedAction = EnemyActionType::Wait;
+    int attack = 0;
+    float plannedDamageMultiplier = 1.0f;
+    bool charging = false;
+    int turnsUntilAttack = 0;
+    bool chargeEnabled = false;
+    bool stunned = false;
+};
+
 // The damage caller supplies only the gameplay axis.  EnemyBall therefore
 // never needs to know which concrete player/minion component caused it.
 enum class EnemyDamageKind

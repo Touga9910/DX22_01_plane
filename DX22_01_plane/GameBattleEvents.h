@@ -7,6 +7,7 @@
 
 class EnemyBall;
 class PlayerBall;
+struct EnemyDefeatSnapshot;
 
 namespace DirectX::SimpleMath
 {
@@ -75,7 +76,7 @@ public:
         const EnemyBall* secondTarget = nullptr);
     static void BalanceAutoFullHpEnemySurvived();
     static void EnemyPocketed(EnemyBall* enemy);
-    static void EnemyDefeated(EnemyBall* enemy);
+    static void EnemyDefeated(EnemyBall* enemy, const EnemyDefeatSnapshot& snapshot);
     static void PlayerDefeated();
     static void PlayerShotFired(PlayerBall* player);
     static void PlayerDamage(

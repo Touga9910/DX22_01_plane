@@ -192,6 +192,54 @@
       "actual_result": null,
       "balance_config_hash": "cf709ff201ef6f66c787a959f4f3485d02a9893df17dfc8c289a2a7da8b121fa",
       "git_commit": "81440f1beebd62331b689f255aa04971a9f5edea"
+    },
+    {
+      "version": "B0017",
+      "changed_at": "2026-12-02T06:52:49Z",
+      "target": "pocket_defeat_reward_retention",
+      "before": "Pocket-removed enemies lost their earned Money before clear rewards",
+      "after": "Accumulate each enemy reward once at defeat and retain it through pocket removal and phase changes",
+      "reason": "Good pocket shots must receive the same authored enemy reward as other defeats",
+      "expected_impact": "Pocket-heavy clears retain missing enemy Money; enemy HP, attack and shot physics are unchanged",
+      "actual_result": null,
+      "balance_config_hash": "40fed577b664833b0b2fee65378f042039737899df586985827be4533bd4e50f",
+      "git_commit": "23c6d0128a8cc849419531c77eccfc86ea6636e1"
+    },
+    {
+      "version": "B0018",
+      "changed_at": "2026-12-02T10:46:58Z",
+      "target": "charged_chain_and_finisher_feedback",
+      "before": "B0017: fixed 2-target Heavy area, 3 minions, damage-only area effects",
+      "after": "Charged Heavy 3 targets, capped radial impulses, 15-stack 5-minion split; shared live/prediction rules",
+      "reason": "Make stored resources change board interactions and distinguish effective finishers",
+      "expected_impact": "Stronger positioning-dependent payoff at full charge; no broad strength conclusion from partial samples",
+      "actual_result": null,
+      "balance_config_hash": "d6ae1cc1f2000c94a4138a2cef66b3287c902982f06f818221406944de47d972",
+      "git_commit": "23c6d0128a8cc849419531c77eccfc86ea6636e1"
+    },
+    {
+      "version": "B0019",
+      "changed_at": "2026-12-02T11:50:21Z",
+      "target": "resource_notifications_and_growth_readability",
+      "before": "B0018: Anchor SELF double-counted AoE recovery; acquisition cards hid roles; low-charge minions called OVERCHARGE",
+      "after": "B0019: chronological resource deltas; acquisition roles and conditions; actual overcharge threshold",
+      "reason": "Normal play exposed unclear acquisition roles; reproduce and fix Anchor SELF notification discrepancy",
+      "expected_impact": "No numerical balance or physics change; accurate gains and readable build choices",
+      "actual_result": null,
+      "balance_config_hash": "7250e3b8d7e40d215805abc74426322d04bbafa330702c5ebfe26db91da0cecc",
+      "git_commit": "23c6d0128a8cc849419531c77eccfc86ea6636e1"
+    },
+    {
+      "version": "B0020",
+      "changed_at": "2026-12-02T12:13:31Z",
+      "target": "rest_heal_integer_boundary",
+      "before": "B0019: maxHP50 at 30 percent heals16 due to float rounding before ceil",
+      "after": "B0020: exact integer boundaries heal15; genuine fractions still round upward",
+      "reason": "Normal play reproduced HP29 to45 for a 30 percent rest; correct the one-extra-HP calculation",
+      "expected_impact": "Intended healing percentage is honored across human and AI paths; 50HP at 30 percent heals15 instead of16",
+      "actual_result": null,
+      "balance_config_hash": "1936ad740238123fb1f41cde9e3a2293fdef6bed070958d3a572ed4330b84649",
+      "git_commit": "23c6d0128a8cc849419531c77eccfc86ea6636e1"
     }
   ]
 }

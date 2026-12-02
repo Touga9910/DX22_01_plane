@@ -1,0 +1,58 @@
+{
+  "created_date": "2026-12-02",
+  "runtime": "Shipped PCM WAV; no test-tone fallback",
+  "generator": "tools/generate_axis_finisher_se.py",
+  "source": "source/billiard_ball_clack_539854.wav",
+  "source_sha256": "e2e14a8910278f3559d5f0a86d8e098fb8d7c4f78bc7221e9e93d2beaa9064e7",
+  "source_author": "Za-Games",
+  "source_title": "billiard ball clack",
+  "source_page": "https://freesound.org/people/Za-Games/sounds/539854/",
+  "source_license": "CC0 1.0 Universal",
+  "additional_layers": "Original deterministic filtered noise, envelopes and resonances",
+  "clips": [
+    {
+      "file": "axis_heavy_finisher.wav",
+      "axis": "heavy",
+      "purpose": "Low body impact and short explosion tail",
+      "duration_seconds": 0.4,
+      "peak_linear": 0.82,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "bits_per_sample": 16,
+      "sha256": "3c6d99414c949557e0644b9b2e8661a239036fcba4ac3fa76517ecc583c4ed1f"
+    },
+    {
+      "file": "axis_pierce_finisher.wav",
+      "axis": "pierce",
+      "purpose": "Fast cutting air and sharp attack",
+      "duration_seconds": 0.3,
+      "peak_linear": 0.76,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "bits_per_sample": 16,
+      "sha256": "aa11bb4eb8978483ef194215116d703b3deaac6a5a3a042eadc934d73dde2fa1"
+    },
+    {
+      "file": "axis_reflection_finisher.wav",
+      "axis": "reflection",
+      "purpose": "Three accelerating billiard ricochets",
+      "duration_seconds": 0.46,
+      "peak_linear": 0.76,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "bits_per_sample": 16,
+      "sha256": "1a2405ece3831eb66d22aa3799b4fb9a2f7be3f6f08de542af361e84dc018346"
+    },
+    {
+      "file": "axis_anchor_finisher.wav",
+      "axis": "anchor",
+      "purpose": "Reverse pull followed by a low locking impact",
+      "duration_seconds": 0.48,
+      "peak_linear": 0.8,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "bits_per_sample": 16,
+      "sha256": "048772f940671f1cfc77cc55874c78bfd57c6470cf0c4eb4bc59148b43f9ab6c"
+    }
+  ]
+}

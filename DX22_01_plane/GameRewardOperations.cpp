@@ -1,16 +1,16 @@
 ﻿#include "Game.h"
-#include "GameRuntime.h"
-#include "GameWorld.h"
+#include "GameBattleState.h"
 #include "GameRewardState.h"
 #include "PlayerDeck.h"
 #include "PlayerRunStatus.h"
 #include "RunController.h"
-#include "EnemyBall.h"
 #include "UiText.h"
 #include "json/json.hpp"
 
 #include <algorithm>
+#include <cstdint>
 #include <cstdio>
+#include <limits>
 
 namespace
 {
@@ -78,34 +78,15 @@ bool Game::ApplyClearRewardUpgrade(
 // Rest Upgrade Ball の処理を実行する。
 
 /// <summary>
-/// 基本報酬と撃破済みの敵の報酬から、クリア時の獲得金を計算する。
+/// 基本報酬と撃破時に確定した敵別報酬から、クリア時の獲得金を計算する。
 /// </summary>
 int Game::CalculateStageRewardMoney() const
 {
 	constexpr int BASE_CLEAR_MONEY = 5;
-	int totalRewardMoney = BASE_CLEAR_MONEY;
-
-	std::vector<EnemyBall*> enemies =
-		GameRuntime::World().GetComponents<EnemyBall>();
-
-	for (EnemyBall* enemy : enemies)
-	{
-		if (enemy == nullptr)
-		{
-			continue;
-		}
-
-		// 倒した敵の報酬だけを取得する
-		if (!enemy->IsDefeated())
-		{
-			continue;
-		}
-
-		totalRewardMoney +=
-			(std::max)(0, enemy->GetRewardMoney());
-	}
-
-	return totalRewardMoney;
+	const std::int64_t totalRewardMoney = static_cast<std::int64_t>(BASE_CLEAR_MONEY) +
+		m_BattleState->controller.GetDefeatedEnemyRewardMoney();
+	return static_cast<int>((std::min)(totalRewardMoney,
+		static_cast<std::int64_t>((std::numeric_limits<int>::max)())));
 }
 
 // Collect Stage Reward Money の処理を実行する。

@@ -345,6 +345,10 @@ void AppendPerformanceDiagnostics(Game& game, nlohmann::json& state)
 			{ "wall_impact", audioCategory(CombatSeCategory::WallImpact) },
             { "player_hurt", audioCategory(CombatSeCategory::PlayerHurt) },
             { "shield_block", audioCategory(CombatSeCategory::ShieldBlock) },
+			{ "heavy_finisher", audioCategory(CombatSeCategory::HeavyFinisher) },
+			{ "pierce_finisher", audioCategory(CombatSeCategory::PierceFinisher) },
+			{ "reflection_finisher", audioCategory(CombatSeCategory::ReflectionFinisher) },
+			{ "anchor_finisher", audioCategory(CombatSeCategory::AnchorFinisher) },
 		} },
 		{ "timing", {
 			{ "last_update_ms", audio.lastUpdateMilliseconds },
