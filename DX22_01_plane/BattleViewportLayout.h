@@ -17,6 +17,12 @@ struct BattleViewportLayout
 	static constexpr float ObliqueElevationDegrees = 65.0f;
 	static constexpr float NearPlane = 1.0f;
 	static constexpr float FarPlane = 1000.0f;
+	static constexpr float BottomHudMargin = 16.0f;
+
+	static float CalculatePileHeight(float height) noexcept
+	{
+		return std::clamp(height * 0.06f, 52.0f, 60.0f);
+	}
 
 	float viewportWidth = 1.0f;
 	float viewportHeight = 1.0f;

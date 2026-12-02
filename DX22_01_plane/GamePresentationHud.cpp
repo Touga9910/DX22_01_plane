@@ -36,56 +36,61 @@ bool DrawPileButton(
 	const ImVec2 position = ImGui::GetCursorScreenPos();
 	ImGui::InvisibleButton(id, size);
 	const bool hovered = ImGui::IsItemHovered();
+	const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
 	if (hovered)
 	{
 		ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 	}
 
 	ImDrawList* drawList = ImGui::GetWindowDrawList();
-	const ImU32 background = hovered
-		? IM_COL32(26, 37, 51, 246)
-		: IM_COL32(12, 20, 30, 232);
-	drawList->AddRectFilled(
-		position,
-		ImVec2(position.x + size.x, position.y + size.y),
-		background,
-		10.0f);
-	drawList->AddRect(
-		position,
-		ImVec2(position.x + size.x, position.y + size.y),
-		hovered ? accent : IM_COL32(83, 99, 120, 220),
-		10.0f,
-		0,
-		hovered ? 2.0f : 1.0f);
+	if (hovered)
+	{
+		drawList->AddRectFilled(position,
+			ImVec2(position.x + size.x, position.y + size.y),
+			IM_COL32(26, 37, 51, 120), 6.0f);
+	}
 
+	const float scale = size.y / 54.0f;
 	for (int layer = 2; layer >= 0; --layer)
 	{
-		const float offset = static_cast<float>(layer) * 3.0f;
+		const float offset = static_cast<float>(layer) * 2.5f * scale;
+		const ImVec2 cardMin(position.x + 7.0f * scale + offset,
+			position.y + 8.0f * scale - offset);
+		const ImVec2 cardMax(position.x + 35.0f * scale + offset,
+			position.y + 47.0f * scale - offset);
 		drawList->AddRectFilled(
-			ImVec2(position.x + 10.0f + offset, position.y + 12.0f - offset),
-			ImVec2(position.x + 43.0f + offset, position.y + 61.0f - offset),
+			cardMin, cardMax,
 			layer == 0 ? IM_COL32(25, 34, 46, 255) : IM_COL32(48, 59, 73, 255),
 			4.0f);
 		drawList->AddRect(
-			ImVec2(position.x + 10.0f + offset, position.y + 12.0f - offset),
-			ImVec2(position.x + 43.0f + offset, position.y + 61.0f - offset),
+			cardMin, cardMax,
 			layer == 0 ? accent : IM_COL32(96, 108, 126, 220),
-			4.0f);
+			4.0f, 0, hovered && layer == 0 ? 2.0f : 1.0f);
 	}
 
-	drawList->AddText(
-		ImVec2(position.x + 52.0f, position.y + 13.0f),
-		IM_COL32(210, 220, 233, 255),
-		label);
 	char countText[24]{};
-	sprintf_s(countText, PresentationUtf8(u8"%d枚"), count);
+	sprintf_s(countText, "%d", count);
+	const float countFontSize = (std::min)(ImGui::GetFontSize(), 20.0f) * scale;
+	const ImVec2 countTextSize = ImGui::GetFont()->CalcTextSizeA(
+		countFontSize, size.x, 0.0f, countText);
+	const float badgeWidth = (std::max)(22.0f * scale, countTextSize.x + 8.0f * scale);
+	const float badgeHeight = (std::max)(22.0f * scale, countTextSize.y + 4.0f * scale);
+	const ImVec2 badgeMax(position.x + size.x - 1.0f, position.y + size.y - 1.0f);
+	const ImVec2 badgeMin(badgeMax.x - badgeWidth, badgeMax.y - badgeHeight);
+	drawList->AddRectFilled(badgeMin, badgeMax, IM_COL32(9, 15, 23, 250), badgeHeight * 0.5f);
+	drawList->AddRect(badgeMin, badgeMax, accent, badgeHeight * 0.5f);
 	drawList->AddText(
 		ImGui::GetFont(),
-		ImGui::GetFontSize() * 1.15f,
-		ImVec2(position.x + 52.0f, position.y + 36.0f),
+		countFontSize,
+		ImVec2(badgeMin.x + (badgeWidth - countTextSize.x) * 0.5f,
+			badgeMin.y + (badgeHeight - countTextSize.y) * 0.5f),
 		IM_COL32(255, 255, 255, 255),
 		countText);
-	return ImGui::IsItemClicked(ImGuiMouseButton_Left);
+	if (hovered)
+	{
+		ImGui::SetTooltip(PresentationUtf8(u8"%s: %d枚\nクリックで一覧を見る"), label, count);
+	}
+	return clicked;
 }
 }
 
@@ -327,20 +332,19 @@ void GamePresentation::DrawBattleHud(Game& game)
 	ImGui::End();
 	ImGui::PopStyleVar(2);
 
-	const float pileWidth = std::clamp(workSize.x * 0.085f, 124.0f, 140.0f);
-	const float pileHeight = std::clamp(workSize.y * 0.092f, 78.0f, 88.0f);
-	const ImVec2 pileSize(pileWidth, pileHeight);
+	const float pileHeight = BattleViewportLayout::CalculatePileHeight(workSize.y);
+	const ImVec2 pileSize(pileHeight, pileHeight);
 	ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
 	ImGui::SetNextWindowViewport(viewport->ID);
 	ImGui::SetNextWindowPos(ImVec2(
 		workPosition.x + 16.0f,
-		workPosition.y + workSize.y - pileSize.y - 16.0f));
+		workPosition.y + workSize.y - pileSize.y - BattleViewportLayout::BottomHudMargin));
 	ImGui::SetNextWindowSize(pileSize);
 	if (ImGui::Begin("##draw_pile_hud", nullptr, fixedFlags | ImGuiWindowFlags_NoBackground))
 	{
 		if (DrawPileButton(
 			"draw_pile_button",
-			"残り札",
+			"山札",
 			game.GetPlayerDeckCount(),
 			IM_COL32(88, 169, 255, 255),
 			pileSize))
@@ -355,7 +359,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 	ImGui::SetNextWindowViewport(viewport->ID);
 	ImGui::SetNextWindowPos(ImVec2(
 		workPosition.x + workSize.x - pileSize.x - 16.0f,
-		workPosition.y + workSize.y - pileSize.y - 16.0f));
+		workPosition.y + workSize.y - pileSize.y - BattleViewportLayout::BottomHudMargin));
 	ImGui::SetNextWindowSize(pileSize);
 	if (ImGui::Begin("##discard_pile_hud", nullptr, fixedFlags | ImGuiWindowFlags_NoBackground))
 	{
