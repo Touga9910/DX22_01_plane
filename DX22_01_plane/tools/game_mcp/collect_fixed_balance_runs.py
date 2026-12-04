@@ -43,7 +43,7 @@ DEFAULT_BALANCE_LOG_DIRECTORY = Path(__file__).resolve().parents[2] / "logs" / "
 COMPARISON_BUILDS = ("standard", "heavy", "pierce", "bounce", "anchor")
 COMPARISON_SEEDS = tuple(range(1001, 1011))
 COMPARISON_REFERENCE_COHORT = "cohort_20260921_mcp_intermediate_standard"
-SUPPORT_BALLS = ("player_guard",)  # Universal support, not an axis-completion target.
+SUPPORT_BALLS = ("player_guard",)  # 汎用的な支援であり、軸の完成に必要な取得目標ではない。
 MCP_CONNECTION_MAX_ATTEMPTS = 5
 MCP_CONNECTION_RETRY_BASE_SECONDS = 0.25
 BUILD_TARGET_BALLS = {
@@ -119,9 +119,9 @@ BUILD_MECHANIC_EVENTS = {
     ),
 }
 
-# Shot events are attributed to their concrete ball through shots[].ball_id.
-# Counts represent actual ability resolutions, so zero means measured but not
-# activated rather than "the collector did not know how to measure it".
+# ショットイベントは shots[].ball_id を通して具体的な球に対応付ける。
+# 回数は実際の能力処理を表す。0 は計測したが発動しなかったことを意味し、
+# 「収集側が計測方法を知らなかった」ことを意味しない。
 BALL_ABILITY_EVENTS = {
     "player_standard": (),
     "player_guard": ("player_shield_gained",),
@@ -143,8 +143,8 @@ BALL_ABILITY_EVENTS = {
     "player_origin_anchor": ("origin_anchor_return_armed",),
 }
 
-# These historical metric names cannot truthfully be reported as zero.  They
-# either name a feature that does not exist or were aliases for another source.
+# これらの過去の指標名を 0 として報告すると事実と異なる。存在しない機能の
+# 名前か、別の情報源に対する別名のいずれかだからである。
 UNSUPPORTED_MECHANIC_MEASUREMENTS = {
     "heavy": {
         "heavy_collision_recorded": {
@@ -291,10 +291,10 @@ def tool_result(result: Any) -> dict[str, Any]:
     if not isinstance(structured, dict):
         return {}
     value = structured
-    # FastMCP 1.28 may wrap a Pydantic structured-output model in an
-    # additional {"result": ...} envelope.  Accept both the historical
-    # single envelope and the current double envelope without changing the
-    # public tool schema.
+    # FastMCP 1.28 は、Pydantic の構造化出力モデルを追加の
+    # {"result": ...} 形式で包む場合がある。公開ツールのスキーマを
+    # 変更せず、従来の 1 重の包みと現在の 2 重の包みの
+    # 両方を受け入れる。
     domain_keys = {
         "scene", "game_state", "battle_state", "available_actions",
         "mcp_control", "ok", "reason", "message", "state",
@@ -338,9 +338,9 @@ async def call(
         return parsed
     parsed = tool_result(result)
     if name != "get_game_state" and parsed.get("reason") == "mcp_tool_error":
-        # A timed-out write may still have reached the game.  Never resend it
-        # blindly: observe authoritative state first and let the caller decide
-        # whether the requested transition already happened.
+        # タイムアウトした書き込みがゲームへ届いている可能性がある。無条件に
+        # 再送せず、まず正規の状態を確認し、要求した遷移がすでに
+        # 起きたかどうかを呼び出し側で判断する。
         confirmation = await session.call_tool("get_game_state", {})
         parsed["state_after_error"] = tool_result(confirmation)
     return parsed
@@ -565,8 +565,8 @@ def _known_terminal_event_money_is_unusable(state: dict[str, Any]) -> bool:
     active = graph.get("active_node_id")
     if type(active) is not int or active not in nodes or nodes[active].get("destination") != "event":
         return False
-    # Validate the complete published graph rather than treating a broken
-    # branch as an empty terminal path. Topological traversal also rejects cycles.
+    # 壊れた分岐を空の終端経路とみなさず、公開されたグラフ全体を検証する。
+    # トポロジカル順の走査により、循環も拒否する。
     incoming = dict.fromkeys(nodes, 0)
     for node in nodes.values():
         for child in node["next_node_ids"]:
@@ -656,7 +656,7 @@ def run_event_decision(
                 candidates.append({**base, "target_index": int(target["index"]),
                                    "score": 30.0 - payment, "reason": "build_priority_upgrade"})
         elif effect == "remove":
-            # Reuse protection of the last generator/finisher and invested balls.
+            # 最後の生成役・フィニッシャーと、投資済みの球を保護する処理を再利用する。
             removal_state = {**state, "scene": "shop", "available_actions": ["remove_ball"],
                              "relics": [], "player": {**player, "money": money + 15 - money_cost}}
             removal = evaluate_shop_ball_removal(removal_state, profiles, build_id)
@@ -698,7 +698,7 @@ def run_event_decision(
                     if old.get("definition_id") == "player_guard" and counts["player_guard"] == 1 and hp * 100 <= max_hp * 60:
                         continue
                     gain = float(offered_choice.get("score", 0)) - old_scores.get(target_index, 0)
-                    # Explicitly preserve the investment lost by replacing +1/+2.
+                    # +1/+2 の置き換えで失う投資を明示的に保護する。
                     score = gain - 22 * int(old.get("upgrade_level", 0)) - payment
                     candidates.append({**base, "target_index": target_index, "score": score,
                                        "reason": "trade_improves_build_without_losing_completion"})
@@ -714,8 +714,8 @@ def midboss_relic_candidate(
     build_profiles: dict[str, dict[str, Any]],
     preferred_profile_id: str,
 ) -> dict[str, Any] | None:
-    # Keep owned relics as build evidence; only offered, unowned relics
-    # are eligible for this free reward, regardless of their shop prices.
+    # 所持済みのレリックはビルドの根拠として保持する。この無料報酬の対象は、
+    # ショップ価格にかかわらず、提示されている未所持のレリックだけとする。
     reward_state = dict(state)
     reward_state["relics"] = [
         dict(relic, price=0)
@@ -806,8 +806,8 @@ async def play_current_run(
                 build_profiles,
                 build_profile_id,
             )
-        # The requested comparison build remains the objective for the whole
-        # run. Starting Standard copies are not allowed to switch that goal.
+        # 要求された比較用ビルドを、ラン全体を通した目標として維持する。
+        # 開始時の Standard の所持数によって、その目標を変更しない。
         active_build_id = build_profile_id
         active_build_policy = build_policy
         last_active_build_id = active_build_id
@@ -1086,8 +1086,8 @@ async def play_current_run(
                     )
                     history_entry["accepted"] = True
                 else:
-                    # The next loop starts with get_game_state; do not resend
-                    # a state-changing operation immediately after an error.
+                    # 次のループは get_game_state から開始する。エラー直後に
+                    # 状態を変更する操作を再送しない。
                     history_entry["accepted"] = False
                     history_entry["error"] = reward_result
                     transient_errors += 1
@@ -1133,7 +1133,7 @@ async def play_current_run(
                     print(json.dumps({"event": "run_event_decision", "build": active_build_id,
                                       **entry}, ensure_ascii=False), flush=True)
                 elif "continue_to_battle" in actions:
-                    # Compatibility with older local servers lacking effect metadata.
+                    # 効果のメタデータを持たない古いローカルサーバーとの互換処理。
                     result = await call(session, "continue_to_battle")
                 else:
                     await asyncio.sleep(0.05)
@@ -1359,8 +1359,8 @@ def is_transient_connection_error(error: BaseException) -> bool:
         if type(leaf).__name__ in transient_names:
             saw_transient = True
             continue
-        # Task-group cancellation is a consequence of a sibling transport
-        # failure, not a separate collector/programming error.
+        # タスクグループのキャンセルは、同じグループ内の通信失敗による結果であり、
+        # 収集処理やプログラムの別の不具合ではない。
         if type(leaf).__name__ in {"CancelledError", "Cancelled"}:
             continue
         return False
@@ -1404,8 +1404,8 @@ async def run_mcp_operation_with_retries(
         try:
             return await _run_mcp_session_operation(url, operation, response_timeout_seconds)
         except BaseException as error:
-            # A timed-out action may already have reached the game. Preserve
-            # the run and surface the error; do not automatically replay it.
+            # タイムアウトした操作がゲームへ届いている可能性がある。ランを維持して
+            # エラーを通知し、自動で操作を繰り返さない。
             if is_mcp_response_timeout(error):
                 raise
             if not is_transient_connection_error(error):
@@ -1760,9 +1760,9 @@ def extract_run_record(
                 if progress is not None and ball_id in BUILD_TARGET_BALLS[build_profile]:
                     acquired_progress.append(progress)
         elif event_type == "run_event_choice" and details.get("effect") in {"acquire", "trade"}:
-            # Runtime emits this only after a successful event application.
-            # A trade acquires its replacement once; upgrades/removals and
-            # the replaced ball are not acquisitions or net deck growth.
+            # 実行時には、イベントの適用に成功した場合だけ出力される。
+            # 交換では交換先の球を 1 回取得する。強化・削除と交換元の球は、
+            # 取得やデッキの純増として数えない。
             ball_id = details.get("acquired_ball_id")
             if isinstance(ball_id, str) and ball_id:
                 acquired[ball_id] += 1
@@ -2638,9 +2638,9 @@ async def _select_build_before_run(
         active.get("id") == build_profile
         and active.get("settings_hash") == expected_hash
     ):
-        # A preceding command may have advanced from result to battle between
-        # authoritative reads. Re-selecting the already-active build is both
-        # unnecessary and rejected by the game during a run.
+        # 正規の状態を読み取る間に、先行コマンドによってリザルトから戦闘へ
+        # 進んでいる場合がある。すでに有効なビルドの再選択は不要であり、
+        # ラン中はゲーム側でも拒否される。
         return
     if state.get("scene") not in {"title", "result"}:
         raise RuntimeError(
@@ -2753,10 +2753,10 @@ async def ensure_comparison_run_started(
     ):
         return {"resumed": True, "state": state}
     if scene not in {"title", "result"}:
-        # The bridge publishes once per interval. Immediately after a terminal
-        # log is finalized, the server can briefly expose the preceding battle
-        # snapshot. Give that snapshot time to converge before treating it as
-        # a genuinely different active run.
+        # ブリッジは一定間隔で状態を公開する。終了ログの確定直後には、
+        # サーバーが一時的に直前の戦闘のスナップショットを返す場合がある。
+        # 別の進行中ランと判断する前に、そのスナップショットが
+        # 最新状態へ追い付くまで待つ。
         for _ in range(100):
             await asyncio.sleep(0.05)
             state = await get_state(session)
@@ -2803,9 +2803,9 @@ async def ensure_comparison_run_started(
         raise RuntimeError(f"start_new_run failed: {result}")
 
     confirmed: dict[str, Any] = {}
-    # The JSON bridge acknowledges start_new_run before the next full game
-    # snapshot is guaranteed to be published.  Poll the authoritative read
-    # briefly instead of treating that normal hand-off window as corruption.
+    # JSON ブリッジは、次の完全なゲーム状態の公開が保証される前に
+    # start_new_run へ応答する。通常の引き継ぎ中の時間を破損とみなさず、
+    # 正規の状態の読み取りを短時間繰り返す。
     for _ in range(100):
         confirmed = await get_state(session)
         if state_observer is not None:
@@ -2881,8 +2881,8 @@ async def collect_comparison_suite(args: argparse.Namespace) -> None:
             "Existing all_runs.jsonl has duplicate or unexpected seed/build pairs"
         )
 
-    # A resumed run already has a log file, but it is still eligible once its
-    # result is finalized. Only finalized historical logs count as seen.
+    # 再開したランにはすでにログファイルがあるが、結果の確定後は収集対象になる。
+    # 確認済みとして数える過去ログは、確定済みのものだけとする。
     seen_logs = set()
     for path in args.balance_log_directory.glob("run_*.json"):
         try:

@@ -1,4 +1,4 @@
-#include "IllustratedUi.h"
+﻿#include "IllustratedUi.h"
 #include "Renderer.h"
 #include "stb_image.h"
 
@@ -37,8 +37,8 @@ namespace
             std::cerr << "UI artwork load failed: " << path << '\n';
             return art;
         }
-        // Use the existing alpha channel to ignore export padding. Originals
-        // remain untouched, and opaque backgrounds keep their full extent.
+        // 既存のアルファチャンネルを使って書き出し時の余白を除外する。元画像は
+        // 変更せず、不透明な背景は全範囲を保持する.
         int left = art.width, top = art.height, right = -1, bottom = -1;
         const bool cardIcon = std::string(path).find("/Cards/card_") != std::string::npos;
         for (int y = 0; y < art.height; ++y)

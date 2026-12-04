@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 #include "GameEvent.h"
 #include "PierceTraceRules.h"
 
-// Presentation eligibility comes from a resolved activation, never from the
-// resource-change/return/travel notifications that accompany that activation.
+// 演出の可否は確定した発動から判断し、その発動に伴う
+// リソース変化・帰還・移動の通知からは判断しない。
 namespace AxisFinisherPresentation
 {
     inline const char* MinionLaunchLabel(const AxisAbilityResolvedEvent& event)
@@ -46,9 +46,9 @@ namespace AxisFinisherPresentation
 
     inline bool ShowCaption(const AxisAbilityResolvedEvent& event, bool firstFinisher)
     {
-        // ShotFired resets the flag before the launch batch. Every launch
-        // carries the batch total, so its first event already has the right tier.
-        // Other ability captions remain independent of the shared shake gate.
+        // ShotFired は一括発射前にフラグをリセットする。各発射には
+        // 一括処理の合計が含まれるため、最初のイベントから正しい段階が分かる。
+        // 他の能力の説明表示は、共有の画面揺れ制限とは独立させる。
         return event.action != AxisAbilityAction::PierceMinionLaunched ||
             Tier(event) <= 0 || firstFinisher;
     }

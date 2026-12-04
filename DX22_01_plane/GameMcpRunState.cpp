@@ -1,4 +1,4 @@
-#include "GameMcpStateSerialization.h"
+﻿#include "GameMcpStateSerialization.h"
 #include "GameMcpJson.h"
 #include "Game.h"
 #include "GameMcpState.h"

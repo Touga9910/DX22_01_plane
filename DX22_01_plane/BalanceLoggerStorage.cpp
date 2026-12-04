@@ -1,4 +1,4 @@
-#include "BalanceLogger.h"
+﻿#include "BalanceLogger.h"
 #include <chrono>
 #include <ctime>
 #include <fstream>

@@ -20,7 +20,7 @@ int main()
         assert(clock.RemainderSeconds() < 1.0e-8);
         assert(clock.DroppedSeconds() == 0.0);
     }
-    // Irregular display intervals must retain fractional time, not round each frame.
+    // 表示間隔が不規則でも、毎フレーム丸めず、端数時間を保持する必要がある.
     FixedStepClock irregular;
     int ticks = 0;
     for (int i = 0; i < 100; ++i)
@@ -36,7 +36,7 @@ int main()
     assert(stall.Advance(std::numeric_limits<double>::infinity()) == 0);
     assert(stall.Advance(std::numeric_limits<double>::quiet_NaN()) == 0);
 
-    // No stale fractional time crosses pause, scene or shot boundaries.
+    // 古い端数時間を、一時停止・シーン・ショットの境界を越えて持ち越さない.
     FixedStepClock reset;
     assert(reset.Advance(0.01) == 0);
     reset.Reset();
@@ -44,7 +44,7 @@ int main()
     assert(reset.Advance(0.01) == 1);
     assert(reset.Advance(0.0) == 0);
 
-    // The 11-tick settling interval has equal physical duration at every render rate.
+    // 11ティックの静止待ち時間は、どの描画頻度でも物理時間が等しい.
     for (int hz : {30, 60, 144})
     {
         FixedStepClock settling;

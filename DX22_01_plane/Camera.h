@@ -1,11 +1,11 @@
-#pragma once
+ï»¿#pragma once
 
 #include	<SimpleMath.h>
 #include "RenderViewOverride.h"
 //#include "input.h"
 
 //-----------------------------------------------------------------------------
-//CameraƒNƒ‰ƒX
+//Cameraã‚¯ãƒ©ã‚¹
 //-----------------------------------------------------------------------------
 class Camera {
 private:
@@ -13,27 +13,27 @@ private:
 	DirectX::SimpleMath::Vector3	m_Target{};
 	DirectX::SimpleMath::Matrix		m_ViewMatrix{};
 
-	// ƒJƒƒ‰‚ÌˆÚ“®ŠÖ˜A‚Ì•Ï”
-	float m_CameraDirection = 0;	// ƒJƒƒ‰‚ÌŠp“x
-	float m_CameraDistanceY = 150;	// ƒJƒƒ‰‚ÌYÀ•W‚Ì‹——£
-	float m_TargetDistanceY = 150;	// ƒJƒƒ‰‚ªŒü‚©‚Á‚Ä‚Ù‚µ‚¢–Ú“I’niLerpÀ‘•‚Å™X‚É‹ß‚Ã‚¯‚é‚½‚ßj
+	// ã‚«ãƒ¡ãƒ©ã®ç§»å‹•é–¢é€£ã®å¤‰æ•°
+	float m_CameraDirection = 0;	// ã‚«ãƒ¡ãƒ©ã®è§’åº¦
+	float m_CameraDistanceY = 150;	// ã‚«ãƒ¡ãƒ©ã®Yåº§æ¨™ã®è·é›¢
+	float m_TargetDistanceY = 150;	// ã‚«ãƒ¡ãƒ©ãŒå‘ã‹ã£ã¦ã»ã—ã„ç›®çš„åœ°ï¼ˆLerpå®Ÿè£…ã§å¾ã€…ã«è¿‘ã¥ã‘ã‚‹ãŸã‚ï¼‰
 
-	// ƒY[ƒ€ŠÖ˜A‚Ì•Ï”
-	static constexpr float ZOOM_SPEED = 2.0f;					// ƒY[ƒ€‚Ì‘¬‚³
-    static constexpr float MIN_DISTANCE = 30.0f;				// ƒY[ƒ€‚ÌŒÀŠEiÅ‹ß’n“_j
-    static constexpr float MAX_DISTANCE = 500.0f;				// ƒY[ƒ€‚ÌŒÀŠEiÅ‰“’n“_j
-    static constexpr float ZOOM_INTERPOLATION_SPEED = 0.1f;		// ƒY[ƒ€‚Ì“K‰‘¬“xi0.0f`1.0f‚Ì”ÍˆÍ‚Åw’èj
+	// ã‚ºãƒ¼ãƒ é–¢é€£ã®å¤‰æ•°
+	static constexpr float ZOOM_SPEED = 2.0f;					// ã‚ºãƒ¼ãƒ ã®é€Ÿã•
+    static constexpr float MIN_DISTANCE = 30.0f;				// ã‚ºãƒ¼ãƒ ã®é™ç•Œï¼ˆæœ€è¿‘åœ°ç‚¹ï¼‰
+    static constexpr float MAX_DISTANCE = 500.0f;				// ã‚ºãƒ¼ãƒ ã®é™ç•Œï¼ˆæœ€é åœ°ç‚¹ï¼‰
+    static constexpr float ZOOM_INTERPOLATION_SPEED = 0.1f;		// ã‚ºãƒ¼ãƒ ã®é©å¿œé€Ÿåº¦ï¼ˆ0.0fï½1.0fã®ç¯„å›²ã§æŒ‡å®šï¼‰
 
-	//ƒVƒ“ƒOƒ‹ƒgƒ“\¬‰»
+	//ã‚·ãƒ³ã‚°ãƒ«ãƒˆãƒ³æ§‹æˆåŒ–
 	Camera();
 	~Camera();
 
 	/// <summary>
-	/// ƒJƒƒ‰‚ÌƒRƒs[¶¬‚ğ‹Ö~‚·‚éB
+	/// ã‚«ãƒ¡ãƒ©ã®ã‚³ãƒ”ãƒ¼ç”Ÿæˆã‚’ç¦æ­¢ã™ã‚‹ã€‚
 	/// </summary>
 	Camera(const Camera&) = delete;
 	/// <summary>
-	/// ƒJƒƒ‰‚ÌƒRƒs[‘ã“ü‚ğ‹Ö~‚·‚éB
+	/// ã‚«ãƒ¡ãƒ©ã®ã‚³ãƒ”ãƒ¼ä»£å…¥ã‚’ç¦æ­¢ã™ã‚‹ã€‚
 	/// </summary>
 	Camera& operator=(const Camera&) = delete;
 
@@ -41,7 +41,7 @@ private:
 
 public:
 	/// <summary>
-	/// ‹¤—LƒJƒƒ‰‚ğ‰‰ñ‚ÌŒÄ‚Ño‚µ‚Å¶¬‚µA‚»‚ÌQÆ‚ğ•Ô‚·B
+	/// å…±æœ‰ã‚«ãƒ¡ãƒ©ã‚’åˆå›ã®å‘¼ã³å‡ºã—ã§ç”Ÿæˆã—ã€ãã®å‚ç…§ã‚’è¿”ã™ã€‚
 	/// </summary>
 	static Camera& GetInstance()
 	{
@@ -52,9 +52,9 @@ public:
 	void Init();
 	void Update();
 	/// <summary>
-	/// w’èˆÊ’u‚ğŒ©‰º‚ë‚·‚æ‚¤‚ÉƒJƒƒ‰‚ğXV‚·‚éB
+	/// æŒ‡å®šä½ç½®ã‚’è¦‹ä¸‹ã‚ã™ã‚ˆã†ã«ã‚«ãƒ¡ãƒ©ã‚’æ›´æ–°ã™ã‚‹ã€‚
 	/// </summary>
-	/// <param name="targetPos">’Ç]‘ÎÛ‚ÌˆÊ’u</param>
+	/// <param name="targetPos">è¿½å¾“å¯¾è±¡ã®ä½ç½®</param>
 	void Update(const DirectX::SimpleMath::Vector3& targetPos);
 	struct Viewport
 	{
@@ -85,38 +85,38 @@ public:
 	void SetCamera(int mode = 0);
 	void Uninit();
 	/// <summary>
-	/// ƒJƒƒ‰‚ÌˆÊ’u‚Æ’‹“_‚©‚çƒrƒ…[s—ñ‚ğŒvZ‚·‚éB
+	/// ã‚«ãƒ¡ãƒ©ã®ä½ç½®ã¨æ³¨è¦–ç‚¹ã‹ã‚‰ãƒ“ãƒ¥ãƒ¼è¡Œåˆ—ã‚’è¨ˆç®—ã™ã‚‹ã€‚
 	/// </summary>
 	void UpdateViewMatrix();
 
 	/// <summary>
-	/// •`‰æ‚Ì‹“_‚Ìã‘‚«İ’è‚ª‚ ‚ê‚Î‚»‚ÌˆÊ’u‚ğ•Ô‚µA‚»‚êˆÈŠO‚ÍƒJƒƒ‰‚ÌŒ»İˆÊ’u‚ğ•Ô‚·B
+	/// æç”»æ™‚ã®è¦–ç‚¹ã®ä¸Šæ›¸ãè¨­å®šãŒã‚ã‚Œã°ãã®ä½ç½®ã‚’è¿”ã—ã€ãã‚Œä»¥å¤–ã¯ã‚«ãƒ¡ãƒ©ã®ç¾åœ¨ä½ç½®ã‚’è¿”ã™ã€‚
 	/// </summary>
 	DirectX::SimpleMath::Vector3 GetPosition() { return RenderViewOverride::current ? RenderViewOverride::current->eye : m_Position; }
 	/// <summary>
-	/// ƒJƒƒ‰‚ªŒ»İ’‹‚µ‚Ä‚¢‚éÀ•W‚ğ•Ô‚·B
+	/// ã‚«ãƒ¡ãƒ©ãŒç¾åœ¨æ³¨è¦–ã—ã¦ã„ã‚‹åº§æ¨™ã‚’è¿”ã™ã€‚
 	/// </summary>
 	DirectX::SimpleMath::Vector3 GetTarget() const{	return m_Target; }
 	/// <summary>
-	/// ƒJƒƒ‰‚ª•Û‚µ‚Ä‚¢‚éƒrƒ…[s—ñ‚ğ•Ô‚·B
+	/// ã‚«ãƒ¡ãƒ©ãŒä¿æŒã—ã¦ã„ã‚‹ãƒ“ãƒ¥ãƒ¼è¡Œåˆ—ã‚’è¿”ã™ã€‚
 	/// </summary>
 	DirectX::SimpleMath::Matrix GetViewMatrix() const { return m_ViewMatrix; }
 
 	void SetTarget(DirectX::SimpleMath::Vector3 target);
 
 	/// <summary>
-	/// ƒJƒƒ‰‚ÌŒ»İ‚Ì…•½Šp‚ğ•Ô‚·B
+	/// ã‚«ãƒ¡ãƒ©ã®ç¾åœ¨ã®æ°´å¹³è§’ã‚’è¿”ã™ã€‚
 	/// </summary>
 	float GetCameraDirection() { return m_CameraDirection; }
 
 	/// <summary>
-	/// ’‹“_‚©‚ç‚ÌƒJƒƒ‰‚Ì‚‚³‚ğİ’è‚·‚éB
+	/// æ³¨è¦–ç‚¹ã‹ã‚‰ã®ã‚«ãƒ¡ãƒ©ã®é«˜ã•ã‚’è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
-	/// <param name="dist">’‹“_‚©‚ç‚Ì‚‚³</param>
+	/// <param name="dist">æ³¨è¦–ç‚¹ã‹ã‚‰ã®é«˜ã•</param>
 	void SetDistanceY(float dist);
 
 	/// <summary>
-	/// ƒJƒƒ‰ˆÊ’u‚ÌXVˆ—
+	/// ã‚«ãƒ¡ãƒ©ä½ç½®ã®æ›´æ–°å‡¦ç†
 	/// </summary>
 	void RefreshPosition();
 };

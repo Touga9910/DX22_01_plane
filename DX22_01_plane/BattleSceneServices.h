@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstddef>
 #include <string>
@@ -15,8 +15,8 @@ class PlayerBall;
 struct EnemyData;
 struct StageData;
 
-// BattleScene and its helpers use this narrow port instead of locating Game
-// through the process-wide singleton.
+// BattleScene とその補助処理は、プロセス全体のシングルトンから Game を探さず、.
+// この限定した窓口を使う.
 class BattleSceneServices
 {
 public:

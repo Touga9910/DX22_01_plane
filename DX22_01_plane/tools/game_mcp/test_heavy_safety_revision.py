@@ -39,7 +39,7 @@ class HeavySafetyRevision(unittest.TestCase):
         with patch('build_shot_evaluator.project_coupled_chain',self.contact_events(events)):
             c=score_candidate(value,value['offered_balls'][0],value['enemies'][0],
                 ball_stats(value,value['offered_balls'][0]),{'mode':'direct','aim':(0.,15.),'kind':'center'},7,{},coupled=True)
-        self.assertEqual(c['expected_damage_by_target']['enemy:0'],2) # corpse 0 + cue 2, no false +1
+        self.assertEqual(c['expected_damage_by_target']['enemy:0'],2) # 撃破済みの球 0 + 手球 2。誤った +1 は加えない。
         self.assertEqual(c['metrics']['chain_collisions'],0)
 
     def test_bank_bonus_can_become_ready_after_an_earlier_direct_hit(self):
@@ -66,8 +66,8 @@ class HeavySafetyRevision(unittest.TestCase):
             if event['second_dead']:self.assertEqual(event['second_attack'],0)
 
     def test_braking_across_stop_threshold_keeps_last_completed_tick(self):
-        # Automated shots brake on tick zero: .2 + 11*.1 = 1.3 travel.
-        # Skipping first friction falsely drifts into the pocket at x=1.55.
+        # 自動ショットはティック 0 で減速する。移動距離は .2 + 11*.1 = 1.3。
+        # 最初の摩擦を省くと、誤って x=1.55 のポケットへ滑り込む。
         value=state(ball('heavy',radius=.1,friction=.1),[])
         value['table']['pockets']=[{'position':{'x':1.75,'z':0},'radius':.1}]
         result=project(value,value['offered_balls'][0]['status'],(0.,0.),(.3,0.),'none',(0.,0.),from_launch=True)

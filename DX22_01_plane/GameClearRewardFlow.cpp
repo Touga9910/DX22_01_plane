@@ -313,7 +313,7 @@ void Game::UpdateClearReward()
 		ContinueAfterClearReward();
 		return;
 	}
-	// Modal controls own input, including when a mid-boss relic is waiting.
+	// 中ボスのレリック待機中も含め、モーダルの操作部品が入力を占有する。
 	if (m_RewardState->IsModalOpen() && !confirmed) return;
 
 	if (m_RewardState->IsMidBossRelicSelectionActive())
@@ -386,7 +386,7 @@ void Game::UpdateClearReward()
 
 	bool rewardApplied = false;
 	if (m_RewardState->IsChosen() && m_RewardState->SelectedRewardIndex() != 0)
-		return; // Bonus already received; a ball may still be purchased.
+		return; // ボーナスは受領済み。球は引き続き購入できる。
 	nlohmann::json rewardDetails =
 	{
 		{ "money_before", m_RunController->Status().money },

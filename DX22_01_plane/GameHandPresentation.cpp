@@ -43,8 +43,8 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 	const float cardsStartX = viewport->WorkPos.x + hand.cardsStartX;
 	constexpr float hoverScale = BattleHandLayout::HoverScale;
 	constexpr float hoverLift = BattleHandLayout::HoverLift;
-	// The hovered card grows upward. Reserve that overflow inside the ImGui
-	// window so the illustration and frame are not clipped at its top edge.
+	// カーソルを重ねたカードは上へ拡大する。そのはみ出し分を ImGui の
+	// ウィンドウ内に確保し、イラストや枠が上端で切れないようにする。
 	const float panelHeight = hand.panelHeight;
 	const ImVec2 panelPosition(viewport->WorkPos.x, viewport->WorkPos.y + hand.panelTop);
 

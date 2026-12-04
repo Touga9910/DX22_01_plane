@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BallStatus.h"
 #include "Component.h"

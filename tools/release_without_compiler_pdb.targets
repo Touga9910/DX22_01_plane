@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <!--
-    Diagnostic fallback for machines where mspdbsrv.exe is already running
-    with an incompatible version. This changes only compiler debug-info
-    storage (/Z7 instead of /Zi); it does not change optimization or gameplay.
+    互換性のないバージョンの mspdbsrv.exe がすでに動作している環境向けの
+    診断用の代替設定。コンパイラのデバッグ情報の保存方法だけを変更する
+    （/Zi の代わりに /Z7 を使用）。最適化やゲームの動作は変更しない。
   -->
   <ItemDefinitionGroup>
     <ClCompile>
@@ -13,8 +13,8 @@
       <GenerateDebugInformation>false</GenerateDebugInformation>
     </Link>
   </ItemDefinitionGroup>
-  <!-- Per-source metadata (e.g. BallShotPrediction.cpp) overrides defaults.
-       This file is explicitly imported after all source items are defined. -->
+  <!-- ソースごとのメタデータ（例: BallShotPrediction.cpp）は既定値より優先される。
+       このファイルは、すべてのソース項目を定義した後に明示的にインポートされる。 -->
   <ItemGroup>
     <ClCompile Update="@(ClCompile)">
       <DebugInformationFormat>OldStyle</DebugInformationFormat>

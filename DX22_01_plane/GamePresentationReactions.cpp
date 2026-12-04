@@ -19,7 +19,7 @@ namespace
 	{
 		if (key == 0) return nullptr;
 		EnemyBall* target = nullptr;
-		// Resolve from owned, typed components; never cast/dereference a stale key.
+		// 所有する型付きコンポーネントから解決し、古いキーをキャスト・間接参照しない。
 		GameRuntime::World().ForEachComponent<EnemyBall>([&](EnemyBall* enemy)
 		{
 			if (reinterpret_cast<std::uintptr_t>(enemy) == key) target = enemy;
@@ -278,7 +278,7 @@ bool GamePresentation::BeginDefeatReaction(
 	if (game != nullptr && game->IsMultiDefeatEffectsEnabled() &&
 		m_CurrentShotDefeatCount >= 2)
 	{
-		// Every additional defeat restarts the same readable pop/hold/fade cycle.
+		// 追加で撃破するたび、同じ読み取りやすい拡大・保持・フェードの周期を再開する。
 		m_MultiDefeatDisplayTotalLifetime = 2.17f;
 		m_MultiDefeatDisplayLifetime = m_MultiDefeatDisplayTotalLifetime;
 		++m_CombatReactionDiagnostics.multiDefeatDisplays;

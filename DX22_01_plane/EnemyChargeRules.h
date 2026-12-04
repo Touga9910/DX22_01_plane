@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BattleTypes.h"
 
@@ -6,8 +6,8 @@
 
 #include <algorithm>
 
-// Pure per-enemy Charge interruption calculations.  This namespace has no
-// knowledge of physics components, action budgets, UI, or concrete ball types.
+// 敵ごとのチャージ中断を計算する純粋な処理。この名前空間は物理コンポーネント、.
+// 行動予算、UI、具体的な球種を知らない.
 namespace EnemyChargeRules
 {
     /// <summary>

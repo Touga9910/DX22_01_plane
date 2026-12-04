@@ -33,16 +33,16 @@ namespace
     constexpr int kFirstNumber = 1;
     constexpr int kLastNumber = 15;
 
-    // Ball-only PS b6 data. The shared light remains in b3.
+    // ボール専用の PS b6 データ。共有ライトは b3 に保持する。
     struct alignas(16) ReflectionConstants
     {
-        DirectX::XMFLOAT4 Eye;    // xyz: camera position, w: polished FBX finish
-        DirectX::XMFLOAT4 Params; // x: specular, y: power, z: environment, w: defeat fade
+        DirectX::XMFLOAT4 Eye;    // xyz: カメラ位置、w: 磨かれた FBX の仕上げ
+        DirectX::XMFLOAT4 Params; // x: 鏡面反射、y: 反射指数、z: 環境、w: 撃破時のフェード
     };
     static_assert(sizeof(ReflectionConstants) == 32);
 
 
-    // Occupancy is associated with living renderer components, not enemy types.
+    // 使用状態は敵の種類ではなく、生存中の描画コンポーネントに関連付ける。
     std::array<const BallRenderComponent*, kLastNumber + 1> s_NumberOwners{};
 
     /// <summary>
@@ -130,9 +130,9 @@ namespace
         return 0;
     }
 
-    // FBX is placed under assets/model/BilliardBalls/.
-    // Supports direct placement, original source/ directory and a nested
-    // 'Billiard Balls' unpacked directory; never requires OBJ or MTL files.
+    // FBX は assets/model/BilliardBalls/ 以下に配置する。
+    // 直下への配置、元の source/ ディレクトリ、入れ子になった
+    // 'Billiard Balls' の展開先に対応し、OBJ や MTL ファイルを必要としない。
     /// <summary>
     /// 実行ディレクトリを基準とした複数の候補からビリヤードボールのFBXを探す。
     /// </summary>
@@ -166,7 +166,7 @@ namespace
     std::string TextureStem(int number)
     {
         if (number == 0) return "BallCue";
-        if (number == 15) return "Ball 15"; // Name in the uploaded FBX.
+        if (number == 15) return "Ball 15"; // アップロードされた FBX 内の名前。
         return "Ball" + std::to_string(number);
     }
 
@@ -197,8 +197,8 @@ namespace
         return {};
     }
 
-    // Parse a FBX material's diffuse texture name. 'Ball 15.jpg' and
-    // 'BallCue.jpg' are intentionally handled without relying on mesh order.
+    // FBX マテリアルの拡散反射テクスチャ名を解析する。'Ball 15.jpg' と
+    // 'BallCue.jpg' は、意図的にメッシュの順序に依存せず処理する。
     /// <summary>
     /// テクスチャの名前から対応するボール番号を読み取る。
     /// </summary>
@@ -320,8 +320,8 @@ bool BallRenderComponent::TryLoadBilliardFBX(const char* filePath, int number)
         return false;
     }
 
-    // Prefer texture-to-mesh mapping; original FBX contains one diffuse map per ball.
-    // Node names are a fallback, and the cue-ball node is named 'Ball Clube'.
+    // テクスチャとメッシュの対応を優先する。元の FBX は球ごとに一枚の拡散反射マップを持つ。
+    // ノード名は代替手段とし、手球のノード名には 'Ball Clube' を使う。
     const aiMesh* mesh = FindByTexture(scene, number);
     if (!mesh) mesh = FindByNode(scene, scene->mRootNode, number);
     if (!mesh || mesh->mNumVertices == 0 || mesh->mNumFaces == 0)
@@ -342,8 +342,8 @@ bool BallRenderComponent::TryLoadBilliardFBX(const char* filePath, int number)
         maximum.y = (std::max)(maximum.y, p.y);
         maximum.z = (std::max)(maximum.z, p.z);
     }
-    // Ignore the original rack's node translation. Normalize the selected ball
-    // to radius 1 so the existing game ball scale (e.g. 2.4) stays meaningful.
+    // 元のラックのノード移動は無視する。既存のゲーム内の球の倍率（例: 2.4）が
+    // 引き続き意味を持つよう、選択した球を半径 1 に正規化する。
     const Vector3 center = (minimum + maximum) * 0.5f;
     float radius = 0.0f;
     for (unsigned int i = 0; i < mesh->mNumVertices; ++i)
@@ -590,8 +590,8 @@ void BallRenderComponent::BindReflectionBuffer() const
     float environmentStrength = m_EnvironmentStrength;
     if (m_UsesBilliardModel && m_BilliardNumber == 8)
     {
-        // The black albedo needs a broader reflection, not a brighter diffuse
-        // color. Fade back to the common finish as the defeated ball turns gray.
+        // 黒いアルベドには、明るい拡散色ではなく広い反射が必要となる。
+        // 撃破された球が灰色になるにつれ、共通の仕上げへ戻す。
         const float aliveFinish = 1.0f - m_DefeatVisualProgress;
         shininess *= 1.0f + (48.0f / 86.0f - 1.0f) * aliveFinish;
         environmentStrength *= 1.0f + (0.30f / 0.18f - 1.0f) * aliveFinish;
@@ -687,10 +687,10 @@ void BallRenderComponent::SetTint(const Color& color)
     Color tint = color;
     if (m_UsesBilliardModel)
     {
-        // Keep the white cue ball white, and preserve the diffuse colors/labels
-        // of numbered balls instead of multiplying them by the old enemy tint.
+        // 白い手球は白く保ち、番号付き球の拡散色やラベルも保持する。
+        // 以前の敵用の色合いを乗算しない。
         if (m_MissingBilliardTexture && m_BilliardNumber > 0)
-            tint = Color(1.0f, 0.0f, 1.0f, 1.0f); // Visible missing-texture marker
+            tint = Color(1.0f, 0.0f, 1.0f, 1.0f); // テクスチャ欠落を目視できるマーカー
         else if (m_BilliardNumber == 0)
             tint = Color(1.0f, 1.0f, 1.0f, color.w);
         else
@@ -715,7 +715,7 @@ void BallRenderComponent::SetTint(const Color& color)
 void BallRenderComponent::DrawMesh(const Matrix& worldMatrix)
 {
     if (!m_RenderReady || Renderer::GetDeviceContext() == nullptr) return;
-    // Restore the ball shaders after drawing the trail or other effects.
+    // 軌跡や他の効果を描画した後に、ボール用シェーダーを復元する。
     m_Shader.SetGPU();
     BindReflectionBuffer();
     m_MeshRenderer.BeforeDraw();

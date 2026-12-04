@@ -382,9 +382,9 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 		const int aoeDamage = directBonus / 2;
 		const bool areaReady = AreaImpactRules::AnchorAreaReady(consumed.consumed,
 			status.anchorFinisherAoeThreshold, aoeDamage, status.anchorFinisherAoeRadius);
-		// A lethal area hit may publish another player-stack gain synchronously.
-		// Publish this recovery first, with its own captured endpoint, so neither
-		// the shot totals nor same-frame floating feedback count that gain twice.
+		// 致死となる範囲攻撃で、別のプレイヤースタック増加が同期的に通知されることがある。
+		// この回復を、取得済みの固有の終点とともに先に公開し、ショット合計にも
+		// 同一フレームの浮遊表示にも、その増加が二重に数えられないようにする。
 		NotifyAxisResourceChanged(
 			AxisResourceKind::Anchor,
 			AxisResourceOwner::Player,
@@ -518,8 +518,8 @@ PlayerEnemySynergyResult Game::NotifyPlayerEnemySynergyCollision(
 	if (anchorAmount > 0 &&
 		m_BattleState->anchorContactTarget == nullptr)
 	{
-		// Commit the first valid anchor contact immediately. Shot-end processing
-		// can run after the player has entered a pocket and must not own this grant.
+		// 最初の有効なアンカー接触を即座に確定する。ショット終了処理はプレイヤーが
+		// ポケットへ入った後に走り得るため、この付与を担当させてはならない。
 		m_BattleState->anchorContactTarget = enemy;
 		const int oneShotBonus = currentBall->category == BallCategory::Anchor
 			? m_BattleState->anchorStacks.nextAnchorGrantBonus

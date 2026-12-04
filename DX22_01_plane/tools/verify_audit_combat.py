@@ -28,8 +28,8 @@ CASES = {
 
 def run_case(exe: Path, label: str, name: str) -> dict:
     ball, placements, power = CASES[name]
-    # prepare() expects BASELINE/data; use current assets so a clean checkout
-    # does not need an archived, ignored baseline fixture directory.
+    # prepare()はBASELINE/dataを前提とする。現在の素材を使い、クリーンな
+    # チェックアウトでも、無視設定された過去の基準データ用ディレクトリを不要にする。
     harness.BASELINE = harness.PROJECT / "assets"
     folder = harness.prepare(label, name, "standard")
     data = folder / "assets/data"

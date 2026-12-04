@@ -15,9 +15,9 @@ def boss_shot_telemetry(stage, events):
     actual=stage.get('shots',[])
     core_shots=count
     if len(decisions)!=count:
-        # A pocketed core is destroyed before the old end-of-shot cleanup sees
-        # it. Surviving escorts can then receive ordinary (non-boss-AI) shots.
-        # Accept only a verified suffix after the core actually died.
+        # ポケットに落ちたコアは、旧来のショット終了時の後処理が確認する前に
+        # 破棄される。その後、残った護衛は通常の（ボス AI 以外の）ショットを受けられる。
+        # コアが実際に倒れた後の末尾部分だけを、検証したうえで受け入れる。
         death=next((e for e in events if e['event_type']=='enemy_defeated' and
             e.get('details',{}).get('enemy_id')=='enemy_boss_core'),None)
         k=len(decisions)
@@ -121,7 +121,7 @@ def compare_campaigns(baseline,current,target=10):
     baseline_available_runs=len(before['runs'])
     if Counter(r['build'] for r in after['runs'])!=expected or not after['pairs'].issubset(before['pairs']):
         raise ValueError('Require per-build quotas and matching baseline seed/build pairs')
-    # Preserve the baseline archive, but compare only the same paired seeds.
+    # 基準となる保存済みデータを保持し、比較は同じ組のシードだけで行う。
     before['runs']=[r for r in before['runs'] if (r['seed'],r['build']) in after['pairs']]
     if Counter(r['build'] for r in before['runs'])!=expected:
         raise ValueError('Incomplete paired baseline subset')

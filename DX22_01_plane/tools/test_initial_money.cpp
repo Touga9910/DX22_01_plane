@@ -11,7 +11,7 @@ int main()
 	assert(defaults.PlayerStatus().money == GameRunDefaults::InitialMoney);
 	assert(GameRunDefaults::InitialMoney == 50);
 
-	// Loading assigns the serialized status; the starting grant is not added.
+	// 読み込みは保存済み状態を代入するため、開始時の付与を追加しない.
 	PlayerRunStatus restored = defaults.PlayerStatus();
 	restored.money = 17;
 	defaults.PlayerStatus() = restored;

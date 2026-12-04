@@ -415,9 +415,9 @@ EnemyInfoPlacement EnemyInfoLayout::Resolve(const ImVec2& base, float width, flo
 		}
 	}
 
-	// A card can cover the entire local search strip. Try the closest exposed
-	// edge of that UI before hiding the information; the connector preserves
-	// which enemy the displaced panel belongs to.
+	// カードが近傍の探索帯全体を覆う場合がある。情報を隠す前に、その UI の
+	// 露出した最寄りの端を試す。接続線によって、移動したパネルが
+	// どの敵に属するかを示し続ける。
 	if (!found)
 	{
 		float bestTravel = FLT_MAX;

@@ -1,7 +1,7 @@
-#pragma once
+﻿#pragma once
 
-// Owns the transient card selection shared by human input and automated
-// controllers. It validates indices without knowing deck or rendering details.
+// 人間の入力と自動操作で共有する、一時的なカード選択を所有する.
+// デッキや描画の詳細を知らずに、インデックスを検証する.
 class GameBallSelectionState final
 {
 public:

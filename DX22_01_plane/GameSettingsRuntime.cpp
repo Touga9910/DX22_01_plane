@@ -1,4 +1,4 @@
-#include "GameSettingsRuntime.h"
+﻿#include "GameSettingsRuntime.h"
 
 /// <summary>
 /// 保存済みのゲーム設定を読み込み、画面表示に反映する。

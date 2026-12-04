@@ -10,7 +10,7 @@
 
 using namespace DirectX::SimpleMath;
 
-// Preview caching and guide rendering, independent of runtime ball updates.
+// 実行時の球の更新から独立した、予測のキャッシュとガイドの描画。
 /// <summary>
 /// 指定の初速でシミュレーションした弾道を、予測表示に使う点やイベントに変換して記録する。
 /// </summary>
@@ -99,10 +99,10 @@ void PlayerBall::GeneratePreTrajectory(
 	{
 		m_PrePositions.push_back({ (*displayedPath)[index], 0, 1.0f });
 	}
-    // Keep the original aiming-only display: no reflected player trajectory,
-    // just a short direction guide for the ball at the first blocking contact.
-	// The guide and path must come from the same preview, including cache hits
-	// while the current power cannot reach the displayed contact yet.
+    // 従来の照準専用表示を保つ。プレイヤー球の反射後の軌道は表示せず、
+    // 最初に進路を遮る接触地点の球について、短い方向ガイドだけを表示する。
+	// 現在の威力では表示中の接触地点にまだ届かず、キャッシュが使われる場合も、
+	// ガイドと軌道は同じ予測結果から取得する必要がある。
 	m_PreviewHitBall = displayedContactGuide->hitBall;
 	m_PreviewHitEnemy = displayedContactGuide->chainImpactCenter;
 	m_PreviewGhostBallPosition = displayedContactGuide->playerPosition;

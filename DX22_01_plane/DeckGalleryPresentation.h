@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 #include <vector>
@@ -40,11 +40,11 @@ namespace DeckGalleryPresentation
         int filterIndex = -1;
     };
 
-    // Entries keep their original indexes when an unavailable slot is omitted from the grid.
-    // The caller applies confirmed actions and replaces entries when a filter changes.
+    // 使用できない枠を一覧から省く場合も、各項目は元のインデックスを保持する。
+    // 呼び出し側が確定した操作を適用し、フィルター変更時に項目を置き換える。
     Intent Draw(const char* id, Mode mode, const std::vector<Entry>& entries, State& state,
         int money = -1, Filters filters = {});
-    // A removal event can display a non-gold payment in the confirmation.
+    // 削除イベントの確認画面では、所持金以外による支払いも表示できる。
     Intent Draw(const char* id, Mode mode, const std::vector<Entry>& entries, State& state,
         int money, Filters filters, const char* costText);
 

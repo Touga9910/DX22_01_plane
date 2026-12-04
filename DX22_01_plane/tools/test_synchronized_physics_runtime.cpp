@@ -7,8 +7,8 @@
 #include <set>
 #include <vector>
 
-// A one-dimensional elastic table adapter isolates the production time scheduler.
-// Collision response uses the same BallMechanics function as the game.
+// 1次元の弾性テーブルアダプターで、製品版の時間スケジューラーを切り分ける.
+// 衝突応答には、ゲームと同じBallMechanics関数を使用する.
 struct Velocity1D {
     float value;
     /// <summary>
@@ -66,7 +66,7 @@ struct Table
         float minimumRadius = balls[i].radius;
         for (const auto& ball : balls)
             if (ball.active) minimumRadius = (std::min)(minimumRadius, ball.radius);
-        // Includes speed gained DURING this tick from heavy transfers.
+        // このティックの途中に、重量の伝達で得た速度も含める.
         assert(std::abs(balls[i].velocity * interval) <= minimumRadius * 0.25f + 1.0e-5f);
         observedSpeed = (std::max)(observedSpeed, std::abs(balls[i].velocity));
         balls[i].x += balls[i].velocity * interval;
@@ -131,7 +131,7 @@ int main()
     assert(Near(free.balls[0].x,-9) && Near(free.balls[1].x,9));
     assert(Near(free.balls[0].elapsed,1) && Near(free.balls[1].elapsed,1));
 
-    // The later-created moving ball must hit the earlier stationary ball.
+    // 後から作成した移動球は、先に存在する静止球へ当たる必要がある.
     Table incoming{{{0,0,0},{1,3,-4}}};
     SynchronizedBallStepper::Step(incoming);
     assert(incoming.impacts.size() == 1);

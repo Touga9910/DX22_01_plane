@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 #include "RunProgressController.h"
 #include <string>
 
-// Debug jumps create a valid remaining route; skipped areas grant no rewards.
+// デバッグ移動では有効な残りルートを作り、飛ばしたエリアの報酬は付与しない.
 enum class DebugRunDestination { Route, Battle, MidBoss, Shop, Rest, Preparation, FinalBoss, Event };
 
 struct DebugRunSetup

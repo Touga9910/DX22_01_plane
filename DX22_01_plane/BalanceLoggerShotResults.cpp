@@ -115,8 +115,8 @@ ReflectionStackSummary AppendShotStackTelemetry(
 	const ShotEventSummary& summary,
 	long long durationMs)
 {
-	// These endpoints are reconstructed from the start context and event grants,
-	// not sampled from the final physical resource state.
+	// これらの終点は、開始時のコンテキストとイベントによる付与から再構成し、
+	// 最終的な物理リソース状態から採取しない。
 	pendingShot["resource_stacks_after_source"] =
 		"shot_context_start_grants_and_shot_events";
 	pendingShot["resource_stacks_after_measured"] = false;

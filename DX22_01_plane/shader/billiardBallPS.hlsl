@@ -5,8 +5,8 @@ SamplerState g_SamplerState : register(s0);
 
 cbuffer BilliardReflectionBuffer : register(b6)
 {
-    float4 Eye;    // xyz: world camera position, w: polished FBX finish
-    float4 Params; // x specular strength, y shininess, z studio environment, w defeat fade
+    float4 Eye;    // xyz: ワールド空間のカメラ位置、w: FBX の研磨仕上げ
+    float4 Params; // x: 鏡面反射の強さ、y: 光沢度、z: スタジオ環境、w: 撃破時のフェード
 }
 
 struct BILLIARD_PS_IN
@@ -18,7 +18,7 @@ struct BILLIARD_PS_IN
     float3 normalWS : TEXCOORD2;
 };
 
-// Approximate fixed studio reflections, not the actual game table/nearby balls.
+// 実際のゲーム台や近くの球ではなく、固定されたスタジオの映り込みを近似する。
 /// <summary>
 /// 反射の方向から、室内の環境光と固定照明の映り込みを近似する。
 /// </summary>
@@ -27,7 +27,7 @@ float3 StudioReflection(float3 directionWS)
     float t = saturate(directionWS.y * 0.5f + 0.5f);
     float3 ambientRoom = lerp(float3(0.040f, 0.048f, 0.058f),
                               float3(0.16f, 0.19f, 0.23f), t);
-    // In battle the overhead lamp supplies the bright reflection.
+    // 戦闘中は頭上の照明によって明るい映り込みを表現する。
     if (Light.Source.w != 0.0f)
     {
         return ambientRoom;
@@ -45,8 +45,8 @@ float3 StudioReflection(float3 directionWS)
 /// </summary>
 float4 main(BILLIARD_PS_IN input) : SV_Target
 {
-    // Exact base-color calculation from the already working litTexturePS.hlsl.
-    // Renderer binds Material b4 to both stages; texture color remains the base.
+    // 既存の litTexturePS.hlsl と同じ方法で基礎色を計算する。
+    // Renderer は両方のシェーダーステージに Material b4 を設定する。テクスチャ色を基礎色として維持する。
     float4 color;
     if (Material.TextureEnable)
     {
@@ -63,19 +63,19 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
     const bool polished = Eye.w != 0.0f;
     if (overheadLamp && polished)
     {
-        // Keep the white cue ball below display white before adding the reflection.
+        // 映り込みを加える前に、白い手球の明るさを画面上の白より低く抑える。
         const float peak = max(color.r, max(color.g, color.b));
         color.rgb /= 1.0f + 0.80f * max(peak - 0.35f, 0.0f);
     }
 
     float3 N = normalize(input.normalWS);
     float3 V = normalize(Eye.xyz - input.worldPos);
-    // Light b3 is bound to both VS and PS by Renderer.
+    // Renderer により、VS と PS の両方に Light b3 が設定される。
     float attenuation;
     float3 L = DirectionToLight(input.worldPos, attenuation);
     float3 H = normalize(L + V);
 
-    // Compute the lamp reflection before applying the ball material.
+    // 球のマテリアルを適用する前に、照明の映り込みを計算する。
     const float shininess = overheadLamp ? 0.62f * Params.y : Params.y;
     float highlight = pow(saturate(dot(N, H)), max(4.0f, shininess));
     float3 specular = float3(1.0f, 1.0f, 1.0f) * (Params.x * highlight);
@@ -84,7 +84,7 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
         specular *= Light.Diffuse.rgb * attenuation;
     }
 
-    // Additional environment reflection with a small normal-incidence Fresnel.
+    // 垂直入射時のフレネル反射率を小さくした環境反射を加える。
     float ndv = saturate(dot(N, V));
     float edgeFresnel = pow(1.0f - ndv, 5.0f);
     float fresnel = 0.04f + 0.96f * edgeFresnel;
@@ -100,7 +100,7 @@ float4 main(BILLIARD_PS_IN input) : SV_Target
     const float defeatFade = smoothstep(0.0f, 1.0f, Params.w);
     if (defeatFade > 0.0f)
     {
-        // A single gray finish for every defeated ball, shaded by the scene light.
+        // すべての撃破済みの球を同じ灰色仕上げにし、シーンの照明で陰影を付ける。
         const float grayAlbedo = 0.36f;
         const float diffuse = saturate(dot(N, L) * attenuation);
         const float3 lighting = Light.Diffuse.rgb * diffuse + Light.Ambient.rgb;

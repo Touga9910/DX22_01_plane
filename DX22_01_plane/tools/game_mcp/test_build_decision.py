@@ -77,23 +77,23 @@ class BuildDecisionTests(unittest.TestCase):
         self.assertEqual(blocked['conditional_cross_axis_supply'], [])
         self.assertEqual(result['recommended']['reward'], 'upgrade_ball')
         self.assertEqual(result['recommended']['instance_id'], 2)
-        # A resource value left by the finished battle cannot fund next battle.
+        # 終了した戦闘の資源残量を、次の戦闘の資金にはできない。
         state['ball_synergies']['reflection']['shared_stack_count'] = 6
         result = evaluate_clear_reward(state, self.profiles, 'anchor')
         context = result['new_ball_choices'][0]['acquisition_preparation']
         self.assertEqual(context['current_resource_count'], 6)
         self.assertFalse(context['current_resource_usable_without_reset'])
         self.assertFalse(context['eligible'])
-        # Actual bridge snapshots may omit the boolean but still publish the
-        # reward state inside scene=battle. Never carry that stock into a buy.
+        # 実際のブリッジのスナップショットは、真偽値を省略しつつ、
+        # scene=battle 内に報酬状態を公開する場合がある。その残量を購入へ持ち越さない。
         state.pop('clear_reward_active')
         state['game_state']='clear_reward'
         context=evaluate_clear_reward(state,self.profiles,'anchor')['new_ball_choices'][0]['acquisition_preparation']
         self.assertFalse(context['current_resource_usable_without_reset'])
         self.assertFalse(context['eligible'])
         self.assertEqual(context['current_resource_count'],6)
-        # Acquisition context also rejects stock when a constructed snapshot
-        # still contains an aiming state: this purchase is for the next battle.
+        # 作成したスナップショットに照準中の状態が残っていても、
+        # この購入は次の戦闘用のため、取得の判断では資源残量を使用しない。
         state['game_state']='aiming_direction'
         context=evaluate_clear_reward(state,self.profiles,'anchor')['new_ball_choices'][0]['acquisition_preparation']
         self.assertFalse(context['current_resource_usable_without_reset'])
@@ -145,7 +145,7 @@ class BuildDecisionTests(unittest.TestCase):
         self.assertTrue(context['intrinsic_generation']['basic_single_mark_recovery_possible'])
         state['deck_balls'].append(ball(2,'player_origin_anchor'))
         self.assertTrue(resource_finisher_acquisition_context(state,candidate,self.profiles,'pierce')['eligible'])
-        # The same unprepared finisher remains a requested primary goal.
+        # 同じ未準備のフィニッシャーを、要求された主要目標として維持する。
         self.assertTrue(resource_finisher_acquisition_context(state,candidate,self.profiles,'anchor')['eligible'])
 
     def test_shop_skips_blocked_top_candidate_and_preserves_price_reserve(self):
@@ -174,7 +174,7 @@ class BuildDecisionTests(unittest.TestCase):
         self.assertIn('player_refractive_pierce',context['independent_setup_owned'])
         state['deck_balls']=[b for b in state['deck_balls'] if b['definition_id']!='player_minion_finisher']
         self.assertTrue(resource_finisher_acquisition_context(state,candidate,self.profiles,'anchor')['eligible'])
-        # PF remains a preparation/attack choice, not a duplicate-resource-F ban.
+        # PF は準備・攻撃の選択肢として維持し、資源が重複する F として禁止しない。
         state['deck_balls'].append(ball(22,'player_pierce_finisher'))
         self.assertTrue(resource_finisher_acquisition_context(state,ball(0,'player_pierce_finisher'),self.profiles,'anchor')['eligible'])
 
@@ -201,8 +201,8 @@ class BuildDecisionTests(unittest.TestCase):
         self.assertFalse(resource_finisher_acquisition_context(state,ball(0,'player_minion_finisher'),self.profiles,'anchor')['eligible'])
 
     def current_relic_state(self, *, money=20):
-        # Reconstruct the real shop2 inventory/stock, without reading a mutable
-        # live save. PF+2/MF are not targets of the plain Pierce Charger.
+        # 変更される可能性のある実行中セーブを読まず、実際の shop2 の所持品と残量を復元する。
+        # PF+2/MF は、通常の Pierce Charger の対象ではない。
         deck = [ball(0, "player_heavy", instance_id=3),
                 ball(1, "player_minion_finisher", instance_id=14),
                 ball(2, "player_pierce_finisher", instance_id=15, upgrade_level=2)]
@@ -398,8 +398,8 @@ class BuildDecisionTests(unittest.TestCase):
         self.assertFalse(any('Guard Core' in choice['missing_key_parts'] for choice in result['choices']))
 
     def test_missing_profile_finisher_keeps_priority_with_alternative_consumer(self):
-        # A basic spender completes the minimum flow, but cannot stand in for
-        # the offensive finisher requested by the build profile.
+        # 基本的な消費役で最小限の循環は完成するが、ビルドプロファイルが要求する
+        # 攻撃用フィニッシャーの代わりにはならない。
         cases = (
             ('heavy', 'player_heavy', 'player_collision_boost',
              'player_chain_impact', 'Impact Accelerator'),
@@ -430,7 +430,7 @@ class BuildDecisionTests(unittest.TestCase):
                     candidate = result['ball_purchase_decision']['recommended']
                     self.assertEqual(candidate['breakdown']['missing_role_bonus'], 92)
 
-                    # Once owned, this extra goal priority must disappear.
+                    # 所持済みになったら、この追加の目標優先度は消える必要がある。
                     state['deck_balls'].append(ball(8, finisher, instance_id=9))
                     owned = evaluate_ball_choices(state, self.profiles, profile,
                                                   source='shop_ball_offers')['recommended']
@@ -441,8 +441,8 @@ class BuildDecisionTests(unittest.TestCase):
         state = {'deck_balls': [], 'catalog_balls': [ball(0, 'player_chain_impact')]}
         choice = evaluate_ball_choices(state, self.profiles, 'heavy',
                                        source='catalog_balls')['recommended']
-        # ChainImpact can generate its own basic resource. Its existing first
-        # generator bonus is preserved rather than adding another goal bonus.
+        # ChainImpact は自ら基本資源を生成できる。追加の目標ボーナスを加えず、
+        # 既存の最初の生成役としてのボーナスを維持する。
         self.assertEqual(choice['breakdown']['missing_role_bonus'], 115)
 
     def test_functional_pierce_build_accepts_alternative_trace_generator(self):
@@ -512,7 +512,7 @@ class BuildDecisionTests(unittest.TestCase):
                 shop=evaluate_shop_actions(state,self.profiles,profile)
                 self.assertEqual(shop['recommended']['action'],'buy_ball')
                 self.assertEqual(shop['recommended']['definition_id'],finisher)
-                # The new goal is not a license to ignore real affordability.
+                # 新しい目標を理由に、実際の購入可否を無視しない。
                 state['player']['money']=19
                 self.assertNotIn('buy_ball',[x['action'] for x in evaluate_shop_actions(state,self.profiles,profile)['ranked_actions']])
                 state['player']['money']=30
@@ -1136,7 +1136,7 @@ class BuildDecisionTests(unittest.TestCase):
             "player": {"current_hp": 50, "max_hp": 50, "money": 0},
             "deck_balls": [],
             "clear_reward_ball_offers": [first, duplicate, third],
-            # This stronger catalog entry is intentionally not offered.
+            # この強力なカタログ項目は、意図的に提示していない。
             "catalog_balls": [
                 ball(9, "player_anchor", attack=999, anchor=True),
             ],

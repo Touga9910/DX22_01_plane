@@ -94,7 +94,7 @@ def prepare(label, case, ball):
     shutil.copytree(PROJECT / "shader", folder / "shader")
     for cso in PROJECT.glob("*.cso"):
         shutil.copy2(cso, folder / cso.name)
-    # PowerShell creates junctions to immutable graphical resources; data is copied.
+    # PowerShellで不変の描画リソースへのジャンクションを作成し、データはコピーする。
     for resource in ("model", "texture", "fonts"):
         destination = str(folder / "assets" / resource).replace("'", "''")
         source = str(PROJECT / "assets" / resource).replace("'", "''")

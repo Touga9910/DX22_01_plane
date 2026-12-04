@@ -173,7 +173,7 @@ class AutoplayLifecycleTests(unittest.TestCase):
         self.assert_unattributed()
 
     def test_external_quit_racing_with_accepted_cleanup_remains_unattributed(self) -> None:
-        # Our post was accepted, but the thread dequeued a different quit first.
+        # 終了通知の送信は受理されたが、スレッドは先に別の終了通知を取り出した。
         self.data["native"][0].update(wparam=0, lparam=0, uptime_ms=102)
         result = self.assert_unattributed()
         self.assertTrue(result["unexpected_shutdown"])

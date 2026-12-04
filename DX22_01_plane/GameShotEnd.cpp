@@ -104,9 +104,9 @@ void Game::ApplyEndOfShotRelicEffects(PlayerBall* player)
 		m_BattleState->presentationAbilityConsumed,
 		m_BattleState->presentationMinionsLaunched,
 	});
-	// The first verification snapshot is taken at physics stop. Overwrite it
-	// after end-of-shot resource generation so the debug comparison covers the
-	// same final Heavy state as the predictor.
+	// 最初の検証スナップショットは物理停止時に取得する。ショット終了時の
+	// リソース生成後に上書きし、デバッグ比較で予測器と同じ
+	// 最終的な重量状態を扱えるようにする。
 	GameShotPrediction::WriteVerificationActual();
 
 	if (player == nullptr ||

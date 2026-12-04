@@ -33,7 +33,7 @@ MCP_COMMAND_SOURCES = (
     "GameMcpEconomyCommands.cpp",
 )
 
-# ReadView and Commands own privileged access; serializers and handlers do not.
+# ReadViewとCommandsが特権アクセスを所有し、シリアライザーとハンドラーは所有しない。
 MCP_CONSUMER_SOURCES = (
     "GameMcpBridge.cpp",
     "GameMcpJson.cpp",

@@ -1,18 +1,18 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-// All inputs use one coordinate space: the target window's logical screen
-// coordinates. DPI conversion belongs at the Win32 boundary, not in UI scale.
+// すべての入力は、対象ウィンドウの論理スクリーン座標という1つの座標空間を使う。
+// DPI変換はUIの拡縮処理ではなく、Win32との境界で行う。
 namespace WindowWorkAreaLayout
 {
     struct Rectangle { int left, top, right, bottom; };
 
-    // A stable GetWindowRect pair describes this monitor's screen transform,
-    // including its origin. Unlike the point API, extrapolation does not
-    // require the work-area corners to lie inside the window. Round inward.
+    // 安定したGetWindowRectの組で、原点を含むこのモニターのスクリーン変換を表す。
+    // 点のAPIとは異なり、外挿では作業領域の角がウィンドウ内にある必要はない。
+    // 内側へ丸める。
     inline bool TryPhysicalWorkToLogical(Rectangle work, Rectangle logicalWindow,
         Rectangle physicalWindow, Rectangle& result)
     {

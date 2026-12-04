@@ -150,8 +150,8 @@ namespace PlayerBallText
         }
     }
 
-    // Acquisition plates have two short lines between the name and price.
-    // These roles describe resource flow, rather than a temporary ready state.
+    // 獲得パネルでは、名前と価格の間に短い説明を2行表示する。
+    // これらの役割は、一時的な準備完了状態ではなく資源の流れを説明する。
     inline const char* GetOfferRoles(const std::string& id)
     {
         return GetRoles(id);
@@ -297,7 +297,7 @@ namespace PlayerBallText
         return text.str();
     }
 
-    // Keep the compact card readable without shortening gallery/event text.
+    // 図鑑やイベントの文章を短縮せず、小型カードの読みやすさを保つ。
     inline std::string GetCardDescription(const PlayerBallData& ball)
     {
         if (ball.definitionId == "player_minion_finisher")

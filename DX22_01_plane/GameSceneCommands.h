@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 
-// Validated state-changing entry points used by non-battle scenes. UI code no
-// longer reaches into the Game orchestrator to mutate run state directly.
+// 戦闘以外のシーンが使う、検証済みの状態変更の入口。UI コードは
+// Game の統括処理へアクセスしてランの状態を直接変更しない.
 struct CollisionImpactEvent;
 class Scene;
 class GameSceneCommands final

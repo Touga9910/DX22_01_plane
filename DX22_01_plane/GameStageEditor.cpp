@@ -102,7 +102,7 @@ void GameDebugController::DrawStageEditor(Game&)
             if (!ImGui::Selectable(label.c_str())) continue;
             try
             {
-                // Refresh both the selected stage and conflict baseline from disk together.
+                // 選択したステージと競合判定の基準の両方を、ディスクからまとめて更新する。
                 auto fresh = StageDataLoader::LoadAll("assets/data/stage_01.json", "assets/data/enemy_data.json");
                 auto found = std::find_if(fresh.begin(), fresh.end(), [&](const auto& s) { return s.id == stage.id; });
                 if (found == fresh.end()) throw std::runtime_error("ステージが見つかりません。");
@@ -335,7 +335,7 @@ void GameDebugController::DrawStageEditor(Game&)
         auto& entry = phaseEnemies(editor.draft)[editor.selected];
         const float r = radiusFor(entry) + .01f;
         if (editor.snap) { mx = std::round(mx / 2) * 2; mz = std::round(mz / 2) * 2; }
-        // Include the release position even if the final move/release share a frame.
+        // 最後の移動とボタン解放が同一フレームでも、解放位置を含める。
         entry["x"] = std::clamp(mx, -hw + r, hw - r);
         entry["z"] = std::clamp(mz, -hd + r, hd - r);
         if (!ImGui::IsMouseDown(0))

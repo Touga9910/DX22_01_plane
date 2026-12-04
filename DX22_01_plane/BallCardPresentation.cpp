@@ -137,9 +137,9 @@ namespace
 				return false;
 			}
 
-			// Trim only empty/flat outer rows and columns.  This removes exported
-			// transparent padding and opaque black gutters without looking inside
-			// the artwork, so frame ornaments and antialiased edges stay intact.
+			// 空または単色の外周の行と列だけを切り詰める。画像の内部には踏み込まず、
+			// 書き出し時の透明な余白や不透明な黒い隙間を除去するため、
+			// 枠の装飾とアンチエイリアスのかかった輪郭を保持できる。
 			{
 				const bool frameTexture =
 					std::string(path).find("frame_") != std::string::npos;
@@ -460,8 +460,8 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 
 		if (const BallCardTexture* frame = art.Frame(ball.category))
 		{
-			// Map the complete trimmed frame to the canonical 3:4 card.  A cover
-			// crop here used to cut category-specific corner decorations.
+			// 切り詰めた枠全体を標準の 3:4 カードへ対応付ける。以前はここで
+			// 領域を埋めるよう切り抜いたため、分類固有の隅の装飾が欠けていた。
 			drawList->AddImage(
 				MakeTextureReference(*frame), position, cardMax,
 				frame->uvMin, frame->uvMax, IM_COL32_WHITE);
@@ -643,8 +643,8 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			PlayerBallText::GetName(ball.definitionId));
 		drawList->PopClipRect();
 
-		// Keep the small plate readable while distinguishing resource cash-ins
-		// from generators. The acquisition plates show every role.
+		// 小さなプレートの読みやすさを保ちつつ、リソースを消費する役割と
+		// 生成する役割を区別する。獲得時のプレートには全ての役割を示す。
 		const std::string primaryRole = PlayerBallText::GetCardRole(ball.definitionId);
 
 		const ImVec2 roleMinimum(

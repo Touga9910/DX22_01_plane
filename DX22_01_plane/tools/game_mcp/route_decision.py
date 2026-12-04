@@ -211,8 +211,8 @@ def evaluate_route_options(
     simulated_shop = dict(state)
     simulated_shop["scene"] = "shop"
     simulated_shop["available_actions"] = ["remove_ball"] if money >= 15 else []
-    # Future stock is unknown: current relic and ball offers are deliberately
-    # excluded from route planning.
+    # 将来の在庫は不明のため、現在提示されているレリックと球は、
+    # 経路計画から意図的に除外する。
     simulated_shop["relics"] = []
     simulated_shop["shop_ball_offers"] = []
     removal = evaluate_shop_ball_removal(
@@ -312,8 +312,8 @@ def evaluate_route_options(
             free_upgrade_base * 0.25 / (min(reachable_rest.values()) + 1)
             if reachable_rest else 0.0
         )
-        # A rest visit grants one action. Price the action that would actually
-        # be taken, rather than adding healing and upgrading as if both occur.
+        # 休憩 1 回で選べる行動は 1 つ。回復と強化の両方が起きるものとして加算せず、
+        # 実際に選ぶ行動の価値を評価する。
         if destination == "rest":
             if rest_decision.get("recommended_action") == "heal":
                 free_upgrade_value = 0.0
@@ -321,7 +321,7 @@ def evaluate_route_options(
                 recovery_value = 0.0
                 free_upgrade_value = float(rest_decision.get("free_upgrade_value", 0.0))
         elif reachable_rest:
-            # Future HP is unknown; keep the more valuable option, not both.
+            # 将来の HP は不明なので、両方を加算せず、価値の高い選択肢だけを保持する。
             if weights["recovery_value"] * recovery_value >= weights["free_upgrade_value"] * free_upgrade_value:
                 free_upgrade_value = 0.0
             else:

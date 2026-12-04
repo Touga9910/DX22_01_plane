@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include	<simplemath.h>
 #include	<string>
@@ -13,28 +13,28 @@ public:
 	void Load(std::string filename, std::string texturedirectory="");
 
 	/// <summary>
-	/// “Ç‚İ‚ñ‚¾ƒ}ƒeƒŠƒAƒ‹‚Ìˆê——‚ğ“Ç‚İæ‚èê—p‚ÌQÆ‚Å•Ô‚·B
+	/// èª­ã¿è¾¼ã‚“ã ãƒãƒ†ãƒªã‚¢ãƒ«ã®ä¸€è¦§ã‚’èª­ã¿å–ã‚Šå°‚ç”¨ã®å‚ç…§ã§è¿”ã™ã€‚
 	/// </summary>
 	const std::vector<MATERIAL>& GetMaterials() {
 		return m_materials;
 	}
 
 	/// <summary>
-	/// “Ç‚İ‚ñ‚¾ƒTƒuƒZƒbƒg‚Ìˆê——‚ğ“Ç‚İæ‚èê—p‚ÌQÆ‚Å•Ô‚·B
+	/// èª­ã¿è¾¼ã‚“ã ã‚µãƒ–ã‚»ãƒƒãƒˆã®ä¸€è¦§ã‚’èª­ã¿å–ã‚Šå°‚ç”¨ã®å‚ç…§ã§è¿”ã™ã€‚
 	/// </summary>
 	const std::vector<SUBSET>& GetSubsets() {
 		return m_subsets;
 	}
 
 	/// <summary>
-	/// ƒ}ƒeƒŠƒAƒ‹‚É‘Î‰‚·‚éƒeƒNƒXƒ`ƒƒ–¼‚Ìˆê——‚ğ“Ç‚İæ‚èê—p‚ÌQÆ‚Å•Ô‚·B
+	/// ãƒãƒ†ãƒªã‚¢ãƒ«ã«å¯¾å¿œã™ã‚‹ãƒ†ã‚¯ã‚¹ãƒãƒ£åã®ä¸€è¦§ã‚’èª­ã¿å–ã‚Šå°‚ç”¨ã®å‚ç…§ã§è¿”ã™ã€‚
 	/// </summary>
 	const std::vector<std::string>& GetTextureNames() {
 		return m_texturenames;
 	}
 
 	/// <summary>
-	/// “Ç‚İ‚ñ‚¾ƒeƒNƒXƒ`ƒƒ‚ğAŠ—LŒ ‚ğˆÚ‚µ‚Ä•Ô‚·B
+	/// èª­ã¿è¾¼ã‚“ã ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’ã€æ‰€æœ‰æ¨©ã‚’ç§»ã—ã¦è¿”ã™ã€‚
 	/// </summary>
 	std::vector<std::unique_ptr<Texture>> GetTextures() {
 		return std::move(m_textures);
@@ -42,8 +42,8 @@ public:
 
 private:
 
-	std::vector<MATERIAL> m_materials;	    // ƒ}ƒeƒŠƒAƒ‹î•ñ
-	std::vector<std::string> m_texturenames;			// ƒeƒNƒXƒ`ƒƒ–¼
-	std::vector<SUBSET> m_subsets;						// ƒTƒuƒZƒbƒgî•ñ
-	std::vector<std::unique_ptr<Texture>>	m_textures;	// ƒeƒNƒXƒ`ƒƒŒQ
+	std::vector<MATERIAL> m_materials;	    // ãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±
+	std::vector<std::string> m_texturenames;			// ãƒ†ã‚¯ã‚¹ãƒãƒ£å
+	std::vector<SUBSET> m_subsets;						// ã‚µãƒ–ã‚»ãƒƒãƒˆæƒ…å ±
+	std::vector<std::unique_ptr<Texture>>	m_textures;	// ãƒ†ã‚¯ã‚¹ãƒãƒ£ç¾¤
 };

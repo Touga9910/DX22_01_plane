@@ -1,4 +1,4 @@
-#include	"utility.h"
+ï»¿#include	"utility.h"
 
 #include	<system_error>
 #include	<vector>
@@ -6,7 +6,7 @@
 
 namespace utility {
 	/// <summary>
-	/// UTF-16•¶š—ñ‚ğWindows‚ÌŠù’è‚ÌANSIƒR[ƒhƒy[ƒW‚É•ÏŠ·‚·‚éB
+	/// UTF-16æ–‡å­—åˆ—ã‚’Windowsã®æ—¢å®šã®ANSIã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã«å¤‰æ›ã™ã‚‹ã€‚
 	/// </summary>
 	std::string wide_to_multi_winapi(std::wstring const& src)
 	{
@@ -37,12 +37,12 @@ namespace utility {
 	}
 
 	/// <summary>
-	/// UTF-8•¶š—ñ‚ğWindows‚ÌƒƒCƒh•¶š—ñiUTF-16j‚É•ÏŠ·‚·‚éB
+	/// UTF-8æ–‡å­—åˆ—ã‚’Windowsã®ãƒ¯ã‚¤ãƒ‰æ–‡å­—åˆ—ï¼ˆUTF-16ï¼‰ã«å¤‰æ›ã™ã‚‹ã€‚
 	/// </summary>
 	std::wstring utf8_to_wide_winapi(std::string const& src)
 	{
 		auto const dest_size = ::MultiByteToWideChar(
-			CP_UTF8,			 // ƒ\[ƒX‘¤‚ªUTF-8
+			CP_UTF8,			 // ã‚½ãƒ¼ã‚¹å´ãŒUTF-8
 			0U,
 			src.data(),
 			-1,
@@ -58,7 +58,7 @@ namespace utility {
 	}
 
 	/// <summary>
-	/// UTF-8•¶š—ñ‚ğUTF-16Œo—R‚ÅWindows‚ÌŠù’è‚ÌANSIƒR[ƒhƒy[ƒW‚É•ÏŠ·‚·‚éB
+	/// UTF-8æ–‡å­—åˆ—ã‚’UTF-16çµŒç”±ã§Windowsã®æ—¢å®šã®ANSIã‚³ãƒ¼ãƒ‰ãƒšãƒ¼ã‚¸ã«å¤‰æ›ã™ã‚‹ã€‚
 	/// </summary>
 	std::string utf8_to_multi_winapi(std::string const& src)
 	{

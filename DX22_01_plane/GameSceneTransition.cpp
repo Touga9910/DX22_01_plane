@@ -56,8 +56,8 @@ void Game::ChangeScene(SceneType sceneType)
 	}
 
 	auto& transition = m_RuntimeState->Transition();
-	// Debug tools, save restoration and batch runs depend on immediate scene
-	// construction. Human scene navigation commits under the black overlay.
+	// デバッグツール、セーブの復元、一括ランは、シーンの即時構築を必要とする。
+	// 人間のシーン移動は、黒い重ね表示の下で確定する。
 	if (!transition.IsCommitting() && GetCurrentScene() && !IsDebugMode() &&
 		!m_PersistenceRuntime->IsRestoringRunSave() &&
 		!m_BalanceRuntime->autoPlayer.IsEnabled() && !m_BalanceRuntime->validation.IsEnabled())
@@ -141,8 +141,8 @@ void Game::ChangeScene(SceneType sceneType)
 
 	Renderer::SetBattleLighting(sceneType == SceneType::Battle);
 
-	// ShopScene::Init rolls both offer lists. Persist the newly entered
-	// shop and its advanced RNG states, rather than the previous shop.
+	// ShopScene::Init は両方の提示一覧を抽選する。前の店ではなく、新しく入った
+	// 店と、進んだ乱数生成器の状態を永続化する。
 	if (sceneType == SceneType::Shop &&
 		!m_PersistenceRuntime->IsRestoringRunSave())
 	{
@@ -159,14 +159,14 @@ void Game::ChangeScene(SceneType sceneType)
 	}
 
 	m_Instance->InvalidateDebugCombatForecast("シーン変更");
-	// New scenes must already have their final framing during fade-in, before
-	// gameplay is allowed its first update.
+	// 新しいシーンは、最初のゲーム更新が許可される前のフェードイン中から、
+	// 最終的な画角になっていなければならない。
 	m_Camera.SetTarget(DirectX::SimpleMath::Vector3::Zero);
 	UpdateSceneCamera();
 }
 
-// Keep the result on screen until the player explicitly continues. Route
-// completion is committed under the black overlay, including debug previews.
+// プレイヤーが明示的に続行するまで結果を画面に保つ。デバッグプレビューも含め、
+// ルートの完了は黒い重ね表示の下で確定する。
 bool Game::ContinueRunEvent(bool repeat)
 {
 	if (GetCurrentSceneType() != SceneType::Event || !m_RunEventResult.pending ||

@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include "imgui/imgui.h"
 
-// Shared, aspect-preserving canvas for the supplied map and reward artwork.
+// 提供されたマップと報酬画像で共用する、縦横比を維持するキャンバス。
 namespace IllustratedUi
 {
     constexpr ImU32 Cream = IM_COL32(255, 239, 198, 255);

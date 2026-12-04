@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 #include "BallStatus.h"
 #include <algorithm>
 
 namespace ShotCombatRules
 {
-    // Existing collision relic bonuses are additive, not replacements.
+    // 既存の衝突レリックのボーナスは、置き換えではなく加算で適用する.
     /// <summary>
     /// 追突力とレリックの加算値をそれぞれ0以上として、敵同士の衝突ダメージを計算する。
     /// </summary>

@@ -59,7 +59,7 @@ struct Spawner final : Component
         spawned = true;
         if (components)
         {
-            // AddComponent permits one instance per concrete type.
+            // AddComponentは具象型ごとに1つのインスタンスを許可する.
             [&]<std::size_t... Index>(std::index_sequence<Index...>)
             {
                 (children.push_back(GetGameObject()->AddComponent<ChildCounter<Index>>()), ...);
@@ -157,11 +157,11 @@ int main(int argc, char** argv)
 	auto* marker = object->AddComponent<Marker>();
 	assert(world.Contains(marker));
 	object->SetActive(false); marker->SetEnabled(false);
-	assert(world.Contains(marker)); // ownership is independent of rendering/enabled state
+	assert(world.Contains(marker)); // 所有権は描画・有効状態に依存しない.
 	world.RequestDestroy(object);
 	assert(!world.Contains(marker));
 	world.RemoveDestroyed();
-	assert(!world.Contains(marker)); // never dereference a freed component
+	assert(!world.Contains(marker)); // 解放済みコンポーネントを参照しない.
 	for (int i = 0; i < 2000; ++i)
 	{
 		auto* owner = world.Create("reuse");
@@ -173,7 +173,7 @@ int main(int argc, char** argv)
 	GameWorld other;
 	auto* foreign = other.Create("foreign")->AddComponent<Marker>();
 	assert(!world.Contains(foreign));
-	// An unregistered component must also be rejected.
+	// 未登録のコンポーネントも拒否する必要がある.
 	struct LiveOwnerProbe final : Component {};
 	LiveOwnerProbe unattached;
 	assert(!other.Contains(&unattached));

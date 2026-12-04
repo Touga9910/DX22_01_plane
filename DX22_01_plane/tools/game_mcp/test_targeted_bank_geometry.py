@@ -43,7 +43,7 @@ class TargetedBankGeometryTests(unittest.TestCase):
         contact = (point["x"], point["z"])
         self.assertLess(_path_pocket_risk((0, 0), contact, 2.4, state["table"]["pockets"]), 1.0)
         self.assertLess(_path_pocket_risk(contact, (0, 23), 2.4, state["table"]["pockets"]), 1.0)
-        # The ball centre meets the side rail one radius inside x=+/-72.
+        # 球の中心は、x=+/-72 より半径分だけ内側で側面のレールに接する。
         self.assertAlmostEqual(abs(contact[0]), 72.0 - 2.4)
 
     def test_explicit_pocket_back_wall_does_not_silently_change_wall(self):
@@ -65,8 +65,8 @@ class TargetedBankGeometryTests(unittest.TestCase):
         state["player"]["position"] = point(-20.0, 27.7460674)
         state["player"]["ball"] = dict(definition_id="player_anchor", category="anchor")
         state["enemies"][0]["position"] = point(1.6, 30.8)
-        # Captured legal route: the Anchor stops when ball surfaces meet,
-        # before a hypothetical centre-to-centre segment reaches the pocket.
+        # 記録された有効な経路では、球の表面同士が接した時点で Anchor が停止し、
+        # 仮想的な中心間の線分がポケットへ到達するよりも前に止まる。
         first_hit = (-3.1984668, 30.6786904)
         self.assertEqual(_path_pocket_risk((-69.6, 29.0), (1.6, 30.8),
                                          2.4, state["table"]["pockets"]), 1.0)

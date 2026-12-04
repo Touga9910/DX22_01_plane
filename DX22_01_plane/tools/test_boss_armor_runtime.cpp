@@ -69,7 +69,7 @@ int main(int argc, char** argv)
 {
     if (argc == 3 && std::string(argv[1]) == "--fixture-checksum")
     {
-        // Use the game's JSON number formatting for an explicitly supplied test save.
+        // 明示的に指定されたテストセーブには、ゲームと同じJSON数値書式を使用する.
         nlohmann::json document;
         std::ifstream(argv[2]) >> document;
         std::uint64_t hash = 14695981039346656037ull;
@@ -88,18 +88,18 @@ int main(int argc, char** argv)
     s.BeginShot(); assert(!s.HitBreakBall() && s.armor==1);
     assert(s.HitBreakBall() && s.IsBroken() && s.shotsRemaining==2);
     assert(DirectDamage(10,1,s)==9);
-    assert(!s.EndShot() && s.shotsRemaining==2); // triggering shot is excluded
-    s.BeginShot(); assert(!s.HitBreakBall()); // does not refresh break
+    assert(!s.EndShot() && s.shotsRemaining==2); // 発動のきっかけになったショットは除外する.
+    s.BeginShot(); assert(!s.HitBreakBall()); // ブレイクを延長しない.
     assert(!s.EndShot() && s.shotsRemaining==1);
     s.BeginShot(); assert(s.EndShot() && !s.IsBroken() && s.armor==2);
     s.BeginShot(); assert(!s.EndShot() && s.armor==2);
 
-    // Opening pocket strips Armor, never the full-health boss's HP.
+    // 開始直後のポケットは装甲を剥がすが、全快のボスのHPは減らさない.
     State pocketState;
     auto pocket = ResolvePocket(pocketState, 60, 60);
     assert(pocket.applied && pocket.armorRemoved == 1 && pocket.damage == 0);
     assert(pocketState.armor == 1 && !pocketState.IsBroken());
-    assert(!ResolvePocket(pocketState, 60, 60).applied); // same-shot bounce cannot farm
+    assert(!ResolvePocket(pocketState, 60, 60).applied); // 同じショットの反射で繰り返し稼ぐことはできない.
     pocketState.BeginShot();
     pocket = ResolvePocket(pocketState, 60, 60);
     assert(pocket.breakStarted && pocket.damage == 0 && pocketState.IsBroken());
@@ -110,11 +110,11 @@ int main(int argc, char** argv)
     assert(!ResolvePocket(pocketState, 45, 60).applied);
     assert(!pocketState.EndShot() && pocketState.shotsRemaining == 1);
     pocketState.BeginShot();
-    assert(ResolvePocket(pocketState, 12, 60).damage == 12); // real pocket finisher
+    assert(ResolvePocket(pocketState, 12, 60).damage == 12); // 実際のポケットによる決着.
     assert(pocketState.EndShot() && pocketState.armor == MaxArmor);
     State chain;
     chain.HitBreakBall(); chain.HitBreakBall();
-    assert(ResolvePocket(chain, 52, 60).damage == 15); // break then pocket in one chain
+    assert(ResolvePocket(chain, 52, 60).damage == 15); // 同じ連鎖でブレイクしてからポケットへ入れる.
     assert(PocketDamage(61) == 16 && PocketDamage(1) == 1);
 
     std::vector<Collision::Sphere> pockets;
@@ -128,7 +128,7 @@ int main(int argc, char** argv)
     occupied.push_back({Vector3::Zero, 1000});
     assert(!BossPocketRules::FindReturnPosition(entry, 6, occupied, pockets));
 
-    // Every build pushes neutral balls; pierce charges remain available for enemies.
+    // どのビルドも中立球を押す。貫通回数は敵用に保持される.
     for (int build=0; build<5; ++build)
     {
         Body player, neutral;
@@ -149,7 +149,7 @@ int main(int argc, char** argv)
             assert(StopAnchor(player,acc) && player.velocity==Vector3::Zero && neutral.velocity.x>0);
         }
     }
-    // Boss-only enclosure fills the central and corner pocket openings at high speed.
+    // ボス専用の囲いは、高速時に中央と隅のポケット開口部を塞ぐ.
     for (const auto& velocity : {Vector3(0,0,1000),Vector3(1000,0,500),Vector3(-1000,0,-1000)})
     {
         BossWorld world;

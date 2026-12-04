@@ -25,7 +25,7 @@ int main()
     const auto authoredBoss = std::find_if(existingStages.begin(), existingStages.end(),
         [](const StageData& stage) { return stage.stageType == StageType::Boss; });
     assert(authoredBoss != existingStages.end());
-    // Current bosses use automatic escorts; legacy coordinates remain round-trippable.
+    // 現在のボスは自動の取り巻きを使う。旧形式の座標は読み書きしても保持できる.
     StageData legacyBoss = *authoredBoss;
     legacyBoss.hasBreakBallLayout = false;
     legacyBoss.breakBallPositions.clear();
@@ -83,12 +83,12 @@ int main()
     auto noLegacyLayout = bad; noLegacyLayout.erase("break_balls");
     assert(StageLayoutEditor::Inspect(noLegacyLayout, catalog, 3)["valid"] == true);
     bad["break_balls"] = {{{"x", 70}, {"z", 0}}};
-    assert(StageLayoutEditor::Inspect(bad, catalog, 3)["valid"] == true); // ignored legacy geometry
+    assert(StageLayoutEditor::Inspect(bad, catalog, 3)["valid"] == true); // 無視される旧形式の形状.
     bad["break_balls"] = {{{"x", -4}, {"z", 10}}, {{"x", -4}, {"z", 10}}};
-    assert(StageLayoutEditor::Inspect(bad, catalog, 3)["valid"] == true); // ignored legacy geometry
+    assert(StageLayoutEditor::Inspect(bad, catalog, 3)["valid"] == true); // 無視される旧形式の形状.
     bad["break_balls"] = {{{"x", -30}, {"z", 12}}};
-    assert(StageLayoutEditor::Inspect(bad, catalog, 3)["valid"] == true); // ignored legacy geometry
-    bad = layout; bad["break_balls"] = {{{"x", -4}, {"z", 10}}}; invalid(bad); // normal stage
+    assert(StageLayoutEditor::Inspect(bad, catalog, 3)["valid"] == true); // 無視される旧形式の形状.
+    bad = layout; bad["break_balls"] = {{{"x", -4}, {"z", 10}}}; invalid(bad); // 通常ステージ.
     bad = layout; bad["enemies"] = Json::array();
     for (int i = 0; i < 33; ++i) bad["enemies"].push_back(layout["enemies"][0]); invalid(bad);
 
@@ -97,7 +97,7 @@ int main()
     Json untouched = {{"id", "untouched"}, {"stageType", "normal"}, {"difficulty", 1}, {"enemies", Json::array()}, {"future_field", 42}};
     Json root = {{"future_root", "keep"}, {"stages", {untouched}}};
     { std::ofstream file(path); file << root.dump(2); }
-    // Both formations and the phase interval must survive editing, playtest, and reload.
+    // 両方の隊列とフェーズ間隔は、編集・試遊・再読み込みを経ても維持する必要がある.
     StageData phased = StageLayoutEditor::Decode(layout, catalog);
     phased.name = "TestStage";
     phased.combatMode = CombatMode::PhasePrototype;
@@ -162,14 +162,14 @@ int main()
     auto changed = layout; changed["enemies"][0]["x"] = -34;
     const auto firstRevision = editor.revision;
     editor.Propose(changed, firstRevision, catalog, 3);
-    assert(editor.draft == layout); // AI never changes the draft before acceptance.
+    assert(editor.draft == layout); // AIは承認前に下書きを変更しない.
     assert(editor.Accept()); assert(editor.draft == StageLayoutEditor::Encode(StageLayoutEditor::Decode(changed, catalog)));
     editor.Undo(false); assert(editor.draft == layout);
     editor.Undo(true); assert(editor.draft["enemies"][0]["x"] == -34);
     bool stale = false;
     try { editor.Propose(layout, firstRevision, catalog, 3); } catch (...) { stale = true; }
     assert(stale);
-    editor.Propose(layout, editor.revision, catalog, 3); editor.Replace(changed); // no-op retains revision
+    editor.Propose(layout, editor.revision, catalog, 3); editor.Replace(changed); // 変更がなければリビジョンを維持する.
     editor.Undo(false); assert(!editor.Accept());
     editor.Replace(changed);
     editor.Save(path, catalog, 3);
@@ -183,7 +183,7 @@ int main()
     assert(loaded.back().hasBreakBallLayout == false && loaded.back().breakBallPositions.empty());
     assert(StageLayoutEditor::Encode(loaded.back()) == editor.draft);
     assert(std::filesystem::exists(path.string() + ".editor.bak"));
-    editor.Save(path, catalog, 3); // repeated replacement with an existing backup
+    editor.Save(path, catalog, 3); // 既存のバックアップがある状態で、置き換えを繰り返す.
     { std::ofstream file(path, std::ios::app); file << " "; }
     bool conflict = false;
     try { editor.Save(path, catalog, 3); } catch (...) { conflict = true; }

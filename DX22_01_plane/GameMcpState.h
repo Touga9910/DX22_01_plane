@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 #include "RunResultSnapshot.h"
@@ -13,8 +13,8 @@
 
 class Game;
 
-// Read-only data exported from Game to the MCP serializer.  This keeps the
-// wire-format code independent from Game's physical member layout.
+// Game から MCP シリアライザーへ渡す読み取り専用データ。これにより、.
+// 通信形式のコードを Game の物理的なメンバー構成から独立させる.
 struct GameMcpReadSnapshot
 {
 	struct Physics

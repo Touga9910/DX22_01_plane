@@ -1,4 +1,4 @@
-#include "ApplicationLifecycle.h"
+﻿#include "ApplicationLifecycle.h"
 
 #include <cstdio>
 
@@ -62,7 +62,7 @@ namespace
         const DWORD previousError = GetLastError();
         AcquireSRWLockExclusive(&s_WriteLock);
 
-        // Each process uses its working directory, including isolated fixtures.
+        // 分離したテスト環境も含め、各プロセスは自身の作業ディレクトリを使う.
         CreateDirectoryW(L"logs", nullptr);
         FILE* file = nullptr;
         if (_wfopen_s(&file, L"logs/application_lifecycle.jsonl", L"ab") == 0 && file != nullptr)

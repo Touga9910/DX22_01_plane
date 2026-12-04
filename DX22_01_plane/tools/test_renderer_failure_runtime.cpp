@@ -1,4 +1,4 @@
-#include "Application.h"
+﻿#include "Application.h"
 #include "Renderer.h"
 #include <cassert>
 #include <iostream>
@@ -6,7 +6,7 @@
 #include <wrl/client.h>
 #include "test_checks.h"
 
-// A missing window deterministically fails the real swap-chain creation path.
+// ウィンドウがなければ、実際のスワップチェーン作成経路は決定的に失敗する。
 HWND Application::m_hWnd{};
 uint32_t Application::m_Width = 1280;
 uint32_t Application::m_Height = 720;
@@ -60,8 +60,8 @@ int main(int argc, char** argv)
         Application window(1280, 720);
         assert(Application::GetWindow() != nullptr);
         assert(SUCCEEDED(Renderer::Init()));
-        // Settings resize before the first DrawStart; later resizes happen
-        // with the old target still bound to the immediate context.
+        // 設定は最初のDrawStartより前にサイズ変更する。後のサイズ変更は、
+        // 古いターゲットが即時コンテキストに結び付いたまま行われる。
         if (argc == 2 && std::string_view(argv[1]) == "--bound-first")
             CheckTargets(1280, 720);
         assert(SUCCEEDED(Renderer::ResizeWindow(1540, 845)));
@@ -69,9 +69,9 @@ int main(int argc, char** argv)
         assert(SUCCEEDED(Renderer::ResizeWindow(960, 540)));
         CheckTargets(960, 540);
         {
-            // An external owner keeps the old backbuffer alive. DXGI must
-            // reject resizing, and the renderer must report that failure
-            // while retaining a usable render/depth pair at the old size.
+            // 外部の所有者が古いバックバッファを保持する。DXGIはサイズ変更を
+            // 拒否する必要があり、描画側は失敗を報告しながら、
+            // 以前のサイズで使える描画・深度の組を維持する必要がある。
             Microsoft::WRL::ComPtr<ID3D11RenderTargetView> retained;
             Renderer::GetDeviceContext()->OMGetRenderTargets(
                 1, retained.GetAddressOf(), nullptr);

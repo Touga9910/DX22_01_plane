@@ -1,4 +1,4 @@
-#include "RunStatisticsTracker.h"
+﻿#include "RunStatisticsTracker.h"
 
 #include <algorithm>
 

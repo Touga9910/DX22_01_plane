@@ -15,7 +15,7 @@
 
 using namespace DirectX::SimpleMath;
 
-// Mouse aiming and shot preparation; physics state remains in PlayerBall.cpp.
+// マウスによる照準とショットの準備を行う。物理状態はPlayerBall.cppで管理する。
 /// <summary>
 /// 照準とパワーの選択状態に応じてマウス入力を処理し、発射の準備を進める。
 /// </summary>
@@ -215,7 +215,7 @@ void PlayerBall::CancelShotPreparationInput()
 /// </summary>
 void PlayerBall::FireMouseShot()
 {
-	// Legacy mouse shots move once before friction starts on the next tick.
+	// 従来のマウスショットは、次のティックで摩擦が適用される前に一度移動する。
 	m_SkipSimulationOnNextFixedUpdate = true;
 	m_AimAngle = m_LockedAimAngle;                                  // 固定していた角度を現在角度に反映する
 	Shot(GetShotVector());                                          // 固定方向と現在パワーで速度を設定する

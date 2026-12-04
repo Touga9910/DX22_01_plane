@@ -682,8 +682,8 @@ def resolve_mcp_stage_choice(
             "wanted_rewards": list(wanted_rewards or []),
             "route_evaluation": route_evaluation,
         }
-    # A map index identifies a particular future path, even when two nodes have
-    # the same destination. Never silently replace an explicit path with a heal.
+    # 2 つのノードの行き先が同じでも、マップの添字は個別の将来経路を識別する。
+    # 明示された経路を、暗黙に回復へ置き換えない。
     if isinstance(state.get("run_map"), dict) and requested_route_index >= 0:
         offered = next((option for option in state.get("route_options", [])
                         if isinstance(option, dict)
@@ -929,8 +929,8 @@ def create_server(
         return joint_evaluation_cache.evaluate(state, profile, build_joint_shot_context)
     current_shot_policy = "standard"
 
-    # Older running game binaries omit enemy physical properties. Use the
-    # matching local data only for missing fields; live fields always win.
+    # 古い実行中ゲームでは敵の物理特性が省略される。欠けた項目だけを対応する
+    # ローカルデータで補い、実行中の項目の値を常に優先する。
     enemy_physics = {}
     try:
         import json
@@ -955,8 +955,8 @@ def create_server(
             build_profile_controller.snapshot(),
         )
         profile["mcp_shot_policy"] = current_shot_policy
-        # Capture once when the server is created; later file edits cannot
-        # relabel the policy code already loaded by this process.
+        # サーバー作成時に 1 回だけ取得する。後からファイルが編集されても、
+        # このプロセスが読み込み済みの方針コードの識別情報は変更しない。
         profile["policy_identity"] = policy_identity
         return profile
 
@@ -1111,8 +1111,8 @@ def create_server(
                 ),
             })
         if geometric["recommended"] is not None:
-            # Combat selection uses achievable shots. Keep long-term build
-            # recommendations for acquisition and upgrades separately.
+            # 戦闘中の選択には実行可能なショットを使う。長期的なビルドの
+            # 推奨は、取得と強化のために別途保持する。
             state["build_decision"]["offered_ball_choices"] = {
                 "model": geometric["model"],
                 "recommended": dict(geometric["recommended"], index=geometric["recommended"]["offer_index"]),
@@ -1610,7 +1610,7 @@ def create_server(
     ) -> GameToolResult:
         state = read_control_state()
         if state.get("boss_state"):
-            # Compatibility for clients whose cached tool list predates boss tools.
+            # キャッシュ済みツール一覧がボス用ツールの追加前のクライアントとの互換処理。
             requested = resolve_target_id_argument(target_id, target_enemy_id)
             allowed = {state["boss_state"]["target_id"]} | {
                 ball["target_id"] for ball in state.get("break_balls", []) if ball.get("active")}
@@ -1676,10 +1676,10 @@ def create_server(
             "pocket_index": pocket_index, "power_mode": power_mode,
         }
         if current_ball and current_ball.get("status"):
-            # Preserve the same whole-offer candidate-generation counts exposed by
-            # get_game_state in the telemetry of the shot that is actually fired.
-            # plan_build_shot otherwise receives the raw bridge state, which does
-            # not contain the derived build_shot_choices snapshot.
+            # get_game_state で公開した提示候補全体の候補生成数を、実際に発射した
+            # ショットの計測情報にも同じ値で保持する。
+            # この処理がない場合、plan_build_shot は生のブリッジ状態を受け取り、
+            # そこには導出済みの build_shot_choices スナップショットが含まれない。
             joint_context = cached_joint(state, profile)
             candidate_generation = {}
             if last_candidate_generation.get("sequence") == state.get("sequence"):
@@ -1797,8 +1797,8 @@ def create_server(
                        requested=requested, used=shot_plan["shot_plan"]["fallback"]["used"],
                        reachable=True)
         else:
-            # Without selected-ball mechanics the server cannot prove a
-            # contact path. Do not synthesize a direction to fire.
+            # 選択した球の仕組みが分からなければ、サーバーは接触までの経路を証明できない。
+            # 発射方向を推測で生成しない。
             joint = cached_joint(state, profile)
             next_action = recommended_action(
                 state, {"recommended_target_id": None}, joint,

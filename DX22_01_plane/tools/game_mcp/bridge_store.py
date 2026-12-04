@@ -214,11 +214,11 @@ class GameBridgeStore:
                 )
                 file.flush()
                 os.fsync(file.fileno())
-            # Publish the complete file only if the one-command slot is empty.
-            # A per-store lock cannot protect against another server process.
+            # コマンド 1 件分のスロットが空の場合だけ、完成したファイルを公開する。
+            # 保存先ごとのロックでは、別のサーバープロセスから保護できない。
             try:
                 if os.name == "nt":
-                    # Windows rename never replaces an existing destination.
+                    # Windows の名前変更は、既存の移動先を置き換えない。
                     os.rename(temporary_path, path)
                 else:
                     os.link(temporary_path, path)

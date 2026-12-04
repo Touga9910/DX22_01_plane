@@ -1,4 +1,4 @@
-#include "GameRuntimeState.h"
+﻿#include "GameRuntimeState.h"
 
 #include <algorithm>
 #include <cmath>

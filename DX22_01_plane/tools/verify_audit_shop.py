@@ -52,7 +52,7 @@ def wait_for(store: GameBridgeStore, process: subprocess.Popen, predicate, timeo
 
 @contextmanager
 def running_game(exe: Path, work: Path, phase: str, report: dict):
-    bridge = work / "runtime" / phase  # A fresh bridge prevents stale restart state.
+    bridge = work / "runtime" / phase  # 新しいブリッジを使い、古い再開状態を持ち越さない。
     write(work / "assets/data/game_mcp_bridge.json", {
         "enabled": True, "allow_write_actions": True,
         "bridge_directory": f"runtime/{phase}", "state_publish_interval_frames": 1,
@@ -68,7 +68,7 @@ def running_game(exe: Path, work: Path, phase: str, report: dict):
         try:
             yield GameBridgeStore(bridge), process
         finally:
-            # Only stop/reap this Popen child, including assertion/timeout failures.
+            # 検証失敗やタイムアウト時も、このPopenの子だけを停止・回収する。
             if process.poll() is None:
                 process.terminate()
             try:

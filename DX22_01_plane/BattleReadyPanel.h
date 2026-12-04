@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BattleViewportLayout.h"
 #include "PlayerBallText.h"
@@ -7,7 +7,7 @@
 #include <algorithm>
 #include <cstdio>
 
-// Measure once through the same API for drawing and overlay reservations.
+// 描画と重ね表示の領域確保に共通の API を使い、一度だけ計測する。
 struct BattleReadyPanelLayout
 {
     ImVec2 position;

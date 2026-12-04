@@ -216,8 +216,8 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryEconomy(
 			selectedOfferIndex = arguments.value("offer_index", -1);
 			if (selectedOfferIndex < 0)
 			{
-				// Backward compatibility: a catalog index is accepted only when
-				// that definition is one of the three currently offered slots.
+				// 後方互換のため、カタログのインデックスは、その定義が現在提示中の
+				// 三つの枠のいずれかに含まれている場合だけ受け付ける。
 				const int requestedCatalogIndex =
 					arguments.value("catalog_index", -1);
 				for (int offerIndex = 0;

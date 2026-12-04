@@ -242,7 +242,7 @@ void StageSelectScene::DrawUI()
     auto position=[&](const RunMapNode& node)
     { return ImVec2(origin.x+(180+laneWidth*node.lane)*ui.scale,
         origin.y+(45+(rows-1-(node.floor-map.StartArea()))*rowHeight)*ui.scale); };
-    // Generate in canonical map coordinates, then transform for scrolling/zoom.
+    // 標準のマップ座標で生成してから、スクロールやズームに応じて変換する。
     auto curveFor=[&](const RunMapNode& from,const RunMapNode& to)
     {
         auto curve=RouteVisualPath::MapCurve(map.Seed(),from.floor,

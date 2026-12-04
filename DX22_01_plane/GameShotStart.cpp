@@ -57,7 +57,7 @@ void Game::ResetShotRelicState(PlayerBall* player)
 	}
 }
 
-// End Of Shot Relic Effectsを適用する。
+// ショット終了時のレリック効果を適用する。
 
 /// <summary>
 /// ショットした球を確定し、計測、スタック、球固有効果などのショット開始処理を行う。
@@ -66,7 +66,7 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 {
 	ResetFrameTiming();
 	ResetShotRelicState(player);
-    // A new shot starts a new damage episode even for touching enemy pairs.
+    // 新しいショットでは、接触中の敵同士であっても新しいダメージ判定期間を開始する。
     for (auto* ball : GameRuntime::World().GetComponents<BallComponent>()) ball->ResetShotAbilityState();
 	for (auto* enemy : GameRuntime::World().GetComponents<EnemyBall>())
 	{
@@ -179,9 +179,9 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 				{ "remaining", m_BattleState->heavyCollisions.stackCount },
 				{ "multiplier", currentBall->status.heavyEnemyCollisionMultiplier },
 			});
-			// A successful heavy setup bridges to reflection only when that axis is
-			// actually represented in the deck. Dedicated reflection generators
-			// remain much faster than this once-per-condition grant.
+			// 重量の準備に成功した場合、反射軸が実際にデッキへ含まれているときだけ、
+			// 反射へ橋渡しする。反射専用の生成役は、この条件ごとに一回の付与よりも
+			// 引き続きはるかに速く生成できる。
 			const auto deckHasReflection = [&]()
 			{
 				for (int index = 0;
@@ -207,8 +207,8 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 		}
 		else
 		{
-			// Weaker baseline effect when this support ball has no stacks.
-			// Like the original boost, it is applied to the next shot.
+			// この支援球にスタックがない場合の、弱めの基礎効果。
+			// 元の強化と同様、次のショットに適用する。
 			RecordBalanceEvent("heavy_collision_boost_baseline_armed", {
 				{ "consumed", 0 },
 				{ "remaining", m_BattleState->heavyCollisions.stackCount },
@@ -227,8 +227,8 @@ void Game::OnPlayerShotFired(PlayerBall* player)
 				m_BattleState->pierceTraces,
 				consumeLimit,
 				pierceMinionFinisher);
-		// ConsumeStacks(state, 0) consumes all stacks in the existing API.
-		// Never call it if no trace/upgrade can use the resource.
+		// 既存 API の ConsumeStacks(state, 0) は全スタックを消費する。
+		// 軌跡や強化がリソースを使えない場合は、決して呼び出さない。
 		if (effectiveConsume > 0)
 		{
 			pierceStacksConsumedOnStart = PierceTraceRules::ConsumeStacks(

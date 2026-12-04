@@ -1,20 +1,20 @@
-#include "Component.h"
+ï»¿#include "Component.h"
 
 #include "GameObject.h"
 #include "TransformComponent.h"
 
-// ‚±‚ÌƒRƒ“ƒ|[ƒlƒ“ƒg‚ª•t‚¢‚Ä‚¢‚éGameObject‚ðŽæ“¾‚·‚é
+// ã“ã®ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆãŒä»˜ã„ã¦ã„ã‚‹GameObjectã‚’å–å¾—ã™ã‚‹
 /// <summary>
-/// ‚±‚ÌƒRƒ“ƒ|[ƒlƒ“ƒg‚ðŠ—L‚·‚éƒQ[ƒ€ƒIƒuƒWƒFƒNƒg‚ð•Ô‚·B
+/// ã“ã®ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆã‚’æ‰€æœ‰ã™ã‚‹ã‚²ãƒ¼ãƒ ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‚’è¿”ã™ã€‚
 /// </summary>
 GameObject* Component::GetGameObject() const
 {
     return m_Owner;
 }
 
-// ‚±‚ÌƒRƒ“ƒ|[ƒlƒ“ƒg‚ª•t‚¢‚Ä‚¢‚éGameObject‚ÌTransform‚ðŽæ“¾‚·‚é
+// ã“ã®ã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆãŒä»˜ã„ã¦ã„ã‚‹GameObjectã®Transformã‚’å–å¾—ã™ã‚‹
 /// <summary>
-/// Š—LƒIƒuƒWƒFƒNƒg‚©‚çƒgƒ‰ƒ“ƒXƒtƒH[ƒ€‚ðŽæ“¾‚µA–¢Š‘®‚È‚ç‹ó‚Ìƒ|ƒCƒ“ƒ^[‚ð•Ô‚·B
+/// æ‰€æœ‰ã‚ªãƒ–ã‚¸ã‚§ã‚¯ãƒˆã‹ã‚‰ãƒˆãƒ©ãƒ³ã‚¹ãƒ•ã‚©ãƒ¼ãƒ ã‚’å–å¾—ã—ã€æœªæ‰€å±žãªã‚‰ç©ºã®ãƒã‚¤ãƒ³ã‚¿ãƒ¼ã‚’è¿”ã™ã€‚
 /// </summary>
 TransformComponent* Component::GetTransform() const
 {

@@ -36,7 +36,7 @@ struct LIGHT
 {
     bool Enable;        // 使用するか否か
     bool3 Dummy;        // アライメント調整用
-    float4 Source;      // xyz: position (w=1) or ray direction (w=0)
+    float4 Source;      // xyz: 位置（w=1）または光線の方向（w=0）
     float4 Diffuse;     // 拡散反射用の光の強さ
     float4 Ambient;     // 環境光用の光の強さ
 };
@@ -55,7 +55,7 @@ float3 DirectionToLight(float3 worldPos, out float attenuation)
     }
 
     const float3 direction = normalize(Light.Source.xyz - worldPos);
-    // Relative inverse-square falloff across a surface at the same height.
+    // 同じ高さの面上での相対的な逆二乗減衰。
     attenuation = direction.y * direction.y;
     return direction;
 }

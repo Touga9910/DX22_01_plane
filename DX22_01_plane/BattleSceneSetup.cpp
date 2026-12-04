@@ -1,4 +1,4 @@
-#include "BattleSceneSetup.h"
+﻿#include "BattleSceneSetup.h"
 
 #include "BattleSceneServices.h"
 #include "Collision.h"

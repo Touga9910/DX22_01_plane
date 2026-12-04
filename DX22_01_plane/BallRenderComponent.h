@@ -10,9 +10,9 @@
 #include <memory>
 #include <vector>
 
-// Caromino: FBX (cue + balls 1-15) direct renderer.
-// Uses only Billiard Balls.FBX and its JPG/JPEG diffuse textures.
-// Existing PlayerBall/EnemyBall code and physical radii are unchanged.
+// Caromino: FBX（手球と 1〜15 番球）を直接描画する。
+// Billiard Balls.FBX と、その JPG/JPEG 拡散反射テクスチャだけを使う。
+// 既存の PlayerBall/EnemyBall のコードと物理半径は変更しない。
 class BallRenderComponent final : public Component
 {
 public:
@@ -46,7 +46,7 @@ public:
     /// <summary>
     /// 描画モデルに割り当てられたビリヤードボール番号を返す。
     /// </summary>
-    int GetBilliardNumber() const { return m_BilliardNumber; } // 0: cue, 1-15: enemies
+    int GetBilliardNumber() const { return m_BilliardNumber; } // 0: 手球、1〜15: 敵
 
 private:
     bool TryLoadBilliardFBX(const char* path, int ballNumber);

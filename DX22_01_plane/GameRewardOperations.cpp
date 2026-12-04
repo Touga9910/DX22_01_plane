@@ -41,7 +41,7 @@ int Game::GetClearRewardUpgradeCost(int ballIndex) const
 	return -1;
 }
 
-// Clear Reward Upgradeを適用する。
+// クリア報酬による強化を適用する。
 
 /// <summary>
 /// クリア報酬で指定の球を強化し、支払った費用を呼び出し元に返す。
@@ -75,7 +75,7 @@ bool Game::ApplyClearRewardUpgrade(
 	return true;
 }
 
-// Rest Upgrade Ball の処理を実行する。
+// 休憩所で球を強化する処理を実行する。
 
 /// <summary>
 /// 基本報酬と撃破時に確定した敵別報酬から、クリア時の獲得金を計算する。
@@ -89,7 +89,7 @@ int Game::CalculateStageRewardMoney() const
 		static_cast<std::int64_t>((std::numeric_limits<int>::max)())));
 }
 
-// Collect Stage Reward Money の処理を実行する。
+// ステージ報酬の獲得金を受け取る処理を実行する。
 
 /// <summary>
 /// ステージ報酬の獲得金を一度だけ加算し、取得前後の所持金を記録する。

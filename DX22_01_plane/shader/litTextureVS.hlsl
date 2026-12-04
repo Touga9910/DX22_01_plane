@@ -15,7 +15,7 @@ PS_IN main(in VS_IN input)
     output.pos = mul(input.pos, wvp);
     const float3 worldPos = mul(input.pos, World).xyz;
 #ifdef FELT_SHADOWS
-    // The felt has long triangles. Evaluate the lamp in the pixel shader.
+    // ラシャには細長い三角形があるため、ピクセルシェーダーで照明を計算する。
     output.worldPos = worldPos;
     output.col.rgb = input.col.rgb;
 #else

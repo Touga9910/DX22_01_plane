@@ -1,6 +1,6 @@
-#pragma once
+﻿#pragma once
 
-// Validated battle progression requests used outside the Game implementation.
+// Game の実装外から使う、検証済みの戦闘進行要求.
 class GameBattleCommands final
 {
 public:

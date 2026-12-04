@@ -126,7 +126,7 @@ namespace
             std::ofstream file("logs/window_placement.jsonl",std::ios::binary|std::ios::app);
             if (file) file << row.dump() << '\n';
         }
-        catch (...) {} // Diagnostics must not change launch or display behavior.
+        catch (...) {} // 診断によって起動や表示の挙動を変えてはならない。
         SetLastError(previousError);
     }
 
@@ -140,8 +140,8 @@ namespace
         if (!GetWindowRect(window, &trace.windowBefore)) return false;
         const HMONITOR monitorBefore = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
         trace.failedStage = "query_context";
-        // The same HWND supplies a logical/physical rect pair. Work-area
-        // corners can be outside that HWND, where the point API may fail.
+        // 同じ HWND から論理座標と物理座標の矩形の組を取得する。作業領域の
+        // 隅はその HWND の外にあり得るため、点を扱う API が失敗することがある。
         const auto previous = SetThreadDpiAwarenessContext(
             DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
         if (previous == nullptr) return false;

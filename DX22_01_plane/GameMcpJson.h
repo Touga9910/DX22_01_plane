@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "json/json_fwd.hpp"
 #include <SimpleMath.h>
@@ -12,7 +12,7 @@ struct PlayerBallData;
 enum class RunCombatMode;
 enum class StageType;
 
-// Wire-format helpers and historical protocol constants shared by MCP domains.
+// MCP の各領域で共有する、通信形式の補助処理と従来のプロトコル定数。
 namespace GameMcpJson
 {
 	inline constexpr int kShopRemoveCost = 15;

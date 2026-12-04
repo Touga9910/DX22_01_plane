@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BattleHandLayout.h"
 #include "BattleViewportLayout.h"
@@ -9,8 +9,8 @@
 #include <cfloat>
 #include <vector>
 
-// UI geometry only: the callers supply their current hand state and the same
-// measured ready-panel rectangle they draw. No Game, camera or renderer state.
+// UI の形状だけを扱う。呼び出し側が現在の手札状態と、描画に使った
+// 準備パネルの実測矩形を渡す。Game、カメラ、描画器の状態は持たない。
 namespace BattleHudReservations
 {
     struct FloatingFeedbackPlacement
@@ -58,7 +58,7 @@ namespace BattleHudReservations
                 result = {candidate, rectangle, false};
             }
         };
-        // Preserve the existing local offsets and target-following preference.
+        // 既存の局所オフセットと対象追従の優先設定を保持する。
         const std::array<ImVec2, 24> offsets = {
             ImVec2(0,0), ImVec2(-34,-26), ImVec2(34,-26), ImVec2(-62,-10), ImVec2(62,-10),
             ImVec2(-42,28), ImVec2(42,28), ImVec2(0,46), ImVec2(-78,34), ImVec2(78,34),
@@ -78,8 +78,8 @@ namespace BattleHudReservations
                 (offset.x * offset.x + offset.y * offset.y) * distanceWeight);
         }
         if (!result.hidden) return result;
-        // A returning hand or earlier labels can cover every local candidate.
-        // Their exposed edges provide space without covering controls or text.
+        // 戻ってくる手札や先に配置したラベルが、局所候補を全て覆う場合がある。
+        // それらの露出した端を使えば、操作部品や文字を覆わずに場所を確保できる。
         for (const auto& region : protectedHud)
         for (float x : {preferred.x, region.x - textSize.x - padding.x - 2.0f,
                        region.z + padding.x + 2.0f})

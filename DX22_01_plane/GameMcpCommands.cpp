@@ -1,4 +1,4 @@
-#include "GameMcpCommands.h"
+﻿#include "GameMcpCommands.h"
 #include "Game.h"
 #include "GameRunDefaults.h"
 #include "GameBalanceRuntime.h"

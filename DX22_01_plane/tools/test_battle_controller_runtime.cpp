@@ -122,15 +122,15 @@ namespace
         stage.combatMode = CombatMode::Legacy;
         controller.BeginStage(stage);
         controller.StartBattle();
-        assert(!controller.AreAllEnemiesDefeated()); // Empty while loading.
-        // EnemyBall has emitted its once-only defeat; the pocket removed its object.
+        assert(!controller.AreAllEnemiesDefeated()); // 読み込み中は空.
+        // EnemyBallが一度限りの撃破を通知し、ポケットがそのオブジェクトを除去した.
         controller.NotifyEnemyDefeated(7);
         controller.NotifyEnemyPocketDefeated();
         assert(controller.GetDefeatedEnemyRewardMoney() == 7);
         assert(controller.AreAllEnemiesDefeated());
         controller.Update();
         assert(controller.GetResult() == BattleResult::Victory);
-        // No EnemyBall remains, but the pocketed enemy still pays at clear.
+        // EnemyBallが残っていなくても、ポケットへ入った敵の報酬はクリア時に支払う.
         assert(controller.GetDefeatedEnemyRewardMoney() == 7);
         RunController run;
         run.Status().money = 0;
@@ -142,8 +142,8 @@ namespace
         assert(controller.ConsumeResult() == BattleResult::Victory);
         assert(controller.ConsumeResult() == BattleResult::None);
 
-        // Both entering another battle and restoring its start checkpoint
-        // rebuild the arena via BeginStage; neither inherits earned rewards.
+        // 別の戦闘への移行時も、開始チェックポイントの復元時も、.
+        // BeginStageで盤面を再構築し、獲得済み報酬を引き継がない.
         controller.BeginStage(stage);
         controller.StartBattle();
         assert(controller.GetDefeatedEnemyRewardMoney() == 0);

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BalanceAutoPlayer.h"
 #include "BalanceValidationController.h"
@@ -67,8 +67,8 @@ struct GameBalanceReadSnapshot final
 	int clearedStageCount = 0;
 };
 
-// Private implementation state for balance validation, automation, and scaling.
-// Keep frequently changed concrete types out of Game.h consumers.
+// バランス検証、自動化、補正のための非公開の実装状態。
+// 頻繁に変わる具体的な型を、Game.h の利用側から切り離す。
 class GameBalanceRuntime final
 {
 public:

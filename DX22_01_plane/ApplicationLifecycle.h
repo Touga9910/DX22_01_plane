@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 
 #include <Windows.h>
 
-// Observes a few application events without participating in window/message
-// handling. File failures are ignored and the caller's last-error value is kept.
+// ウィンドウやメッセージの処理には関与せず、いくつかのアプリイベントを監視する。
+// ファイル処理の失敗は無視し、呼び出し側の最終エラー値を保持する。
 namespace ApplicationLifecycle
 {
     void SetHiddenWindowMode(bool hidden) noexcept;

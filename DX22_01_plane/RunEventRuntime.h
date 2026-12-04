@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "RunEventView.h"
 
@@ -13,7 +13,7 @@ class RunMap;
 struct RunMapNode;
 struct PlayerRunStatus;
 
-// The UI, MCP and tests share the same offer validation and effect execution.
+// UI、MCP、テストで、提示内容の検証と効果の実行を共用する。
 namespace RunEvents
 {
 enum class Effect { Leave, Upgrade, Heal, Acquire, Remove, Trade, Money, Gamble };

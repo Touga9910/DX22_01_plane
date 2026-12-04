@@ -41,9 +41,9 @@ def verify_fresh_profile(label):
         assert progression["highest_unlocked_ascension"] == 0
         assert len(progression["ascension_rules"]) == 11
         assert not any(item["unlocked"] for item in progression["achievements"])
-		# The isolated fixture deliberately uses the archived five-ball data set.
-		# New code must remain compatible with it, so only its two always-unlocked
-		# definitions appear in the catalog.
+		# この隔離テストでは、過去の5球種データを意図的に使用する。
+		# 新しいコードも互換性を保つ必要があるため、常時解放済みの
+		# 2つの定義だけがカタログへ表示される。
         assert [item["definition_id"] for item in state["catalog_balls"]] == [
 			"player_standard", "player_heavy"]
         ball_unlocks = {item["definition_id"]: item["unlocked"]

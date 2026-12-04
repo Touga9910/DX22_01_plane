@@ -1,5 +1,5 @@
-//================================
-// Õ“Ë”»’è‚ÆŠô‰½ŒvZ‚ÌÀ‘•iƒo[ƒWƒ‡ƒ“1.0j
+ï»¿//================================
+// è¡çªåˆ¤å®šã¨å¹¾ä½•è¨ˆç®—ã®å®Ÿè£…ï¼ˆãƒãƒ¼ã‚¸ãƒ§ãƒ³1.0ï¼‰
 //================================
 #include "Collision.h"
 #include <algorithm>
@@ -9,12 +9,12 @@ using namespace DirectX::SimpleMath;
 namespace Collision
 {
 	/// <summary>
-	/// –³ŒÀ’¼ü‚ª•½–Ê‚ÆŒğ·‚·‚é‚©A•½–Êã‚É‚ ‚é‚©‚ğ”»’è‚·‚éB
+	/// ç„¡é™ç›´ç·šãŒå¹³é¢ã¨äº¤å·®ã™ã‚‹ã‹ã€å¹³é¢ä¸Šã«ã‚ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Line& line, const Plane& plane)
 	{
-		//–³ŒÀ‚Ìü‚ª–³ŒÀ‚Ì•½–Ê‚É‚Ô‚Â‚©‚ç‚È‚¢‚Ì‚Íü‚Æ•½–Ê‚ª•½s‚È‚Ì‚İB
-		//ü‚Ì•ûŒüƒxƒNƒgƒ‹‚Æ•½–Ê‚Ì–@üƒxƒNƒgƒ‹‚ª‚’¼(¨“àÏ‚ª0)‚©‚Ç‚¤‚©‚ğƒ`ƒFƒbƒN‚·‚é
+		//ç„¡é™ã®ç·šãŒç„¡é™ã®å¹³é¢ã«ã¶ã¤ã‹ã‚‰ãªã„ã®ã¯ç·šã¨å¹³é¢ãŒå¹³è¡Œãªæ™‚ã®ã¿ã€‚
+		//ç·šã®æ–¹å‘ãƒ™ã‚¯ãƒˆãƒ«ã¨å¹³é¢ã®æ³•ç·šãƒ™ã‚¯ãƒˆãƒ«ãŒå‚ç›´(â†’å†…ç©ãŒ0)ã‹ã©ã†ã‹ã‚’ãƒã‚§ãƒƒã‚¯ã™ã‚‹
 		if (Dot((plane.point - line.point), plane.normal) == 0 || Dot(line.vec, plane.normal) != 0)
 		{
 			return true;
@@ -23,7 +23,7 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// ü•ª‚Ì—¼’[‚ª•½–Ê‚Ì”½‘Î‘¤‚É‚ ‚é‚©A­‚È‚­‚Æ‚àˆê’[‚ª•½–Êã‚É‚ ‚é‚©‚ğ”»’è‚·‚éB
+	/// ç·šåˆ†ã®ä¸¡ç«¯ãŒå¹³é¢ã®åå¯¾å´ã«ã‚ã‚‹ã‹ã€å°‘ãªãã¨ã‚‚ä¸€ç«¯ãŒå¹³é¢ä¸Šã«ã‚ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Segment& segment, const Plane& plane)
 	{
@@ -35,7 +35,7 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// –³ŒÀ’¼ü‚ÆOŠpŒ`‚ªŒğ·‚·‚é‚©‚ğ”»’è‚·‚éB
+	/// ç„¡é™ç›´ç·šã¨ä¸‰è§’å½¢ãŒäº¤å·®ã™ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Line& line, const Polygon& polygon)
 	{
@@ -43,30 +43,30 @@ namespace Collision
 		return CheckHit(line, polygon, p);
 	}
 	/// <summary>
-	/// –³ŒÀ’¼ü‚ÆOŠpŒ`‚ªŒğ·‚·‚é‚©‚ğ”»’è‚µAŒğ“_‚ğo—Í‚·‚éB
+	/// ç„¡é™ç›´ç·šã¨ä¸‰è§’å½¢ãŒäº¤å·®ã™ã‚‹ã‹ã‚’åˆ¤å®šã—ã€äº¤ç‚¹ã‚’å‡ºåŠ›ã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Line& line, const Polygon& polygon, DirectX::SimpleMath::Vector3& contact)
 	{
-		// OŠpŒ`‚Ì–@ü‚ğŒvZ
+		// ä¸‰è§’å½¢ã®æ³•ç·šã‚’è¨ˆç®—
 		Vector3 normal = GetNormal(polygon);
 
-		// ’¼ü‚ªOŠpŒ`‚Ì•½–Ê‚Æ•½s‚©Šm”F‚·‚é
+		// ç›´ç·šãŒä¸‰è§’å½¢ã®å¹³é¢ã¨å¹³è¡Œã‹ç¢ºèªã™ã‚‹
 		float denom = Dot(normal, line.vec);
 		if (fabs(denom) < 1e-6f) {
-			return false; // Œğ·‚È‚µ
+			return false; // äº¤å·®ãªã—
 		}
 
-		// üã‚ÌŒğ“_‚ğŒvZ
+		// ç·šä¸Šã®äº¤ç‚¹ã‚’è¨ˆç®—
 		float d = Dot(normal, polygon.p0);
 		float t = (d - Dot(normal, line.point)) / denom;
 		contact = line.point + t * line.vec;
 
-		// OŠpŒ`“à‚ÉŒğ“_‚ª‚ ‚é‚©‚ğ”»’è
+		// ä¸‰è§’å½¢å†…ã«äº¤ç‚¹ãŒã‚ã‚‹ã‹ã‚’åˆ¤å®š
 		return PointInTriangle(contact, polygon);
 	}
 
 	/// <summary>
-	/// ü•ª‚ÆOŠpŒ`‚ªŒğ·‚·‚é‚©‚ğ”»’è‚·‚éB
+	/// ç·šåˆ†ã¨ä¸‰è§’å½¢ãŒäº¤å·®ã™ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Segment& segment, const Polygon& polygon)
 	{
@@ -74,7 +74,7 @@ namespace Collision
 		return CheckHit(segment, polygon, p);
 	}
 	/// <summary>
-	/// ü•ª‚ÆOŠpŒ`‚ªŒğ·‚·‚é‚©‚ğ”»’è‚µAŒğ“_‚ğo—Í‚·‚éB
+	/// ç·šåˆ†ã¨ä¸‰è§’å½¢ãŒäº¤å·®ã™ã‚‹ã‹ã‚’åˆ¤å®šã—ã€äº¤ç‚¹ã‚’å‡ºåŠ›ã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Segment& segment, const Polygon& polygon, Vector3& contact)
 	{
@@ -82,15 +82,15 @@ namespace Collision
 
 		if (CheckHit(segment, plane))
 		{
-			// ü•ª‚Æ•½–Ê‚ÌŒğ“_ˆÊ’u‚ğŒvZ
+			// ç·šåˆ†ã¨å¹³é¢ã®äº¤ç‚¹ä½ç½®ã‚’è¨ˆç®—
 			float denom = plane.normal.Dot(segment.end - segment.start);
 			float t = plane.normal.Dot(plane.point - segment.start) / denom;
 
-			// t‚ª0‚©‚ç1‚Ì”ÍˆÍ“à‚Å‚ ‚ê‚Îü•ª‚Æ•½–Ê‚ªŒğ·‚·‚é
+			// tãŒ0ã‹ã‚‰1ã®ç¯„å›²å†…ã§ã‚ã‚Œã°ç·šåˆ†ã¨å¹³é¢ãŒäº¤å·®ã™ã‚‹
 			if (t >= 0.0f && t <= 1.0f) {
-				contact = segment.start + t * (segment.end - segment.start); // Œğ“_‚ğŒvZ
+				contact = segment.start + t * (segment.end - segment.start); // äº¤ç‚¹ã‚’è¨ˆç®—
 
-				//Œğ“_‚ªOŠpŒ`ƒ|ƒŠƒSƒ“‚Ì“à‘¤‚É‚ ‚é‚©”»’è
+				//äº¤ç‚¹ãŒä¸‰è§’å½¢ãƒãƒªã‚´ãƒ³ã®å†…å´ã«ã‚ã‚‹ã‹åˆ¤å®š
 				return PointInTriangle(contact, polygon);
 			}
 		}
@@ -99,19 +99,19 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// ‹…‘Ì‚Ì’†S‚©‚ç•½–Ê‚Ü‚Å‚Ì‹——£‚Æ”¼Œa‚ğ”äŠr‚µAÚG‚Ü‚½‚ÍŒğ·‚ğ”»’è‚·‚éB
+	/// çƒä½“ã®ä¸­å¿ƒã‹ã‚‰å¹³é¢ã¾ã§ã®è·é›¢ã¨åŠå¾„ã‚’æ¯”è¼ƒã—ã€æ¥è§¦ã¾ãŸã¯äº¤å·®ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Sphere& sphere, const Plane& plane)
 	{
-		// ‹…‘Ì‚Ì’†S‚©‚ç•½–Ê‚Ö‚Ì‹——£‚ğŒvZ
+		// çƒä½“ã®ä¸­å¿ƒã‹ã‚‰å¹³é¢ã¸ã®è·é›¢ã‚’è¨ˆç®—
 		float distance = DistancePointToPlane(sphere.center, plane);
 
-		// ‹…‘Ì‚Ì”¼ŒaˆÈ“à‚È‚çÕ“Ë
+		// çƒä½“ã®åŠå¾„ä»¥å†…ãªã‚‰è¡çª
 		return (distance <= sphere.radius);
 	}
 
 	/// <summary>
-	/// ‹…‘Ì‚ÆOŠpŒ`‚ªÚG‚Ü‚½‚ÍŒğ·‚·‚é‚©‚ğ”»’è‚·‚éB
+	/// çƒä½“ã¨ä¸‰è§’å½¢ãŒæ¥è§¦ã¾ãŸã¯äº¤å·®ã™ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Sphere& sphere, const Polygon& polygon)
 	{
@@ -119,28 +119,28 @@ namespace Collision
 		return CheckHit(sphere, polygon, p);
 	}
 	/// <summary>
-	/// ‹…‘Ì‚ÆOŠpŒ`‚ÌÚG‚ğ–Ê‚Æ•Ó‚É‚Â‚¢‚Ä’²‚×AÚG“_‚ğo—Í‚·‚éB
+	/// çƒä½“ã¨ä¸‰è§’å½¢ã®æ¥è§¦ã‚’é¢ã¨è¾ºã«ã¤ã„ã¦èª¿ã¹ã€æ¥è§¦ç‚¹ã‚’å‡ºåŠ›ã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(const Sphere& sphere, const Polygon& polygon, Vector3& contact)
 	{
 		Plane plane(polygon.p0, GetNormal(polygon));
 
-		// ‹…‘Ì‚Ì’†S‚©‚ç•½–Ê‚Ö‚Ì‹——£‚ğŒvZ
+		// çƒä½“ã®ä¸­å¿ƒã‹ã‚‰å¹³é¢ã¸ã®è·é›¢ã‚’è¨ˆç®—
 		float distance = DistancePointToPlane(sphere.center, plane);
 
-		// ‹…‘Ì‚Ì”¼ŒaˆÈ“à‚È‚ç
+		// çƒä½“ã®åŠå¾„ä»¥å†…ãªã‚‰
 		if (distance <= sphere.radius)
 		{
-			//ü•ª‚Æ•½–Ê‚ÌŒğ“_‚ğŒvZ
+			//ç·šåˆ†ã¨å¹³é¢ã®äº¤ç‚¹ã‚’è¨ˆç®—
 			contact = ProjectPointToPlane(sphere.center, plane);
 
-			//Œğ“_‚ªOŠpŒ`ƒ|ƒŠƒSƒ“‚Ì“à‘¤‚É‚ ‚é‚©”»’è
+			//äº¤ç‚¹ãŒä¸‰è§’å½¢ãƒãƒªã‚´ãƒ³ã®å†…å´ã«ã‚ã‚‹ã‹åˆ¤å®š
 			if (PointInTriangle(contact, polygon))
 			{
 				return true;
 			}
 
-			//Œğ“_‚ªOŠpŒ`ƒ|ƒŠƒSƒ“‚ÌŠO‘¤‚È‚çŠe•Ó‚Æ‚Ì‹——£‚ğŒvZ
+			//äº¤ç‚¹ãŒä¸‰è§’å½¢ãƒãƒªã‚´ãƒ³ã®å¤–å´ãªã‚‰å„è¾ºã¨ã®è·é›¢ã‚’è¨ˆç®—
 			if (DistancePointToSegment(sphere.center, { polygon.p0 , polygon.p1 }, contact) <= sphere.radius)
 			{
 				return true;
@@ -161,7 +161,7 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// 2‚Â‚Ì‹…‘Ì‚Ì“à•”‚ªd‚È‚é‚©‚ğ”»’è‚·‚éB
+	/// 2ã¤ã®çƒä½“ã®å†…éƒ¨ãŒé‡ãªã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(Sphere sphere1, Sphere sphere2)
 	{
@@ -169,7 +169,7 @@ namespace Collision
 		return CheckHit(sphere1, sphere2, p);
 	}
 	/// <summary>
-	/// 2‚Â‚Ì‹…‘Ì‚Ì“à•”‚ªd‚È‚é‚©‚ğ”»’è‚µA‘æ2‚Ì‹…‘Ì‚Ì•\–Ê‚ÉÚG“_‚ğ‹‚ß‚éB
+	/// 2ã¤ã®çƒä½“ã®å†…éƒ¨ãŒé‡ãªã‚‹ã‹ã‚’åˆ¤å®šã—ã€ç¬¬2ã®çƒä½“ã®è¡¨é¢ã«æ¥è§¦ç‚¹ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(Sphere sphere1, Sphere sphere2, Vector3& contact)
 	{
@@ -177,7 +177,7 @@ namespace Collision
 		float r2 = (sphere1.radius + sphere2.radius) * (sphere1.radius + sphere2.radius);
 		if (r2 > len2) {
 
-			// ÚG“_‚ğŒvZ ¦sphere1‚ªsphere2‚ÉŒã‚©‚ç‚Ô‚Â‚©‚Á‚Ä—ˆ‚½‚Æ‚µ‚Ä‚¢‚é
+			// æ¥è§¦ç‚¹ã‚’è¨ˆç®— â€»sphere1ãŒsphere2ã«å¾Œã‹ã‚‰ã¶ã¤ã‹ã£ã¦æ¥ãŸã¨ã—ã¦ã„ã‚‹
 			Vector3 v = (sphere1.center - sphere2.center);
 			v.Normalize();
 			contact = sphere2.center + v * sphere2.radius;
@@ -188,11 +188,11 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// Še²‚Ì‹æŠÔ‚ğ”äŠr‚µA2‚Â‚Ì²•½s‹«ŠEƒ{ƒbƒNƒX‚ªd‚È‚é‚©Ú‚µ‚Ä‚¢‚é‚©‚ğ”»’è‚·‚éB
+	/// å„è»¸ã®åŒºé–“ã‚’æ¯”è¼ƒã—ã€2ã¤ã®è»¸å¹³è¡Œå¢ƒç•Œãƒœãƒƒã‚¯ã‚¹ãŒé‡ãªã‚‹ã‹æ¥ã—ã¦ã„ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool CheckHit(AABB p1, AABB p2) {
 
-		// XÀ•W
+		// Xåº§æ¨™
 		if (p1.max.x < p2.min.x) {
 			return false;
 		}
@@ -201,7 +201,7 @@ namespace Collision
 			return false;
 		}
 
-		// YÀ•W
+		// Yåº§æ¨™
 		if (p1.max.y < p2.min.y) {
 			return false;
 		}
@@ -210,7 +210,7 @@ namespace Collision
 			return false;
 		}
 
-		// ZÀ•W
+		// Zåº§æ¨™
 		if (p1.max.z < p2.min.z) {
 			return false;
 		}
@@ -231,7 +231,7 @@ namespace Collision
 
 
 	/// <summary>
-	/// 2‚Â‚ÌƒxƒNƒgƒ‹‚Ì“àÏ‚ğ¬•ª‚ÌÏ‚Ì˜a‚Æ‚µ‚Ä‹‚ß‚éB
+	/// 2ã¤ã®ãƒ™ã‚¯ãƒˆãƒ«ã®å†…ç©ã‚’æˆåˆ†ã®ç©ã®å’Œã¨ã—ã¦æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	float Dot(const Vector3& v1, const Vector3& v2)
 	{
@@ -239,64 +239,64 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// 2‚Â‚ÌƒxƒNƒgƒ‹‚ÌŠOÏ‚ğ‹‚ß‚éB
+	/// 2ã¤ã®ãƒ™ã‚¯ãƒˆãƒ«ã®å¤–ç©ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	Vector3 Cross(const Vector3& v1, const Vector3& v2)
 	{
 		return Vector3(
-			v1.y * v2.z - v1.z * v2.y,	// x¬•ª
-			v1.z * v2.x - v1.x * v2.z,	// y¬•ª
-			v1.x * v2.y - v1.y * v2.x);	// z¬•ª
+			v1.y * v2.z - v1.z * v2.y,	// xæˆåˆ†
+			v1.z * v2.x - v1.x * v2.z,	// yæˆåˆ†
+			v1.x * v2.y - v1.y * v2.x);	// zæˆåˆ†
 	}
 
 	/// <summary>
-	/// “_‚ğü•ª‚ÉË‰e‚µAü•ªã‚ÅÅ‚à‹ß‚¢“_‚ğ•Ô‚·B
+	/// ç‚¹ã‚’ç·šåˆ†ã«å°„å½±ã—ã€ç·šåˆ†ä¸Šã§æœ€ã‚‚è¿‘ã„ç‚¹ã‚’è¿”ã™ã€‚
 	/// </summary>
 	Vector3 ClosestPointOnSegment(const Vector3& point, const Segment& segment)
 	{
-		// ü•ª‚ÌƒxƒNƒgƒ‹‚ğŒvZiI“_ - n“_j
+		// ç·šåˆ†ã®ãƒ™ã‚¯ãƒˆãƒ«ã‚’è¨ˆç®—ï¼ˆçµ‚ç‚¹ - å§‹ç‚¹ï¼‰
 		Vector3 vec = segment.end - segment.start;
 
-		// ü•ª‚Ì’·‚³‚Ì•½•û‚ğŒvZiƒxƒNƒgƒ‹‚Ì‘å‚«‚³‚Ì2æj
+		// ç·šåˆ†ã®é•·ã•ã®å¹³æ–¹ã‚’è¨ˆç®—ï¼ˆãƒ™ã‚¯ãƒˆãƒ«ã®å¤§ãã•ã®2ä¹—ï¼‰
 		double r2 = vec.x * vec.x + vec.y * vec.y + vec.z * vec.z;
 
-		// “_‚©‚çü•ª‚Ìn“_‚Ü‚Å‚ÌƒxƒNƒgƒ‹‚Æ‚Ì“àÏ‚ğŒvZ
+		// ç‚¹ã‹ã‚‰ç·šåˆ†ã®å§‹ç‚¹ã¾ã§ã®ãƒ™ã‚¯ãƒˆãƒ«ã¨ã®å†…ç©ã‚’è¨ˆç®—
 		double tt = -Dot(vec, (segment.start - point));
 
-		// “_‚ªn“_‚æ‚è‚àü•ª‚ÌŠO‘¤
+		// ç‚¹ãŒå§‹ç‚¹ã‚ˆã‚Šã‚‚ç·šåˆ†ã®å¤–å´
 		if (tt < 0)
 		{
-			// n“_‚ªÅ‹ßÚ“_‚É‚È‚é
+			// å§‹ç‚¹ãŒæœ€è¿‘æ¥ç‚¹ã«ãªã‚‹
 			return segment.start;
 		}
-		// “_‚ªI“_‚æ‚è‚àü•ª‚ÌŠO‘¤‚Ìê‡
+		// ç‚¹ãŒçµ‚ç‚¹ã‚ˆã‚Šã‚‚ç·šåˆ†ã®å¤–å´ã®å ´åˆ
 		else if (tt > r2)
 		{
-			// I“_‚ªÅ‹ßÚ“_‚É‚È‚é
+			// çµ‚ç‚¹ãŒæœ€è¿‘æ¥ç‚¹ã«ãªã‚‹
 			return segment.end;
 		}
-		// “_‚ªü•ª‚Ìã‚É“Š‰e‚³‚ê‚éê‡Aü•ªã‚ÌÅ’Z‹——£‚ğŒvZ
+		// ç‚¹ãŒç·šåˆ†ã®ä¸Šã«æŠ•å½±ã•ã‚Œã‚‹å ´åˆã€ç·šåˆ†ä¸Šã®æœ€çŸ­è·é›¢ã‚’è¨ˆç®—
 		else
 		{
-			Vector3 ab = segment.end - segment.start; // ü•ª‚ÌƒxƒNƒgƒ‹
-			float lengthSq = ab.LengthSquared(); // ü•ª‚Ì’·‚³‚Ì“ñæ
+			Vector3 ab = segment.end - segment.start; // ç·šåˆ†ã®ãƒ™ã‚¯ãƒˆãƒ«
+			float lengthSq = ab.LengthSquared(); // ç·šåˆ†ã®é•·ã•ã®äºŒä¹—
 
-			// ü•ª‚ª‘Ş‰»i—¼’[‚ª“¯‚¶“_j‚µ‚Ä‚¢‚éê‡
+			// ç·šåˆ†ãŒé€€åŒ–ï¼ˆä¸¡ç«¯ãŒåŒã˜ç‚¹ï¼‰ã—ã¦ã„ã‚‹å ´åˆ
 			if (lengthSq == 0.0f) {
-				return segment.start; // ü•ª‚Ì’[“_‚ğ•Ô‚·
+				return segment.start; // ç·šåˆ†ã®ç«¯ç‚¹ã‚’è¿”ã™
 			}
 
-			// “_‚ªü•ªã‚É“Š‰e‚³‚ê‚éˆÊ’u‚ğŒvZi0 <= t <= 1 ‚Ì”ÍˆÍj
+			// ç‚¹ãŒç·šåˆ†ä¸Šã«æŠ•å½±ã•ã‚Œã‚‹ä½ç½®ã‚’è¨ˆç®—ï¼ˆ0 <= t <= 1 ã®ç¯„å›²ï¼‰
 			float t = (point - segment.start).Dot(ab) / lengthSq;
 			t = std::clamp(t, 0.0f, 1.0f);
 
-			// ü•ªã‚ÌÅ‹ßÚ“_‚ğ•Ô‚·
+			// ç·šåˆ†ä¸Šã®æœ€è¿‘æ¥ç‚¹ã‚’è¿”ã™
 			return (segment.start + t * ab);
 		}
 	}
 
 	/// <summary>
-	/// “_‚©‚çü•ªã‚ÌÅ‹ßÚ“_‚Ü‚Å‚Ì‹——£‚Ì“ñæ‚ğ•Ô‚·B
+	/// ç‚¹ã‹ã‚‰ç·šåˆ†ä¸Šã®æœ€è¿‘æ¥ç‚¹ã¾ã§ã®è·é›¢ã®äºŒä¹—ã‚’è¿”ã™ã€‚
 	/// </summary>
 	float DistanceSquaredPointToSegment(const Vector3& point, const Segment& segment)
 	{
@@ -304,7 +304,7 @@ namespace Collision
 		return DistanceSquaredPointToSegment(point, segment, p);
 	}
 	/// <summary>
-	/// ü•ªã‚ÌÅ‹ßÚ“_‚ğo—Í‚µAw’è‚µ‚½“_‚Æ‚Ì‹——£‚Ì“ñæ‚ğ•Ô‚·B
+	/// ç·šåˆ†ä¸Šã®æœ€è¿‘æ¥ç‚¹ã‚’å‡ºåŠ›ã—ã€æŒ‡å®šã—ãŸç‚¹ã¨ã®è·é›¢ã®äºŒä¹—ã‚’è¿”ã™ã€‚
 	/// </summary>
 	float DistanceSquaredPointToSegment(const Vector3& point, const Segment& segment, Vector3& contact)
 	{
@@ -314,7 +314,7 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// “_‚©‚çü•ªã‚ÌÅ‹ßÚ“_‚Ü‚Å‚Ì‹——£‚ğ•Ô‚·B
+	/// ç‚¹ã‹ã‚‰ç·šåˆ†ä¸Šã®æœ€è¿‘æ¥ç‚¹ã¾ã§ã®è·é›¢ã‚’è¿”ã™ã€‚
 	/// </summary>
 	float DistancePointToSegment(const Vector3& point, const Segment& segment)
 	{
@@ -322,7 +322,7 @@ namespace Collision
 		return DistancePointToSegment(point, segment, p);
 	}
 	/// <summary>
-	/// ü•ªã‚ÌÅ‹ßÚ“_‚ğo—Í‚µAw’è‚µ‚½“_‚Æ‚Ì‹——£‚ğ•Ô‚·B
+	/// ç·šåˆ†ä¸Šã®æœ€è¿‘æ¥ç‚¹ã‚’å‡ºåŠ›ã—ã€æŒ‡å®šã—ãŸç‚¹ã¨ã®è·é›¢ã‚’è¿”ã™ã€‚
 	/// </summary>
 	float DistancePointToSegment(const Vector3& point, const Segment& segment, Vector3& contact)
 	{
@@ -332,7 +332,7 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// “_‚©‚ç•½–Ê‚Ü‚Å‚Ì‹——£‚ğ‹‚ß‚éB
+	/// ç‚¹ã‹ã‚‰å¹³é¢ã¾ã§ã®è·é›¢ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	float DistancePointToPlane(const Vector3& point, const Plane& plane)
 	{
@@ -340,68 +340,68 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// “_‚ğ•½–Ê‚É‚’¼‚ÉË‰e‚µ‚½ˆÊ’u‚ğ‹‚ß‚éB
+	/// ç‚¹ã‚’å¹³é¢ã«å‚ç›´ã«å°„å½±ã—ãŸä½ç½®ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	Vector3 ProjectPointToPlane(const Vector3& point, const Plane& plane)
 	{
 		double t = -Dot((point - plane.point), plane.normal) / Dot(plane.normal, plane.normal);
 
-		// Œğ“_‚ÌÀ•W‚ğŒvZ
+		// äº¤ç‚¹ã®åº§æ¨™ã‚’è¨ˆç®—
 		return  point + (plane.normal * (float)t);
 	}
 
 	/// <summary>
-	/// Še•Ó‚Æ“_‚Æ‚ÌŠOÏ‚ğ”äŠr‚µA“_‚ªOŠpŒ`‚Ì“à‘¤‚É‚ ‚é‚©‚ğ”»’è‚·‚éB
+	/// å„è¾ºã¨ç‚¹ã¨ã®å¤–ç©ã‚’æ¯”è¼ƒã—ã€ç‚¹ãŒä¸‰è§’å½¢ã®å†…å´ã«ã‚ã‚‹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
 	bool PointInTriangle(const Vector3& point, const Polygon& polygon)
 	{
-		// 3•Ó‚ÌƒxƒNƒgƒ‹
+		// 3è¾ºã®ãƒ™ã‚¯ãƒˆãƒ«
 		Vector3 ab = polygon.p1 - polygon.p0;
 		Vector3 bc = polygon.p2 - polygon.p1;
 		Vector3 ca = polygon.p0 - polygon.p2;
 
-		// “à•”‚Ì“_‚Æ‚ÌƒxƒNƒgƒ‹
+		// å†…éƒ¨ã®ç‚¹ã¨ã®ãƒ™ã‚¯ãƒˆãƒ«
 		Vector3 ap = point - polygon.p0;
 		Vector3 bp = point - polygon.p1;
 		Vector3 cp = point - polygon.p2;
 
-		// 3•Ó‚Æ“à•”‚Ì“_‚Æ‚Ì–@üƒxƒNƒgƒ‹
+		// 3è¾ºã¨å†…éƒ¨ã®ç‚¹ã¨ã®æ³•ç·šãƒ™ã‚¯ãƒˆãƒ«
 		Vector3	n1 = Cross(ab, ap);
 		Vector3	n2 = Cross(bc, bp);
 		Vector3	n3 = Cross(ca, cp);
 
-		// OŠpŒ`‚Ì–@üƒxƒNƒgƒ‹
+		// ä¸‰è§’å½¢ã®æ³•ç·šãƒ™ã‚¯ãƒˆãƒ«
 		Vector3	normal = Cross(ab, bc);
 
 		float dot = n1.Dot(normal);
-		if (dot < 0) return false; // ˆ×‚·Šp“x‚ª“İŠp
+		if (dot < 0) return false; // ç‚ºã™è§’åº¦ãŒéˆè§’
 
 		dot = n2.Dot(normal);
-		if (dot < 0) return false; // ˆ×‚·Šp“x‚ª“İŠp
+		if (dot < 0) return false; // ç‚ºã™è§’åº¦ãŒéˆè§’
 
 		dot = n3.Dot(normal);
-		if (dot < 0) return false; // ˆ×‚·Šp“x‚ª“İŠp
+		if (dot < 0) return false; // ç‚ºã™è§’åº¦ãŒéˆè§’
 
 		return true;
 	}
 
 	/// <summary>
-	/// •½–Ê‚Ö‚ÌË‰e‚ÆŠe•Ó‚Ö‚Ì‹——£‚©‚çAw’è‚µ‚½“_‚ÉÅ‚à‹ß‚¢OŠpŒ`ã‚Ì“_‚ğ‹‚ß‚éB
+	/// å¹³é¢ã¸ã®å°„å½±ã¨å„è¾ºã¸ã®è·é›¢ã‹ã‚‰ã€æŒ‡å®šã—ãŸç‚¹ã«æœ€ã‚‚è¿‘ã„ä¸‰è§’å½¢ä¸Šã®ç‚¹ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	Vector3 ClosestPointOnTriangle(const Vector3& point, const Polygon& polygon)
 	{
 		Plane plane(polygon.p0, GetNormal(polygon));
 
-		//ü•ª‚Æ•½–Ê‚ÌŒğ“_‚ğŒvZ
+		//ç·šåˆ†ã¨å¹³é¢ã®äº¤ç‚¹ã‚’è¨ˆç®—
 		Vector3 p = ProjectPointToPlane(point, plane);
 
-		//Œğ“_‚ªOŠpŒ`ƒ|ƒŠƒSƒ“‚Ì“à‘¤‚É‚ ‚é‚©”»’è
+		//äº¤ç‚¹ãŒä¸‰è§’å½¢ãƒãƒªã‚´ãƒ³ã®å†…å´ã«ã‚ã‚‹ã‹åˆ¤å®š
 		if (PointInTriangle(p, polygon))
 		{
 			return p;
 		}
 
-		//Œğ“_‚ªOŠpŒ`ƒ|ƒŠƒSƒ“‚ÌŠO‘¤‚È‚çŠe•Ó‚Æ‚Ì‹——£‚ğŒvZ
+		//äº¤ç‚¹ãŒä¸‰è§’å½¢ãƒãƒªã‚´ãƒ³ã®å¤–å´ãªã‚‰å„è¾ºã¨ã®è·é›¢ã‚’è¨ˆç®—
 		Vector3 p1, p2, p3;
 		float d1 = DistanceSquaredPointToSegment(point, { polygon.p0 , polygon.p1 }, p1);
 		float d2 = DistanceSquaredPointToSegment(point, { polygon.p1 , polygon.p2 }, p2);
@@ -432,7 +432,7 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// OŠpŒ`‚Ì2•Ó‚ÌŠOÏ‚©‚ç³‹K‰»‚µ‚½–@üƒxƒNƒgƒ‹‚ğ‹‚ß‚éB
+	/// ä¸‰è§’å½¢ã®2è¾ºã®å¤–ç©ã‹ã‚‰æ­£è¦åŒ–ã—ãŸæ³•ç·šãƒ™ã‚¯ãƒˆãƒ«ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	Vector3 GetNormal(const Polygon& polygon)
 	{
@@ -442,33 +442,33 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// ˆÚ“®•ûŒü‚É‰ˆ‚Á‚ÄÚG“_‚©‚ç”¼Œa‚¾‚¯—£‚ê‚½‹…‚Ì’†SŒó•â‚ğ‹‚ßA¬‚³‚¢•û‚ÌˆÚ“®—Ê‚ÆˆÊ’u‚ğ•Ô‚·B
+	/// ç§»å‹•æ–¹å‘ã«æ²¿ã£ã¦æ¥è§¦ç‚¹ã‹ã‚‰åŠå¾„ã ã‘é›¢ã‚ŒãŸçƒã®ä¸­å¿ƒå€™è£œã‚’æ±‚ã‚ã€å°ã•ã„æ–¹ã®ç§»å‹•é‡ã¨ä½ç½®ã‚’è¿”ã™ã€‚
 	/// </summary>
 	Vector3 moveSphere(const Segment& segment, const float& radius, const Polygon& polygon, const Vector3& contact, float& distance)
 	{
-		// ü•ª‚Ì•ûŒüƒxƒNƒgƒ‹
+		// ç·šåˆ†ã®æ–¹å‘ãƒ™ã‚¯ãƒˆãƒ«
 		Vector3 direction = segment.end - segment.start;
 		float length = direction.Length();
 		direction.Normalize();
 
-		// ü•ª‚Ì’·‚³‚ª0‚Ìê‡‚ÍŒvZ•s”\
+		// ç·šåˆ†ã®é•·ã•ãŒ0ã®å ´åˆã¯è¨ˆç®—ä¸èƒ½
 		if (length == 0.0f) return segment.start;
 
-		// “ñŸ•û’ö®‚ğŒvZ‚·‚é (a*t^2 + b*t + c = 0)
-		float a = 1.0f; // direction‚Í³‹K‰»‚³‚ê‚Ä‚¢‚é‚Ì‚Åa=1
+		// äºŒæ¬¡æ–¹ç¨‹å¼ã‚’è¨ˆç®—ã™ã‚‹ (a*t^2 + b*t + c = 0)
+		float a = 1.0f; // directionã¯æ­£è¦åŒ–ã•ã‚Œã¦ã„ã‚‹ã®ã§a=1
 		float b = 2.0f * Collision::Dot((segment.start - contact), direction);
 		float c = (segment.start - contact).LengthSquared() - radius * radius;
 		float discriminant = b * b - 4.0f * a * c;
 
-		// ‰ğ‚ª‚ ‚ê‚Î
+		// è§£ãŒã‚ã‚Œã°
 		if (discriminant >= 0.0f) {
 
-			// ‰ğ‚ğ‹‚ß‚é
+			// è§£ã‚’æ±‚ã‚ã‚‹
 			float sqrt_discriminant = std::sqrt(discriminant);
 			float t1 = (-b + sqrt_discriminant) / (2.0f * a);
 			float t2 = (-b - sqrt_discriminant) / (2.0f * a);
 
-			// 2‚Â‚Ì‰ğ‚Ì‚¤‚¿¬‚³‚¢•û‚ğˆÚ“®—Ê‚Æ‚µ‚Ä‘I‚Ô
+			// 2ã¤ã®è§£ã®ã†ã¡å°ã•ã„æ–¹ã‚’ç§»å‹•é‡ã¨ã—ã¦é¸ã¶
 			if (t1 < t2)
 			{
 				distance = t1;
@@ -484,7 +484,7 @@ namespace Collision
 		return segment.start;
 	}
 	/// <summary>
-	/// ÚG“_‚©‚ç‹…‚Ì’†S‚ÖŒü‚©‚¤•ûŒü‚É”¼Œa•ª‚¾‚¯—£‚ê‚½ˆÊ’u‚ğ‹‚ß‚éB
+	/// æ¥è§¦ç‚¹ã‹ã‚‰çƒã®ä¸­å¿ƒã¸å‘ã‹ã†æ–¹å‘ã«åŠå¾„åˆ†ã ã‘é›¢ã‚ŒãŸä½ç½®ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	Vector3 moveSphere(const Sphere& sphere, const Polygon& polygon, const Vector3& contact)
 	{
@@ -495,7 +495,7 @@ namespace Collision
 	}
 
 	/// <summary>
-	/// ’†SˆÊ’u‚Æ3²‚Ì¡–@‚©‚çA²•½s‹«ŠEƒ{ƒbƒNƒX‚ÌÅ¬À•W‚ÆÅ‘åÀ•W‚ğ‹‚ß‚éB
+	/// ä¸­å¿ƒä½ç½®ã¨3è»¸ã®å¯¸æ³•ã‹ã‚‰ã€è»¸å¹³è¡Œå¢ƒç•Œãƒœãƒƒã‚¯ã‚¹ã®æœ€å°åº§æ¨™ã¨æœ€å¤§åº§æ¨™ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	AABB SetAABB(Vector3 centerposition, float width, float height, float depth)
 	{

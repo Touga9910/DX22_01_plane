@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BallPhysicsRules.h"
 #include "AxisSupportRules.h"
@@ -163,7 +163,7 @@ namespace BallShotPrediction
         const DirectX::SimpleMath::Vector3& velocity, bool skipFirstPlayerFriction, const PlayerBallData* offer = nullptr);
     std::uint64_t WorldKey(const Input& input);
 
-    // Debug-only, opt-in isolated runtime comparison; never invoked in normal play.
+    // デバッグ専用で明示的に有効化する分離実行時比較。通常プレイでは呼び出さない.
     void WriteVerificationPrediction(const Input& input, const PlayerBall& player,
         const DirectX::SimpleMath::Vector3& velocity, bool skipFirstPlayerFriction);
     void WriteVerificationActual(const Input& input);

@@ -1,11 +1,11 @@
-#pragma once
+﻿#pragma once
 
 #include <memory>
 
 struct StageData;
 
-// Owns externally supplied stage layouts independently from Game's orchestration
-// surface. MCP and debug setup share the same queue/current lifecycle.
+// 外部から渡されたステージ配置を、Game の統括機能とは独立して所有する.
+// MCP とデバッグ設定は、同じ待機列・現在状態の生存期間を共有する.
 class GameStageOverrideState final
 {
 private:

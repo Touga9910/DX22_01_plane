@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <optional>
 #include <string>
@@ -22,8 +22,8 @@ struct EncounterThreatSnapshot
 	std::optional<float> targetBudget;
 };
 
-// Owns encounter-threat tuning and evaluates the immutable values written to
-// balance logs. It does not decide stage selection or modify combat values.
+// 遭遇戦の脅威度の調整を所有し、バランスログへ書き込む不変の値を評価する。
+// ステージ選択の決定や戦闘値の変更は行わない。
 class GameEncounterBalance final
 {
 public:

@@ -55,8 +55,8 @@ def capture_trial(exe: Path, folder: Path, *, case: str, condition: str, seed: i
         except Exception as error:
             manifest["error"] = f"{type(error).__name__}: {error}"
         finally:
-            # Cleanup always precedes additional artifact writes, including when
-            # an observation or scenario assertion failed.
+            # 観測やシナリオの検証が失敗した場合も、追加の成果物を
+            # 書き込む前に必ず後始末を行う。
             manifest["cleanup"] = session.cleanup()
             manifest["resources"] = session.resources_summary()
     manifest["elapsed_seconds"] = round(time.monotonic() - started, 3)

@@ -54,7 +54,7 @@ void WriteWithChecksum(json document)
 /// </summary>
 int main(int argc, char** argv)
 {
-    // Never run this fixture against a user's existing saves.
+    // このテストを、ユーザーの既存セーブに対して実行しない.
     assert(!fs::exists("saves"));
     GameRunSaveSnapshot snapshot;
     snapshot.status.maxHp = 40;
@@ -99,7 +99,7 @@ int main(int argc, char** argv)
     assert(!GameSaveManager::Save(snapshot, SceneType::Select, true, false, message));
     assert(Read() == original);
 
-    // A failed temporary write must preserve the existing valid checkpoint.
+    // 一時ファイルの書き込みが失敗しても、既存の有効なチェックポイントを保持する.
     fs::create_directory(path.string() + ".tmp");
     assert(!GameSaveManager::Save(snapshot, SceneType::Select, false, false, message));
     assert(Read() == original);
@@ -118,10 +118,10 @@ int main(int argc, char** argv)
     Write(original);
     assert(GameSaveManager::Load(rules, restored, message));
 
-    // Interrupting a battle must restart the entire encounter from its entry
-    // checkpoint, including HP, shot statistics, ball order and random state.
-    // The enemy arena is rebuilt too, so saving the live player state would
-    // retain damage while reviving every enemy and count the battle twice.
+    // 戦闘を中断すると、HP、ショット統計、球の順序、乱数状態を含め、.
+    // 遭遇全体を開始時のチェックポイントからやり直す必要がある.
+    // 敵の盤面も再構築されるため、現在のプレイヤー状態を保存すると、.
+    // ダメージを維持したまま敵全員を復活させ、戦闘を二重計上してしまう.
     auto battleEntry = snapshot;
     assert(battleEntry.progress.map.Choose(battleEntry.progress.map.Available().front()));
     battleEntry.status.SetSelectedStageId("normal_checkpoint_fixture");
@@ -160,8 +160,8 @@ int main(int argc, char** argv)
     battleStatistics.BeginBattle(false, false, battleEntry.status.GetSelectedStageId());
     assert(battleStatistics.GetState().totalBattles == 1);
 
-    // After loading, another interruption uses the loaded entry checkpoint.
-    // Clearing a run or abandoning a failed load must reject stale state.
+    // 読み込み後の再中断では、読み込んだ開始時チェックポイントを使用する.
+    // ランのクリア時や読み込み失敗後の中止時には、古い状態を拒否する必要がある.
     persistence.ClearBattleCheckpoint();
     const std::string battleCheckpointBytes = Read();
     assert(!persistence.SaveCheckpoint(interruptedBattle, SceneType::Battle, true, false, message));
@@ -171,8 +171,8 @@ int main(int argc, char** argv)
     assert(GameSaveManager::Load(rules, restored, message));
     assert(restored.snapshot.statistics.totalBattles == 0 && restored.snapshot.status.currentHp == 31);
 
-    // A phase encounter restarts at its original map, stage and encounter
-    // ordinal, even if interruption occurs after an internal battle phase.
+    // フェーズ付きの遭遇は、内部の戦闘フェーズ後に中断しても、.
+    // 元のマップ、ステージ、遭遇番号で再開する.
     auto phaseEntry = battleEntry;
     phaseEntry.runCombatMode = RunCombatMode::PhaseTest;
     phaseEntry.phaseProgressionMode = PhaseRunProgressionMode::RouteProgress;
@@ -197,9 +197,9 @@ int main(int argc, char** argv)
     assert(!persistence.SaveCheckpoint(interruptedPhase, SceneType::Battle, true, false, message));
     assert(Read() == routeCheckpointBytes);
 
-    // The last ordinary battle advances the map to boss preparation before
-    // its reward UI closes. Pausing after choosing the bonus must therefore
-    // resume at the preparation rest, rather than a route-selection screen.
+    // 最後の通常戦闘は、報酬UIを閉じる前にマップをボス前の準備へ進める.
+    // したがってボーナス選択後に一時停止した場合、ルート選択画面ではなく.
+    // 準備の休憩地点から再開する必要がある.
     RunProgressController endpointProgress;
     endpointProgress.Reset(snapshot.routeSelectionSeed);
     for (int area = 0; area < 15; ++area)
@@ -220,8 +220,8 @@ int main(int argc, char** argv)
     assert(restored.snapshot.progress.phase == RunPhase::BossPreparation);
     assert(restored.snapshot.progress.map.Save() == endpointReward.progress.map.Save());
 
-    // Park a route at an event without starting a battle, then reload its
-    // accumulated upgrade count and continue on the same map.
+    // 戦闘を始めずにイベントでルートを止め、蓄積した強化回数を.
+    // 再読み込みして、同じマップ上で続行する.
     auto eventRun = snapshot;
     auto& map = eventRun.progress.map;
     int eventNode = -1;
@@ -256,7 +256,7 @@ int main(int argc, char** argv)
     assert(restored.snapshot.runEventResult.pending && restored.snapshot.runEventResult.repeatable);
     assert(restored.snapshot.runEventResult.detail == eventRun.runEventResult.detail);
     assert(restored.snapshot.runEventResult.hpBefore == 26 && restored.snapshot.runEventResult.hpAfter == 18);
-    // Reject a result that does not describe the already-applied saved state.
+    // 適用済みの保存状態を表していない結果は拒否する.
     auto inconsistentEvent = eventRun;
     inconsistentEvent.runEventResult.hpAfter = 19;
     assert(GameSaveManager::Save(inconsistentEvent, SceneType::Event, false, false, message));
@@ -274,7 +274,7 @@ int main(int argc, char** argv)
     assert(GameSaveManager::Load(rules, restored, message));
     assert(restored.snapshot.deck.drawPile.front().upgradeLevel == 2);
     assert(restored.snapshot.progress.map.Save() == map.Save());
-    // Optional isolated checkpoints for exercising the real UI after this test.
+    // このテスト後に実際のUIを操作するための、任意の隔離チェックポイント.
     if (argc == 2 && std::string_view(argv[1]) == "--write-event-fixtures")
     {
         fs::copy_file(path, "event_result_fixture.json", fs::copy_options::overwrite_existing);
@@ -293,8 +293,8 @@ int main(int argc, char** argv)
     assert(restored.snapshot.runEventActions == 0);
     assert(restored.snapshot.runEventId.empty() && !restored.snapshot.runEventResult.pending);
 
-    // A sold-out slot keeps its position and ownership data is disambiguated
-    // from the old layout which included a retired Defense relic.
+    // 売り切れ枠は位置を維持し、所有データは、廃止された防御レリックを.
+    // 含む旧配置と区別できるようにする.
     constexpr auto merchant = static_cast<int>(RelicType::BallMerchant);
     constexpr auto collision = static_cast<int>(RelicType::CollisionAttackUp);
     constexpr auto expanded = static_cast<int>(RelicType::ExpandedBallOffer);
@@ -353,9 +353,9 @@ int main(int argc, char** argv)
     assert(restored.snapshot.relics[collision] && restored.snapshot.relics[expanded]);
     assert((restored.snapshot.shopRelicOffers == std::vector<int>{expanded - 1}));
 
-    // A previous shop leaves its offer vectors populated on the route map.
-    // Load this private fixture and enter the first node to verify that the
-    // incoming shop autosaves its new offers and RNG after ShopScene::Init.
+    // 以前のショップは、ルートマップ上でも提示候補の配列を保持している.
+    // この専用テストデータを読み込んで最初のノードへ入り、次のショップが
+    // ShopScene::Init後に新しい候補と乱数状態を自動保存することを確認する.
     if (argc == 2 && std::string_view(argv[1]) == "--write-shop-fixtures")
     {
         auto shopFixture = snapshot;

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 #include <array>
@@ -7,7 +7,7 @@
 
 struct ImVec2;
 
-// Presentation-only state: independent of physics, ball models and shot rules.
+// 表示専用の状態。物理、球のモデル、ショットのルールから独立している.
 class PlayerAuraEffect final
 {
 public:
@@ -58,7 +58,7 @@ public:
             m_Follow.x+=delta.x*blend;
             m_Follow.y+=delta.y*blend;
             m_Follow.z+=delta.z*blend;
-            // The glow stays close even during a very fast shot or a wall hit.
+            // 高速ショット中や壁への衝突時も、光が球から離れないようにする.
             const float lag=distance*(1-blend);
             const float maxLag=radius*0.8f;
             if (lag>maxLag)
@@ -73,8 +73,8 @@ public:
         m_Phase=std::fmod(m_Phase+dt*1.8f,6.283185307f);
     }
 
-    // The main halo uses the current render position, even when the tracking
-    // update occurred before this frame's fixed physics ticks.
+    // 追従更新がこのフレームの固定物理ティックより前に行われていても、.
+    // 主となる光輪は現在の描画位置を使う.
     void Draw(Position current, float projectedRadius, Project project) const;
 
 private:

@@ -123,7 +123,7 @@ class BallAimGuidanceTests(unittest.TestCase):
         }])
 
     def test_guidance_keeps_resource_conditions_and_upgrade_amounts_current(self) -> None:
-        # These boundaries change which shot a player can sensibly prepare.
+        # これらの境界によって、プレイヤーが無理なく準備できるショットが変わる。
         chain = BALL_AIM_GUIDANCE["player_chain_impact"]
         self.assertNotIn("最大2体", chain["effect"])
         self.assertEqual(heavy_finisher_preview(4, 5, 1)[2], 2)

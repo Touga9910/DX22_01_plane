@@ -15,7 +15,7 @@ def analyze(baseline,current):
     rows=[]
     for key,raw in sorted(right.items()):
         before=audit_run(left[key]);after=audit_run(raw,strict=True)
-        # B0010 predates this predictive field; absence is not measured zero.
+        # B0010はこの予測フィールドの追加前の版であり、欠落は実測ゼロを意味しない。
         for item in before:item['retirement_expected']=None
         a=before[0] if before else None;b=after[0] if after else None
         trace_same=None

@@ -83,7 +83,7 @@ namespace
 /// </summary>
 int main()
 {
-	// Match the normal application's sound initialization before XAudio2.
+	// XAudio2より前のサウンド初期化を、通常のアプリと同じにする.
 	ScopedCom com;
 	assert(SUCCEEDED(com.result));
 	int voiceTotal = 0;
@@ -113,14 +113,14 @@ int main()
 			assert(pitch <= CombatAudioRules::MaximumPitch);
 		}
 	}
-	// Category budgets share a global pool. Adding a category does not raise
-	// the global simultaneous-voice limit.
+	// カテゴリごとの発音枠は全体のプールを共有する。カテゴリを追加しても、.
+	// 全体の同時発音上限は増やさない.
 	assert(voiceTotal >= CombatAudioRules::MaximumVoices);
 	for (const auto category : {CombatSeCategory::DirectImpact, CombatSeCategory::EnemyImpact})
 	{
 		const float weakPitch = CombatAudioRules::Pitch(category, CollisionPresentationRules::Strength::Weak);
 		const float strongPitch = CombatAudioRules::Pitch(category, CollisionPresentationRules::Strength::Strong);
-		// Impact strength should change loudness while retaining the recorded material.
+		// 録音素材を保ちながら、衝突の強さに応じて音量を変える.
 		assert(std::abs(weakPitch - strongPitch) <= 0.02001f);
 		assert(CombatAudioRules::Volume(category, CollisionPresentationRules::Strength::Weak, 1.0f) <
 			CombatAudioRules::Volume(category, CollisionPresentationRules::Strength::Medium, 4.0f));
@@ -152,7 +152,7 @@ int main()
 			CombatSeCategory::EnemyImpact,
 			CollisionPresentationRules::Strength::Strong));
 
-	// An actual launch requests a strike; legacy reset-only and invalid facts do not.
+	// 実際の発射は打撃音を要求する。旧形式のリセットのみの事実や無効な事実では要求しない.
 	AudioFeedback launchAudio;
 	launchAudio.Update(.01, .8f);
 	for (const float speed : {1.0f, 3.2f, 8.0f})
@@ -164,7 +164,7 @@ int main()
 	launchAudio.OnShotFired({"fixture", 0}, std::numeric_limits<float>::quiet_NaN());
 	assert(launchAudio.Diagnostics().requests == 3);
 
-	// New pocket defeat and ordinary defeat share a key in either delivery order.
+	// 新しいポケット撃破と通常撃破は、通知順に関係なく同じキーを共有する.
 	AudioFeedback pocketAudio;
 	pocketAudio.Update(.01, .8f);
 	PocketFeedbackEvent pocket{};
@@ -187,8 +187,8 @@ int main()
 	pocket.targetKey = 123;
 	pocketAudio.OnPocketFeedback(pocket);
 	assert(pocketAudio.Diagnostics().requests == 3);
-	// Scratch and HP-zero Control each get one physical fall per shot. Neither
-	// re-submits the independent damage/block audio request.
+	// スクラッチとHPゼロのControlは、それぞれ1ショットにつき物理的な落下を一度だけ鳴らす.
+	// どちらも、独立したダメージ・防御の音声要求を再送しない.
 	pocket.playerPocket = true;
 	pocket.finisher = false;
 	pocket.targetKey = 0;
@@ -207,7 +207,7 @@ int main()
 	pocketAudio.OnPlayerImpact(1, 0);
 	pocketAudio.OnPlayerImpact(0, 1);
 	assert(pocketAudio.Diagnostics().requests == 7);
-	// An accepted boss pocket can change armor while HP damage is zero.
+	// 受理されたボスのポケットは、HPダメージがゼロでも装甲を変化させ得る.
 	pocket.playerPocket = false;
 	pocket.targetKey = 125;
 	pocketAudio.OnPocketFeedback(pocket);
@@ -285,7 +285,7 @@ int main()
 	}
 	assert(chain15.Diagnostics().duplicateMilestonesSuppressed == 0);
 
-	// Every axis uses the same accepted enemy-enemy collision milestones.
+	// 全ての軸で、受理済みの敵同士の衝突に同じ節目を使用する.
 	for (const BallCategory ball : { BallCategory::Standard, BallCategory::Pierce,
 		BallCategory::Bounce, BallCategory::Anchor })
 	{
@@ -326,7 +326,7 @@ int main()
 	ability.action = AxisAbilityAction::HeavyFinisherImpact;
 	ability.consumed = 3;
 	axisAudio.OnAxisAbilityResolved(ability);
-	assert(axisAudio.Diagnostics().requests == 0); // enhanced alone is not a finisher.
+	assert(axisAudio.Diagnostics().requests == 0); // 強化されただけではフィニッシャーではない.
 	ability.finisher = true;
 	for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
 	{
@@ -348,7 +348,7 @@ int main()
 	ability.action = AxisAbilityAction::AnchorFinisherArea;
 	ability.consumed = 0;
 	axisAudio.OnAxisAbilityResolved(ability);
-	assert(axisAudio.Diagnostics().requests == 4); // Empty activation has no decision sound.
+	assert(axisAudio.Diagnostics().requests == 4); // 空の発動では決定音を鳴らさない.
 	ability.consumed = 3;
 	axisAudio.OnShotFired({ "fixture", 0 });
 	for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
@@ -475,7 +475,7 @@ int main()
 	}
 	std::filesystem::current_path(originalWorkingDirectory);
 	{
-		// Normal production loading must work without generated test tones.
+		// 製品版の通常読み込みは、生成したテスト音なしで動作しなければならない.
 		AudioFeedback formal;
 		const bool ready = formal.Initialize(false);
 		formal.Update(.01, .8f);
@@ -502,8 +502,8 @@ int main()
 			if (ready) assert(formal.Diagnostics().categoryPlayed[
 				CombatAudioRules::Index(finisherCategories[axis])] == 1);
 		}
-		// Exercise the same category serialization used by the production MCP
-		// exporter, including actual cue/drop requests and backend play counts.
+		// 製品版MCP出力と同じカテゴリのシリアライズを検証する.
+		// 実際の再生・破棄要求と、バックエンドの再生回数も含める.
 		const auto categories = GameMcpAudioDiagnostics::Categories(formal.Diagnostics());
 		assert(categories.size() == static_cast<std::size_t>(CombatSeCategory::Count));
 		assert(!categories.contains("unknown"));

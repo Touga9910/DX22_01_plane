@@ -1,16 +1,16 @@
-#pragma once
+ï»¿#pragma once
 
 #include "SimpleMath.h"
 
 class Game;
 class Pocket;
 
-// ƒ|ƒPƒbƒg—pGameObject‚Æ•K—v‚ÈƒRƒ“ƒ|[ƒlƒ“ƒg‚ğ‚Ü‚Æ‚ß‚Ä¶¬‚·‚éFactory
+// ãƒã‚±ãƒƒãƒˆç”¨GameObjectã¨å¿…è¦ãªã‚³ãƒ³ãƒãƒ¼ãƒãƒ³ãƒˆã‚’ã¾ã¨ã‚ã¦ç”Ÿæˆã™ã‚‹Factory
 class PocketFactory final
 {
 public:
-    // Pocketƒ^ƒOATrigger—pSphereColliderComponentAPocket‚ğ‚ÂGameObject‚ğ¶¬
-    // position‚Æradius‚ğİ’è‚µ‚½Pocket‚ğ•Ô‚·
+    // Pocketã‚¿ã‚°ã€Triggerç”¨SphereColliderComponentã€Pocketã‚’æŒã¤GameObjectã‚’ç”Ÿæˆ
+    // positionã¨radiusã‚’è¨­å®šã—ãŸPocketã‚’è¿”ã™
     static Pocket* Create(
         Game& game,
         const DirectX::SimpleMath::Vector3& position,

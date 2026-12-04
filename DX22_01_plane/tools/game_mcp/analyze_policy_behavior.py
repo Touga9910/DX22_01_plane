@@ -76,7 +76,7 @@ def audit_raw(raw):
             elif result.get("result") in {"clear", "game_over"}:
                 end = stage["elapsed_from_run_start_ms"] + result["duration_ms"] + 1
             else:
-                continue  # Enemy action may not yet have finished.
+                continue  # 敵の行動がまだ完了していない可能性がある。
             actual_damage = sum(e["damage"] for e in events if e["source"] == "enemy_attack" and start <= e["elapsed_from_run_start_ms"] < end)
             stage_counts["settled_phase_turns"] += 1
             stage_counts["phase_actual_attack_turns"] += actual_damage > 0
@@ -87,9 +87,9 @@ def audit_raw(raw):
             stopped_targets = {key for key, value in (evaluation.get("expected_attack_prevention_by_target") or {}).items()
                                if value.get("reason") == "defeat_or_pocket_control"}
             stage_counts["phase_defeat_prevention_target_checks"] += len(stopped_targets)
-            # Legacy counter name: target_id is a component-list index, not a
-            # persistent identity. Removal can reuse it before the next plan.
-            # This intersection alone cannot prove a failed kill prediction.
+            # 旧来のカウンター名。target_id はコンポーネント一覧の添字であり、
+            # 永続的な識別子ではない。削除後、次の計画までに再利用される場合がある。
+            # この共通部分だけでは、撃破予測の失敗を証明できない。
             stage_counts["phase_defeat_prevention_targets_still_attacking"] += len(stopped_targets & attacking_targets)
             stage_counts["phase_predicted_kills"] += decision.get("predicted_kills", 0) or 0
             stage_counts["phase_actual_kills"] += shot.get("enemies_defeated", 0) or 0
@@ -140,8 +140,8 @@ def audit_raw(raw):
             if prediction == 0 and actual_damage > 0:
                 stage_counts["zero_prediction_with_kill_overestimate"] += (decision.get("predicted_kills", 0) > shot.get("enemies_defeated", 0))
             stage_counts["phase_enemy_hp_damage"] += actual_damage
-        # Gross HP loss includes self-pocket damage; repair is not subtracted.
-        # Audit this for every geometric shot, including legacy/midboss stages.
+        # HP の総損失には自球のポケット落下ダメージを含み、修復量は差し引かない。
+        # 旧形式のステージや中ボスを含め、すべての幾何計算によるショットでこれを検証する。
         for index, shot in enumerate(shots):
             ev = shot.get("shot_context", {}).get("mcp_telemetry", {}).get("build_evaluation", {})
             if not isinstance(ev.get("expected_incoming_damage"), (int, float)):
@@ -195,7 +195,7 @@ def audit_raw(raw):
     selected_errors = error_examples[:12]
     for row in error_examples:
         if (row["actual_enemy_hp_damage"] > row["predicted_incoming"] or row["predicted_stopped_targets_still_attacking"]) and row not in selected_errors:
-            selected_errors.append(row)  # Never hide an underestimate behind larger overestimates.
+            selected_errors.append(row)  # 大きな過大評価によって過小評価を隠さない。
     return {"audit": dict(counts), "stages": stages, "prediction_error_examples": selected_errors,
             "hp_prediction_error_examples": hp_examples}
 

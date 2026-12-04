@@ -1,12 +1,12 @@
-#pragma once
+﻿#pragma once
 #include "SceneTransitionTiming.h"
 #include <algorithm>
 #include <cmath>
 #include <functional>
 #include <utility>
 
-// Visual-time state machine. Scene mutation only happens after a full black
-// frame has been presented; the caller must freeze gameplay while Active().
+// 表示時間で動く状態機械。全面が黒のフレームを表示した後にのみシーンを変更する.
+// Active()の間、呼び出し側はゲームの進行を停止させる必要がある.
 class SceneTransition
 {
 public:
@@ -89,7 +89,7 @@ public:
         const float eased = t * t * (3 - 2 * t);
         return m_Phase == Phase::FadeOut ? eased : 1 - eased;
     }
-    // True also on the final fade-in frame: no input/physics catches up then.
+    // フェードインの最終フレームでもtrueを返し、その時点で入力や物理の遅れを取り戻さない.
     /// <summary>
     /// 経過時間を反映してフェードと遷移先の確定を進め、このフレームで遷移を処理したかを返す。
     /// </summary>

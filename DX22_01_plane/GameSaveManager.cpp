@@ -575,8 +575,8 @@ bool GameSaveManager::Load(
 			throw std::runtime_error(UiText::InvalidSaveData);
 		}
 
-		// Migrate legacy normal-route saves past the finite endpoint to the
-		// guaranteed boss-preparation rest.
+		// 有限の終点を越えた旧来の通常ルートのセーブを、
+		// 確実に配置されるボス準備用の休憩地点へ移行する。
 		const bool migratedToBossPreparation =
 			!rules.enduranceMode &&
 			runPhase == RunPhase::NormalRoute &&
@@ -650,8 +650,8 @@ bool GameSaveManager::Load(
 			const json& sceneState = payload.at("scene_state");
 			runEventActions = sceneState.value("run_event_actions", 0);
 			runEventId = sceneState.value("run_event_id", std::string{});
-			// Older checkpoints stored only the polishing count. Keep their
-			// existing event rather than drawing from the new eligible pool.
+			// 古いチェックポイントは研磨回数だけを保存していた。新たな候補群から
+			// 抽選せず、その既存イベントを保持する。
 			if (resumeScene == SceneType::Event && runEventId.empty())
 			{
 				if (runEventActions > 0) runEventId = "polishing_table";
@@ -699,7 +699,7 @@ bool GameSaveManager::Load(
 			}
 			for (int ballIndex : shopBallOffers)
 			{
-				// -1 preserves the position of a sold-out ball offer.
+				// -1 は売り切れた球の提示位置を保持する。
 				if (ballIndex < -1 || ballIndex >= rules.ballCatalogCount)
 				{
 					throw std::runtime_error(UiText::InvalidSaveData);
@@ -732,7 +732,7 @@ bool GameSaveManager::Load(
 			{
 				throw std::runtime_error(UiText::InvalidSaveData);
 			}
-			// Historical choices are unknown. Start the visible map at this checkpoint.
+			// 過去の選択は不明なので、表示するマップをこのチェックポイントから始める。
 			restoredMap.Generate(
 				routeSeed,
 				areaProgress,

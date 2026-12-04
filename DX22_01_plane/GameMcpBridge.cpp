@@ -1,4 +1,4 @@
-#include "GameMcpBridge.h"
+﻿#include "GameMcpBridge.h"
 #include "GameMcpJson.h"
 #include "GameMcpCommandValidation.h"
 #include "StageDataLoader.h"
@@ -100,8 +100,8 @@ namespace
 				break;
 			}
 			deferred = true;
-			// Live updates must not sleep on the game thread. The next publish
-			// or cached acknowledgement can try again after the reader closes.
+			// 実行中の更新ではゲームスレッドをスリープさせてはならない。読み取り側が.
+			// 閉じた後、次の公開かキャッシュ済みの受領応答で再試行できる.
 			if (attempt + 1 < attempts)
 			{
 				std::this_thread::sleep_for(
@@ -321,8 +321,8 @@ void GameMcpBridge::ProcessPendingCommand(Game& game)
 	const std::string& commandId = envelope.commandId;
 	if (commandId.empty() || commandId == m_LastCommandId)
 	{
-		// An action may already be applied while its result is still blocked
-		// by a reader. Retry its acknowledgement without applying it again.
+		// 読み取り側が結果をまだブロックしていても、操作は既に適用済みの場合がある.
+		// 操作を再適用せず、受領応答だけを再試行する.
 		if (commandId == m_LastCommandId && !m_LastCommandResult.empty() &&
 			WriteJsonAtomically(GetResultPath(),
 				nlohmann::json::parse(m_LastCommandResult)) != AtomicWriteResult::Published)

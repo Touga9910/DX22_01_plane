@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cmath>
 #include <cstdint>
@@ -58,8 +58,8 @@ inline bool IsSupportedEnemyValidationCount(int count)
 	return count == 6 || count == 8 || count == 10 || count == 12;
 }
 
-// DebugBattleSetup owns this value. StageData only carries the active snapshot
-// so battle initialization and logging use the same immutable settings.
+// この値は DebugBattleSetup が所有する。StageData は有効なスナップショットだけを運び、.
+// 戦闘の初期化とログで同じ不変の設定を使えるようにする.
 struct EnemyValidationSettings
 {
     bool enabled = false;

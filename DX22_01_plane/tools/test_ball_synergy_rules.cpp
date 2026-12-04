@@ -268,7 +268,7 @@ int main()
 	assert(afterConsumeGain.discardedByTurnLimit == 1);
 	assert(cappedHeavy.stackCount == beforeConsumeTest + 5);
 
-	// The current one-ball-per-turn flow always begins the next ball with BeginShot.
+	// 現在の1ターン1球の流れでは、次の球は必ずBeginShotから始まる.
 	HeavyCollisionRules::BeginShot(cappedHeavy);
 	assert(cappedHeavy.gainedThisTurn == 0);
 	assert(HeavyCollisionRules::GenerateOncePerEnemy(
@@ -310,8 +310,8 @@ int main()
 	assert(secondConversion.consumed == 4 && secondConversion.playerStacksGenerated == 1);
 	assert(enemyB == 0 && anchor.playerStacks == 1 && anchor.conversionProgress == 2);
 	{
-		// An eight-mark recovery and three surrounding kills consume thirteen
-		// marks in total, but must report exactly two new player stacks.
+		// 8マークの回復と周囲の3体の撃破は、合計13マークを.
+		// 消費するが、新しいプレイヤースタックは正確に2つと報告しなければならない.
 		AnchorStackRules::State recovery;
 		int directMarks = 8;
 		const int playerBefore = recovery.playerStacks;
@@ -337,7 +337,7 @@ int main()
 		int notifiedGain = 0;
 		for (const auto& [before,after] : notifications) notifiedGain += after-before;
 		assert(notifiedGain == recovery.playerStacks-playerBefore);
-		// Floating feedback retains the first before and latest after in-frame.
+		// 浮遊表示はフレーム内で最初の変更前の値と、最後の変更後の値を保持する.
 		assert(notifications.back().second-notifications.front().first == notifiedGain);
 		const int oldDoubleCount = recovery.playerStacks-playerBefore +
 			(notifications[1].second-notifications[1].first);
@@ -345,13 +345,13 @@ int main()
 	}
 	assert(AnchorStackRules::CalculateEnemyGrant(2, 6, 4, 0) == 3);
 	assert(AnchorStackRules::CalculateEnemyGrant(2, 6, 3, 1) == 5);
-	// The grant is committed by the collision itself. A later pocket event has
-	// no operation that can roll it back.
+	// 付与は衝突自体で確定する。後のポケットイベントには、.
+	// それを取り消す操作は存在しない.
 	int collisionTarget = 0;
 	const auto collisionGrant = AnchorStackRules::GrantEnemyStacksOnCollision(
 		collisionTarget, 2, 0, 4, 0, 99);
 	assert(collisionGrant.granted == 2 && collisionTarget == 2);
-	// Simulated player pocket: enemy state remains committed.
+	// プレイヤーのポケットを再現しても、敵の状態は確定したまま.
 	assert(collisionTarget == 2);
 	int chainB = 0;
 	int chainC = 0;

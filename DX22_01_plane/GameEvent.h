@@ -70,8 +70,8 @@ struct ShotFiredEvent
 	int ballCategory = 0;
 };
 
-// One accepted collision episode. Enemy-enemy events are emitted from the
-// same resolved contact used by ShotPhysicsTelemetry.
+// 一回の有効な衝突。敵同士のイベントは、ShotPhysicsTelemetry が使うものと
+// 同じ、確定済みの接触から発行する。
 struct CollisionImpactEvent
 {
 	DirectX::SimpleMath::Vector3 worldPosition{};
@@ -89,8 +89,8 @@ struct CollisionImpactEvent
 	std::uint64_t episodeId = 0;
 };
 
-// An already accepted wall reflection. Presentation consumers must not run a
-// second wall-contact test from this fact.
+// 既に有効と判定された壁反射。演出側はこの事実を使って
+// 壁への接触判定を再実行してはならない。
 struct WallImpactEvent
 {
 	DirectX::SimpleMath::Vector3 worldPosition{};
@@ -165,7 +165,7 @@ struct AxisAbilityResolvedEvent
 	std::uintptr_t sourceKey = 0;
 	std::uintptr_t targetKey = 0;
 	std::string abilityId;
-	// Applied facts, never theoretical damage or unfulfilled activation attempts.
+	// 理論上のダメージや未成立の発動試行ではなく、適用済みの事実。
 	int affectedCount = 0;
 	int defeatCount = 0;
 	int consumed = 0;
@@ -180,8 +180,8 @@ struct ChargeInterruptedEvent
 	std::string targetEnemyId;
 };
 
-// A gameplay-side board-dependent enemy state changed. The event contains
-// only the resolved fact; presentation never re-evaluates ranges or impacts.
+// ゲーム処理側の盤面依存の敵状態が変化した。イベントには確定した事実だけを
+// 含め、演出側で範囲や影響を再評価しない。
 struct EnemyAbilityStateChangedEvent
 {
 	DirectX::SimpleMath::Vector3 worldPosition{};

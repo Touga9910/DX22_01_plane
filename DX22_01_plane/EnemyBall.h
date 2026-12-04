@@ -47,8 +47,8 @@ public:
     // -------------------------
     void Defeat();
     void RemoveFromFieldAfterPocket();
-    // Damage-defeated balls remain physical objects, but no longer
-    // participate in combat-facing systems. Pocketed enemies are removed.
+    // ダメージで撃破された球は物理オブジェクトとして残るが、
+    // 戦闘に関わるシステムには参加しない。ポケットに入った敵は削除する。
     /// <summary>
     /// 球コンポーネントがあり、未撃破かつ盤上にいて戦闘に参加できるか判定する。
     /// </summary>
@@ -61,8 +61,8 @@ public:
         EnemyDamageKind damageKind = EnemyDamageKind::Other);
 	int CalculateDamageTaken(int damage) const;
 
-    // The planner assigns one immutable action before the shot.  EnemyBall
-    // keeps only its own assignment and Charge/interruption state.
+    // プランナーがショット前に一つの不変の行動を割り当てる。EnemyBall は
+    // 自身への割り当てと、チャージ・中断状態だけを保持する。
     void SetPlannedAction(
         EnemyActionType action,
         int budgetCost,
@@ -356,8 +356,8 @@ public:
     /// 敵球の衝突判定に使う現在の半径を返す。
     /// </summary>
     float GetRadius() const { return m_Ball->GetRadius(); }
-	// Presentation uses the radius of the rendered mesh. The physics radius can
-	// be explicitly overridden by enemy data and must not drive an on-model UI.
+	// 演出には描画メッシュの半径を使う。物理半径は敵データで明示的に
+	// 上書きできるため、モデル上の UI の基準にしてはならない。
 	float GetVisualRadius() const;
     /// <summary>
     /// 敵球の現在の物理速度を返す。
@@ -376,8 +376,8 @@ public:
     /// 球を盤面に表示できる状態かを返す。
     /// </summary>
     bool IsBallVisible() const { return m_Ball != nullptr && !m_IsPocketed; }
-	// Presentation-only material contribution. It never changes transform,
-	// radius, collision state, HP, or velocity.
+	// 演出専用のマテリアルへの寄与。変換、半径、衝突状態、HP、
+	// 速度は一切変えない。
 	void SetPresentationHitFlash(float intensity);
 
     // -------------------------

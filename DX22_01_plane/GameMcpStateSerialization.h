@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "json/json_fwd.hpp"
 #include <string>
@@ -9,8 +9,8 @@ class PlayerBall;
 class EnemyBall;
 struct GameMcpReadSnapshot;
 
-// Internal publication sections. Call order belongs to BuildState; the snapshot
-// and enemy ordering are shared for the duration of one publication only.
+// 内部の公開処理の区分。呼び出し順序は BuildState が担い、スナップショットと
+// 敵の順序は一回の公開処理の間だけ共有する。
 namespace GameMcpStateSerialization
 {
 	void AppendBattleDiagnostics(Game& game, const GameMcpReadSnapshot& snapshot, nlohmann::json& state);

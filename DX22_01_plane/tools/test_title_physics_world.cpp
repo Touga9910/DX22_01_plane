@@ -24,7 +24,7 @@ int main()
     auto movement=OneBall();movement.balls[0].velocity={ShotPowerRules::AtFraction(.8f),0,0};
     assert(!movement.Tick().limitReached);
     assert(std::abs(movement.balls[0].velocity.x-6.38f)<.0001f);
-    assert(std::abs(movement.balls[0].position.x-(-44+6.38f))<.0001f); // same units as gameplay, not seconds
+    assert(std::abs(movement.balls[0].position.x-(-44+6.38f))<.0001f); // 秒ではなく、ゲームプレイと同じ単位.
     auto collision=OneBall();collision.active[1]=true;collision.balls[1].position={-30,TableConfig::FIELD_HEIGHT,0};
     collision.balls[0].velocity={80,0,0};
     assert(!collision.Tick().limitReached);
@@ -55,7 +55,7 @@ int main()
         }
     }
     assert(spread.hit&&spread.breakFanApplied&&returnsTowardCue&&backwardTravel>10);
-    assert(!collision.breakFanApplied); // Accent remains opt-in and title-local.
+    assert(!collision.breakFanApplied); // アクセントは明示的に有効化し、タイトル内に限定する.
     std::cout<<"Title flank backward travel: "<<backwardTravel<<"\n";
     std::cout<<"PASS: live tick units/friction, CCD transfer, real cushion walls, pocket removal\n";
 }

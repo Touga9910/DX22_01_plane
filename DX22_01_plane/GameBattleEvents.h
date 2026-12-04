@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 #include "GameEvent.h"
@@ -14,8 +14,8 @@ namespace DirectX::SimpleMath
     struct Vector3;
 }
 
-// Facts emitted by collision and ball components after physics has resolved.
-// Game remains responsible for routing them to rules, statistics and feedback.
+// 物理計算の確定後に、衝突と球のコンポーネントが発行する事実.
+// ルール、統計、フィードバックへ振り分ける責任は Game に残す.
 class GameBattleEvents final
 {
 public:

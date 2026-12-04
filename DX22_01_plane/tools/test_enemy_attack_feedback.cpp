@@ -9,11 +9,11 @@
 int main()
 {
     double delay = EnemyAttackTiming::FlightSeconds;
-    assert(EnemyAttackTiming::Advance(delay, 0) == delay); // pause
+    assert(EnemyAttackTiming::Advance(delay, 0) == delay); // 一時停止.
     assert(EnemyAttackTiming::Advance(delay, -1) == delay);
     assert(EnemyAttackTiming::Advance(delay, std::numeric_limits<double>::quiet_NaN()) == delay);
     delay = EnemyAttackTiming::Advance(delay, .09);
-    assert(delay > 0); // HP must remain unchanged during flight
+    assert(delay > 0); // 飛行中はHPを変えてはならない.
     delay = EnemyAttackTiming::Advance(delay, .09);
     assert(delay == 0);
     assert(EnemyAttackTiming::GapSeconds > 0);

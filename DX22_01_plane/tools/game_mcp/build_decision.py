@@ -63,8 +63,8 @@ BALL_METADATA: dict[str, dict[str, Any]] = {
 	},
 }
 
-# Roles are based on the runtime effect, not the visual category.  Generated
-# resources include the cross-axis gains implemented by the support balls.
+# 役割は見た目のカテゴリではなく、実行時の効果に基づく。生成する
+# 資源には、支援球が実装する別軸の資源獲得も含む。
 BALL_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
     "player_standard": {"roles": ("Support",), "supports": ("standard",)},
     "player_guard": {"roles": ("Support",), "supports": ()},
@@ -125,8 +125,8 @@ CORE_RELICS: dict[str, tuple[str, ...]] = {
 
 RELIC_NAME_ALIASES = {
     **CURRENT_RELIC_ALIASES,
-    # Preserve old diagnostic inputs, but the retired relic is no longer a
-    # current profile goal or a reason to reserve money.
+    # 古い診断入力は維持するが、廃止済みのレリックは現在の
+    # プロファイルの目標にも、所持金を確保する理由にも含めない。
     "Guard Core": "Guard Core",
     "防御コア": "Guard Core",
 }
@@ -226,8 +226,8 @@ FUNCTIONAL_PART_GROUPS = {
     "standard": {"Support": ("player_standard",)},
     "heavy": {"Generator": ("player_heavy", "player_lightweight", "player_chain_impact", "player_collision_boost"),
               "Consumer": ("player_chain_impact", "player_collision_boost")},
-    # Cross-axis gains do not create traces. A trace-producing ball is needed
-    # even when a support can provide the numerical stack count.
+    # 別軸の資源獲得では軌跡は生成されない。支援球が数値上のスタック数を
+    # 供給できる場合でも、軌跡を生成する球が必要になる。
     "pierce": {"Generator": ("player_pierce", "player_refractive_pierce",
                               "player_pierce_finisher", "player_minion_finisher"),
                "Consumer": ("player_minion_finisher",)},
@@ -244,9 +244,9 @@ SETUP_GENERATORS = {
     "anchor": ("player_anchor", "player_origin_anchor"),
 }
 
-# Attack resolutions with a distinct shared-resource payoff. Basic consumers
-# still complete functional flow; these goals apply only when the profile's
-# existing core_parts actually requests them.
+# 共有資源の消費によって固有の成果を得る攻撃処理。基本的な消費役でも
+# 機能上の循環は成立する。これらの目標は、プロファイルの既存の
+# core_parts が実際に要求している場合だけ適用する。
 RESOURCE_FINISHERS = frozenset({"player_chain_impact", "player_minion_finisher",
                                "player_ricochet_finisher", "player_anchor_finisher"})
 
@@ -333,8 +333,8 @@ def resource_finisher_acquisition_context(state, ball, profiles, profile_id, *, 
     primary_established = bool(progress['owned_setup_generators'] or progress['owned_resource_finishers'])
     off_axis = resource != PROFILE_RESOURCE.get(profile_id, profile_id)
     bridges = []
-    # Presence of the recipient category enables a bridge only when its
-    # particular source and a way to satisfy the source's trigger are owned.
+    # 受け取り先のカテゴリがあるだけで連携を成立させず、対応する供給源と、
+    # その発動条件を満たす手段の両方を所持している場合だけ有効にする。
     if resource == 'bounce':
         marks = sorted(set(owned) & {'player_anchor', 'player_origin_anchor', 'player_anchor_finisher'})
         heavy = sorted(set(owned) & set(SETUP_GENERATORS['heavy']) | (set(owned) & {'player_chain_impact'}))
@@ -357,8 +357,8 @@ def resource_finisher_acquisition_context(state, ball, profiles, profile_id, *, 
     requirement = {'heavy': 1, 'pierce': 1,
                    'bounce': max(1, int(status.get('ricochetStackConsume', 6))),
                    'anchor': max(1, int(status.get('anchorFinisherAoeThreshold', 5)))}.get(resource, 1)
-    # Reward/shop stocks belong to the battle that just ended. Never treat
-    # them as fuel for a purchase used after GameBattleStart resets resources.
+    # 報酬画面やショップの資源残量は、直前に終了した戦闘のもの。GameBattleStart による
+    # 資源の初期化後に使う購入品の燃料として扱わない。
     persists_until_use = (acquisition_source is None and state.get('scene') == 'battle'
         and state.get('game_state') in {'aiming_direction', 'aiming_power', 'balls_moving'}
         and not state.get('clear_reward_active', False))
@@ -544,8 +544,8 @@ def evaluate_build_hypotheses(
             else 1.0
         )
 
-        # A large starting stack of one generic ball must not permanently
-        # dominate build affinity. Each definition contributes at most two.
+        # 開始時に同じ汎用球を大量に持っていても、それだけでビルドとの適合度を
+        # 恒久的に支配させない。各定義の寄与は最大 2 とする。
         capped_counts = {
             definition_id: min(count, 2)
             for definition_id, count in counts.items()
@@ -749,8 +749,8 @@ def _dynamic_role_adjustment(
     bonus = 0.0
     penalty = 0.0
 
-    # Standard remains an attack-stability profile instead of pretending that
-    # ordinary balls generate a specialist resource.
+    # Standard は攻撃の安定性を重視するプロファイルとして維持し、
+    # 通常球が専門資源を生成するとみなさない。
     if profile_id == "standard":
         if definition_id == "player_standard":
             bonus = 55.0 if support_count == 0 else 0.0
@@ -764,15 +764,15 @@ def _dynamic_role_adjustment(
         elif supports_target:
             bonus += 32.0
     else:
-        # Basic spenders can complete the minimum resource flow while the
-        # requested offensive finisher is still missing from the build.
+        # 基本的な消費役で最小限の資源循環を成立させても、要求された
+        # 攻撃用フィニッシャーがビルドに欠けている場合はある。
         if (consumer_count == 0 or needs_resource_finisher) and finishes_target:
             bonus += 92.0
         if support_count == 0 and supports_target:
             bonus += 68.0 if finisher_count > 0 else 50.0
         if generates_target:
             penalty = 30.0
-            # A lone generator is not enough for two expensive consumers.
+            # 生成役 1 つだけでは、消費量の多い消費役 2 つを支えられない。
             if finisher_count > generator_count:
                 penalty = 0.0
                 bonus += 45.0
@@ -950,8 +950,8 @@ def evaluate_ball_choices(
             )
         )
         if needed_resource_finisher:
-            # Common category generation must not label a missing attack
-            # payoff as a redundant preparation ball.
+            # カテゴリ共通の資源生成を理由に、不足している攻撃の
+            # 成果をもたらす球を、余分な準備球と判定しない。
             duplicate_generator_penalty = 0.0
         total = (
             immediate
@@ -1243,7 +1243,7 @@ def evaluate_relic_choices(
             alternative_synergy,
             28.0 if build_complete else 8.0,
         )
-        # An axis label cannot grant a plain-ball-only relic to a finisher.
+        # 軸のラベルだけを理由に、通常球専用レリックをフィニッシャーへ適用しない。
         preferred_synergy *= relevance
         key_part *= relevance
         preferred_bonus *= relevance
@@ -1375,8 +1375,8 @@ def evaluate_clear_reward(
         else "catalog_balls"
     )
     reward_offer_state = dict(state)
-    # Reward balls may be paid offers. Filter before scoring so an unavailable
-    # core part cannot hide a lower-scored, affordable candidate.
+    # 報酬球には有料の提示候補もある。採点前に購入可否を絞り込み、取得できない
+    # 中核部品が、得点は低くても購入可能な候補を隠さないようにする。
     reward_offer_state[new_ball_source] = [
         ball for ball in _as_list(state.get(new_ball_source))
         if isinstance(ball, dict)
@@ -1606,8 +1606,8 @@ def evaluate_shop_ball_removal(
         for value in _as_list(relic_policy.get(key))
     )
     future_role_budget = _future_role_budget(state, profiles, profile_id)
-    # Extend the existing offered-relic reservation only to modeled, useful
-    # current effects. This is not a blanket promotion to a core relic.
+    # 提示済みレリックのために所持金を確保する既存処理は、モデル化済みで有用な
+    # 現行効果に限って拡張する。すべてを中核レリックへ格上げするものではない。
     contextual_relics = {
         choice["canonical_name"]
         for choice in evaluate_relic_choices(state, profiles, profile_id)["offered_choices"]

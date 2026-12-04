@@ -7,8 +7,8 @@
 #include <iostream>
 #include "test_checks.h"
 
-// Scene creation is outside this CPU-only timing fixture. The production
-// World, timing ring, aggregations, and performance logger are linked below.
+// シーンの作成は、このCPUのみの時間測定の範囲外とする。製品版の
+// World、時間計測リング、集計、性能ロガーを以下でリンクする.
 /// <summary>
 /// 時間計測テスト用のシーン管理オブジェクトを既定状態で構築する。
 /// </summary>
@@ -83,7 +83,7 @@ int main()
     for (const auto& file : std::filesystem::directory_iterator("logs/performance"))
         if (file.path().extension() == ".json") ++logs;
     assert(logs == 2);
-    // The ring must still refresh statistics after logging has been handled.
+    // ログ処理後も、リングは統計を更新し続ける必要がある.
     for (int i = 0; i < 300; ++i) runtime.RecordAimingFrameTiming(20, 3, true);
     assert(runtime.CaptureAimingPerformance().averageFrameMilliseconds == 20);
     assert(!LocalPerformanceLogger::IsAimingSequencePending(runtime.CompletedAimingSequence()));

@@ -60,7 +60,7 @@ void Game::ApplyPlayerStatusTo(PlayerBall* player)
 	ApplyPlayerRunStatusTo(player);
 }
 
-// Player Run Status Toを適用する。
+// ラン中のプレイヤー状態を指定の自球へ適用する。
 
 /// <summary>
 /// ラン中の最大HPと現在HP、レリックの効果を指定された自球に反映する。
@@ -79,7 +79,7 @@ void Game::ApplyPlayerRunStatusTo(PlayerBall* player)
 	InvalidateDebugCombatForecast("プレイヤー状態変更");
 }
 
-// Relic Modifiers Toを適用する。
+// レリックの補正を適用する。
 
 /// <summary>
 /// 指定された自球の状態を取得し、デッキの球データとラン中のHPに反映する。
@@ -107,7 +107,7 @@ void Game::CapturePlayerStatusFrom(const PlayerBall* player)
 		m_RunController->Status().maxHp
 	);
 }
-// Current Player Statusを取得して保持する。
+// 現在のプレイヤー状態を取得して保持する。
 
 /// <summary>
 /// 盤面の現在の自球からデッキとランに保存する状態を取り込む。
@@ -123,7 +123,7 @@ void Game::CaptureCurrentPlayerStatus()
 	CapturePlayerStatusFrom(players[0]);
 }
 
-// Next Player Ballを準備する。
+// 次のプレイヤー球を準備する。
 
 /// <summary>
 /// ターン終了時のシールドと使用球を処理し、次に使う球または選択画面を準備する。
@@ -167,7 +167,7 @@ bool Game::PrepareNextPlayerBall()
 	return BeginBallSelection();
 }
 
-// Stage Reward Moneyを計算する。
+// ステージ報酬の獲得金を計算する。
 
 /// <summary>
 /// 使用済みの自球の状態を取り込み、デッキから捨て札に移す。

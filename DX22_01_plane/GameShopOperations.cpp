@@ -15,8 +15,8 @@ void Game::RollShopBallOffers()
     const auto roll = m_RunController->Deck().RollBuildContinuationOffers(
         kShopBallOfferSize, true);
     m_RunController->ShopBallOffers() = roll.catalogIndices;
-    // Restoring a shop temporarily initializes it before restoring its saved stock/RNG.
-    // Those temporary offers were never shown and must not enter supply diagnostics.
+    // 店を復元するときは、保存した在庫と乱数状態を戻す前に、一時的に初期化する。
+    // その一時的な提示は表示されていないため、供給の診断に含めてはならない。
     if (m_PersistenceRuntime->IsRestoringRunSave()) return;
     RecordBalanceEvent("ball_offer_roll", {
         {"source", "shop"}, {"catalog_indices", roll.catalogIndices},
@@ -64,7 +64,7 @@ bool Game::BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex)
 	return true;
 }
 
-// Shop Ballを取り除く。
+// ショップの球を取り除く。
 
 /// <summary>
 /// 所持金と除外条件を確認し、価格を支払って指定の球をデッキから除外する。

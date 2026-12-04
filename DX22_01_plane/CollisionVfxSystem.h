@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CollisionPresentationRules.h"
 
@@ -37,8 +37,8 @@ struct CollisionVfxDiagnostics
 	int maximumPrimitiveSubmissions = 0;
 };
 
-// Presentation-only fixed-capacity collision VFX owned by GamePresentation.
-// It never feeds values back into physics, damage, or game-rule state.
+// GamePresentation が所有する、演出専用で固定容量の衝突 VFX.
+// 物理、ダメージ、ゲームルールの状態へ値を戻すことはない.
 class CollisionVfxSystem final
 {
 public:

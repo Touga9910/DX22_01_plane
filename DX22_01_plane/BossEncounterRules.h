@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 #include "BossCombatRules.h"
 #include <algorithm>
 #include <vector>
 
-// Pure rules: no Game, pointers, random state, logging or rendering.
+// 純粋なルール。Game、ポインター、乱数状態、ログ、描画に依存しない.
 namespace BossEncounterRules
 {
     constexpr const char* MinionId = "enemy_boss_minion";
@@ -11,12 +11,12 @@ namespace BossEncounterRules
     constexpr int MinionHp = 3, MinionAttack = 1, MaximumMinionAttackers = 2;
     constexpr float MinionRadius = 2.4f, MinionMass = 1.0f;
     struct SpawnPoint { float x, z; };
-    // Distinct approach angles; no row of ammunition beside the core.
+    // 進入角度を分け、コアの横に弾薬を一列に並べない.
     constexpr SpawnPoint InitialMinionPositions[InitialMinions] = {{-32,-18},{32,-10},{-44,22}};
     constexpr SpawnPoint AdvanceMinionPositions[2] = {{-24,-8},{24,12}};
     enum class Intent { Normal, Prepare, Strong, Summon };
-    // Escorts retain the encounter identity after a pocket destroys the core.
-    // Resolve at shot end, never remove colliders in the middle of a chain.
+    // ポケットでコアが消滅した後も、護衛が遭遇戦の識別情報を保持する.
+    // ショット終了時に処理し、連鎖の途中でコライダーを削除しない.
     /// <summary>
     /// ボス戦が発生済みで、生存しているボス本体がいないかを判定する。
     /// </summary>
@@ -59,8 +59,8 @@ namespace BossEncounterRules
     {
         turn.interruptedThisShot = armor.IsBroken();
         const bool restored = armor.EndShot();
-        // The recovery shot remains interrupted. Advertise Strong for the next
-        // player shot, which still has a full opportunity to Break or finish.
+        // 回復ショットの中断は維持する。次のプレイヤーショットには強攻撃を予告し、.
+        // ブレイクや撃破を狙う機会を十分に残す.
         if (restored) turn.intent = Intent::Strong;
         return restored;
     }
@@ -74,8 +74,8 @@ namespace BossEncounterRules
         turn.interruptedThisShot = false;
         if (interrupted || armor.IsBroken())
         {
-            // After the first full Break shot: supply is visible before the
-            // last full shot. Re-Break never resets this cycle's entitlement.
+            // 最初の完全なブレイク中のショット後、最後の完全なショット前に
+            // 補給を見せる。再ブレイクしても、この周期の補給権はリセットしない.
             if (armor.IsBroken() && armor.shotsRemaining == 1 && !turn.advanceSummonConsumed)
             {
                 turn.advanceSummonConsumed = true;

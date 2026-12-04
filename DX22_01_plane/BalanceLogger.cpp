@@ -1,4 +1,4 @@
-#include "BalanceLogger.h"
+﻿#include "BalanceLogger.h"
 #include "BalanceLoggerTelemetryJson.h"
 
 #include <iostream>

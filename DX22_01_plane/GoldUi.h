@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 
 #include "imgui/imgui.h"
 #include <cfloat>
 #include <string>
 
-// One reusable gold symbol + amount, for prices and owned-money displays.
+// 価格と所持金の表示に使う、再利用可能な通貨記号と金額の組.
 namespace GoldUi
 {
     /// <summary>

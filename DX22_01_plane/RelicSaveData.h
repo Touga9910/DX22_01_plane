@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 #include "UiText.h"
@@ -25,7 +25,7 @@ namespace RelicSaveData
         if (version == CurrentVersion && values.size() == OwnedRelics{}.size()) return Layout::Current;
         if (version == Unversioned)
         {
-            // The original 12 slots included the retired Defense relic at index 1.
+            // 元の12枠では、廃止された防御レリックがインデックス1に含まれていた。
             if (values.size() == PreviousCount + 1) return Layout::LegacyDefense;
             if (values.size() == PreviousCount || (allowOldPrefix && values.size() < PreviousCount))
                 return Layout::BeforeMerchant;

@@ -54,8 +54,8 @@ void BalanceAutoPlayer::ApplyRouteChoice(Game& game, StageSelectScene* stageSele
 	}
 	if (selectedRoute < 0)
 	{
-		// Try a resource/build adjustment before another ordinary battle when
-		// there is enough HP or Money to make an informed event choice.
+		// イベントの選択を判断できるだけの HP や所持金がある場合は、
+		// 次の通常戦闘の前にリソースやビルドの調整を試す。
 		if (game.GetPlayerMoney() >= 5 ||
 			game.GetPlayerCurrentHp() * 100 >= game.GetPlayerMaxHp() * 60)
 		{

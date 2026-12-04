@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 #include <cmath>
@@ -7,7 +7,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-// Manages persistent Heavy stacks, per-shot enemy movement, and temporary effects.
+// 持続する重量スタック、ショットごとの敵の移動、一時効果を管理する.
 namespace HeavyCollisionRules
 {
 	static constexpr float DefaultDistancePerStack = 40.0f;

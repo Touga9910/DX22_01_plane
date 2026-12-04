@@ -1,16 +1,16 @@
-#pragma once
+﻿#pragma once
 #include "VertexBuffer.h"
 #include "IndexBuffer.h"
 #include "Mesh.h"
 
 class MeshRenderer {
 protected:
-	VertexBuffer<VERTEX_3D>	m_VertexBuffer;		// ���_�o�b�t�@
-	IndexBuffer				m_IndexBuffer;		// �C���f�b�N�X�o�b�t�@
-	int						m_IndexNum = 0;		// �C���f�b�N�X��
+	VertexBuffer<VERTEX_3D>	m_VertexBuffer;		// 頂点バッファ
+	IndexBuffer				m_IndexBuffer;		// インデックスバッファ
+	int						m_IndexNum = 0;		// インデックス数
 public:
 	/// <summary>
-	/// �w�肳�ꂽ���b�V�����璸�_�o�b�t�@�ƃC���f�b�N�X�o�b�t�@���쐬���A�C���f�b�N�X�����L�^����B
+	/// 指定されたメッシュから頂点バッファとインデックスバッファを作成し、インデックス数を記録する。
 	/// </summary>
 	virtual void Init(Mesh& mesh) 
 	{
@@ -20,40 +20,40 @@ public:
 	}
 
 	/// <summary>
-	/// �O�p�`���X�g��`�悷�邽�߁A�v���~�e�B�u�g�|���W�[�ƒ��_�E�C���f�b�N�X�o�b�t�@��ݒ肷��B
+	/// 三角形リストを描画するため、プリミティブトポロジーと頂点・インデックスバッファを設定する。
 	/// </summary>
 	virtual void BeforeDraw()
 	{
 		ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();
 
-		// �g�|���W�[���Z�b�g�i���v���~�e�B�u�^�C�v�j
+		// トポロジーをセット（旧プリミティブタイプ）
 		devicecontext->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
 
-		m_VertexBuffer.SetGPU();			// ���_�o�b�t�@���Z�b�g
-		m_IndexBuffer.SetGPU();				// �C���f�b�N�X�o�b�t�@���Z�b�g
+		m_VertexBuffer.SetGPU();			// 頂点バッファをセット
+		m_IndexBuffer.SetGPU();				// インデックスバッファをセット
 	}
 
 	/// <summary>
-	/// �w�肳�ꂽ�C���f�b�N�X�͈͂ƒ��_�̊�ʒu���g���āA���b�V���̈ꕔ��`�悷��B
+	/// 指定されたインデックス範囲と頂点の基準位置を使って、メッシュの一部を描画する。
 	/// </summary>
 	virtual void DrawSubset(unsigned int indexnum,unsigned int baseindex,unsigned int basevertexindex ) 
 	{
 		Renderer::GetDeviceContext()->DrawIndexed(
-			indexnum,								// �`�悷��C���f�b�N�X���i�ʐ��~�R�j
-			baseindex,								// �ŏ��̃C���f�b�N�X�o�b�t�@�̈ʒu
-			basevertexindex);						// ���_�o�b�t�@�̍ŏ�����g��
+			indexnum,								// 描画するインデックス数（面数×３）
+			baseindex,								// 最初のインデックスバッファの位置
+			basevertexindex);						// 頂点バッファの最初から使う
 	}
 
 	/// <summary>
-	/// �`��̏������s���A�ێ����邷�ׂẴC���f�b�N�X���g���ă��b�V����`�悷��B
+	/// 描画の準備を行い、保持するすべてのインデックスを使ってメッシュを描画する。
 	/// </summary>
 	virtual void Draw() 
 	{
-		BeforeDraw();								// �`��O����
+		BeforeDraw();								// 描画前処理
 
 		Renderer::GetDeviceContext()->DrawIndexed(
-			m_IndexNum,								// �`�悷��C���f�b�N�X���i�ʐ��~�R�j
-			0,										// �ŏ��̃C���f�b�N�X�o�b�t�@�̈ʒu
-			0);										// ���_�o�b�t�@�̍ŏ�����g��
+			m_IndexNum,								// 描画するインデックス数（面数×３）
+			0,										// 最初のインデックスバッファの位置
+			0);										// 頂点バッファの最初から使う
 	}
 };

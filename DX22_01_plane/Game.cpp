@@ -132,7 +132,7 @@ Game::~Game()
 /// </summary>
 bool Game::Init()
 {
-	// Do not initialize game resources or touch saves without a usable renderer.
+	// 使える描画器がない状態で、ゲームリソースの初期化やセーブへのアクセスを行わない。
 	const HRESULT rendererResult = Renderer::Init();
 	if (FAILED(rendererResult))
 	{
@@ -195,7 +195,7 @@ bool Game::Init()
 		m_Instance->OpenDebugMode();
 		if (m_Instance->LoadDebugPreset()) m_Instance->m_DebugController->RequestStart();
 	}
-	// Isolated save round-trip tests use the same restore path as Continue.
+	// 分離したセーブ往復テストでは、「続きから」と同じ復元経路を使う。
 	const char* resumeRun = std::getenv("DX22_TEST_RESUME_RUN");
 	if (resumeRun != nullptr && std::string(resumeRun) == "1" &&
 		m_Instance->LoadSavedRun())
@@ -240,7 +240,7 @@ void Game::Update(double elapsedSeconds)
 	if (transition.IsPreviewing() && (Input::GetKeyTrigger(VK_ESCAPE) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
 	{
 		transition.CancelPreview();
-		// Consume this frame so the same Esc cannot close the settings/pause UI.
+		// 同じ Esc で設定やポーズ UI が閉じないよう、このフレームを消費する。
 		ResetFrameTiming();
 		return;
 	}
@@ -309,9 +309,9 @@ void Game::Update(double elapsedSeconds)
 	if (!measureUpdate &&
 		m_Instance->m_RuntimeState->IsFrameTimingMeasurementActive())
 	{
-		// The fire_shot command begins measurement during the MCP update.
-		// Profile the remaining work without paying detailed-timer overhead
-		// while measurement is disabled.
+		// fire_shot コマンドは MCP 更新中に計測を開始する。
+		// 残りの処理を計測し、計測を無効にしている間は
+		// 詳細タイマーの負荷を発生させない。
 		measureUpdate = true;
 		updateTimingStarted = TimingClock::now();
 	}
@@ -365,11 +365,11 @@ void Game::Update(double elapsedSeconds)
 	updateTiming.worldUpdateMilliseconds =
 		finishSection(worldUpdateStarted);
 
-	// Input/AI/MCP have run once. Only physical motion may catch up here.
+	// 入力・AI・MCP は一度実行済み。ここで遅れを取り戻せるのは物理的な動きだけ。
 	const auto fixedPhysicsStarted = startSection();
-	// Validation may advance more fixed 1/60 s ticks per rendered frame. This
-	// reduces wall-clock collection time without changing the physics step,
-	// random seeds, input accuracy, or production behavior (default scale 1).
+	// 検証時は、描画一フレームにつき固定 1/60 秒のティックを多く進められる。
+	// これにより、物理刻み、乱数シード、入力精度、製品動作（既定倍率 1）を
+	// 変えずに、実時間での収集時間を短縮する。
 	m_Instance->UpdateFixedPhysics(
 		elapsedSeconds * ValidationPhysicsTimeScale());
 	updateTiming.fixedPhysicsMilliseconds =
@@ -469,8 +469,8 @@ void Game::Draw()
 #endif
 	ImGui::EndDisabled();
 
-	// Submit world-linked presentation before interactive card windows so an
-	// expanded card always remains the foremost readable combat element.
+	// 操作可能なカードウィンドウより先にワールドに紐付く演出を登録し、
+	// 展開したカードが、読み取れる戦闘要素の最前面に常に来るようにする。
 	if (m_Instance->m_GamePresentation != nullptr)
 	{
 		m_Instance->m_GamePresentation->Draw(*m_Instance);
@@ -526,7 +526,7 @@ void Game::Draw()
 				ImVec2(viewport->Pos.x + viewport->Size.x, viewport->Pos.y + viewport->Size.y),
 				IM_COL32(0, 0, 0, static_cast<int>(255 * fadeAlpha)));
 	}
-	// Application owns ImGui rendering and presentation, including detached windows.
+	// 分離したウィンドウも含め、ImGui の描画と表示は Application が所有する。
 }
 
 /// <summary>
@@ -572,7 +572,7 @@ void Game::Uninit()
 			m_Instance->m_RunController->Progress().GetClearedBattleCount());
 	}
 
-	// Release scene-owned observers and GPU resources while the world is alive.
+	// ワールドが生存している間に、シーン所有の監視処理と GPU リソースを解放する。
 	m_Instance->m_RuntimeState->ResetScene();
 
 	// カメラの終了処理

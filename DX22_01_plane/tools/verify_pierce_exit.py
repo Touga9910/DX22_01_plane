@@ -49,7 +49,7 @@ def main():
             actual=h.read(folder/'actual.json')
             assert actual['player_enemy_contacts']==(1 if case[0]=='pierce_low_power' else 2),actual
         reports.append(dict(case=case[0],minimum_clearance=min(clearance,default=0),**verified))
-    # Existing six-shot outcomes keep their previous physics and damage.
+    # 既存の6ショットの結果では、以前の物理挙動とダメージを維持する。
     for case in original_cases:
         old=comparison.outcome(h.PROJECT/'tools/runtime_tests/fixed_timestep/preview_reflection60'/case[0])
         new=comparison.outcome(root/case[0])
@@ -61,7 +61,7 @@ def main():
     player=next(x for x in before['balls'] if x['player'])
     enemy=next(x for x in before['balls'] if not x['player'])
     assert math.dist(player['position'],enemy['position'])<5.0
-    # Test the real default data on a fresh run, not the three-ball physics fixture.
+    # 3球の物理テスト環境ではなく、新規ランで実際の既定データを検証する。
     h.prepare=prepare
     def initial_deck(folder):
         shutil.copy2(h.PROJECT/'assets/data/player_deck.json',folder/'assets/data/player_deck.json')

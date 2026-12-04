@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "DebugBattleSetup.h"
 #include "StageLayoutEditor.h"
@@ -15,7 +15,7 @@ class EnemyBall;
 class Game;
 class PlayerBall;
 
-// State that must be restored when an isolated debug battle ends.
+// 分離したデバッグ戦闘の終了時に復元すべき状態.
 struct DebugRunSnapshot
 {
 	ProgressionProfile progressionProfile{};
@@ -23,7 +23,7 @@ struct DebugRunSnapshot
 	bool validationEnabled = false;
 };
 
-// Owns debug battles, stage editing, combat forecasts, and their UI state.
+// デバッグ戦闘、ステージ編集、戦闘予測、およびその UI 状態を所有する.
 class GameDebugController
 {
 public:

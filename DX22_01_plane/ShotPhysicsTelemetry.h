@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 #include <cstddef>
@@ -10,8 +10,8 @@
 #include <utility>
 #include <vector>
 
-// One-shot observation state only. Physics and game rules decide which movement
-// and contact episodes are valid before forwarding facts to this collector.
+// 1ショット分の観測状態だけを扱う。物理処理とゲームルールが有効な移動と
+// 接触の区間を判定してから、この収集器へ事実を渡す.
 class ShotPhysicsTelemetry final
 {
 public:

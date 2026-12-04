@@ -13,7 +13,7 @@ import capture_fixed_timestep as h
 
 ROOT = h.PROJECT/'tools/runtime_tests/boss_armor/captures'
 h.ROOT = ROOT
-h.BASELINE = h.PROJECT/'assets'  # prepare() copies BASELINE/data
+h.BASELINE = h.PROJECT/'assets'  # prepare()はBASELINE/dataをコピーする。
 EXE = Path(os.environ.get('DX22_BOSS_TEST_EXE', str(h.PROJECT.parent/'x64/Debug/DX22_01_plane.exe')))
 
 @contextmanager
@@ -29,7 +29,7 @@ def game(label, case, build, boss=(0,20), configure=None, extra=(), resume=False
             window=h.wait_for(lambda:h.window_for(process),process)
             ctypes.windll.user32.ShowWindow(window[0],0)
             if resume:
-                # Exercise the existing Continue menu on this test's own window.
+                # このテスト専用のウィンドウで既存の「続ける」メニューを操作する。
                 user=ctypes.windll.user32
                 user.GetForegroundWindow.restype=ctypes.wintypes.HWND
                 previous=user.GetForegroundWindow()
@@ -72,9 +72,9 @@ def compare(folder):
     eb={b['id']:b for b in expected['balls']}; ab={b['id']:b for b in actual['balls']}
     removed=set(eb)-set(ab)
     assert not (set(ab)-set(eb))
-    # Pocket removal destroys the actor while prediction keeps a lethal inactive
-    # tombstone. Bosses additionally require their explicit pocket-resolution
-    # contract; ordinary enemies never set that boss-only flag.
+    # ポケットによる除去では実体を破棄するが、予測側には致死かつ非アクティブな
+    # 墓標を残す。ボスにはさらに明示的なポケット解決の
+    # 契約が必要であり、通常敵はこのボス専用フラグを設定しない。
     boss_removed={key for key in removed if eb[key]['boss'] and
                   not eb[key]['player'] and not eb[key]['break_ball'] and
                   eb[key]['defeated'] and eb[key]['hp']==0 and
@@ -91,7 +91,7 @@ def compare(folder):
         returned=ball['player'] and ball['pocketed'] and not ball['defeated'] and not ab[key]['pocketed']
         player_returned=player_returned or returned
         for name in ('position','velocity'):
-            if returned: continue # Random player respawn is a turn effect, not shot physics.
+            if returned: continue # プレイヤーのランダムな再出現はターン効果であり、ショットの物理処理には含まれない。
             for a,b in zip(ball[name],ab[key][name]):
                 error=max(error,abs(a-b)); assert abs(a-b)<1e-5,(name,ball,ab[key])
         for name in ('hp','active','defeated','pocketed','boss','break_ball','break_ball_used','armor','break_shots_remaining','break_started_this_shot','pocket_resolved_this_shot'):
@@ -119,7 +119,7 @@ def shot(folder,process,index,direction,power):
         shutil.copy2(folder/f'runtime/shot_prediction_{kind}.json',capture/f'{kind}.json')
     result=compare(capture)
     assert final['physics_clock']['substep_limit_count']==0,final['physics_clock']
-    # Inactive neutrals do not cause extra enemy attacks or contribute to enemy count.
+    # 非アクティブな中立球は追加の敵攻撃を発生させず、敵数にも含まれない。
     for ball in final['break_balls']:
         if not ball['active']: continue
         p=ball['position']; radius=ball['radius']

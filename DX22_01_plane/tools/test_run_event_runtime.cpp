@@ -176,8 +176,8 @@ int main()
 	const auto& node = *map.Node(0);
 	RunController run;
 	Configure(run);
-	// Rewards must remain saveable at the persistence limit and must not
-	// overflow when the caller supplies a large nonnegative reward.
+	// 報酬は永続化の上限でも保存でき、呼び出し側が大きな非負の
+	// 報酬値を指定しても、オーバーフローしてはならない.
 	run.Status().money = PlayerRunStatus::MaximumMoney;
 	run.AddMoney(20);
 	assert(run.Status().money == PlayerRunStatus::MaximumMoney);
@@ -194,8 +194,8 @@ int main()
 	RunEvents::Application applied;
 	int actions = 0;
 
-	// A result is a durable acknowledgement barrier: retries do not charge or
-	// modify the deck, and another polish uses the increased HP cost.
+	// 結果は永続的な確認の境界となる。再試行では支払いやデッキの変更を.
+	// 行わず、次の研磨には増加後のHPコストを使用する.
 	assert(RunEvents::Apply(map, node, "polishing_table", run, actions, result, 0, 0, applied));
 	assert(actions == 1 && run.Status().currentHp == 35 && result.pending && result.repeatable);
 	assert(run.Deck().GetRewardTarget(0)->upgradeLevel == 1);
@@ -209,7 +209,7 @@ int main()
 	assert(!RunEvents::Apply(map, node, "polishing_table", run, actions, result, 0, 0, applied));
 	assert(run.Status().currentHp == 27 && actions == 2 && !result.pending);
 
-	// Insufficient resources and stale targets are rejected before payment.
+	// 資源不足や古い対象は、支払い前に拒否する.
 	Configure(run);
 	actions = 0;
 	run.Status().currentHp = 5;
@@ -228,8 +228,8 @@ int main()
 	assert(!RunEvents::Apply(map, node, "ball_recycler", run, actions, result, 0, 0, applied));
 	assert(run.Deck().GetRewardTargetCount() == 5);
 
-	// Identical base-ball exchanges are excluded, but meaningful replacements
-	// include the comparison and a warning about losing the old upgrade.
+	// 同じ基本球同士の交換は除外する。有意義な置き換えには、.
+	// 比較と、以前の強化を失う警告を含める.
 	Configure(run);
 	auto trade = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, "trade_workshop");
 	int standardOffer = -1, pierceOffer = -1;
@@ -262,8 +262,8 @@ int main()
 	assert(run.Deck().GetRewardTargetCount() == 6 && run.Status().money == 78 && !applied.acquiredBallId.empty());
 	result = {};
 
-	// Deterministic admission skips unusable normal events, and supplies a
-	// one-use recovery only when all six normal events would be unusable.
+	// 決定的な受け入れ判定で利用不能な通常イベントを飛ばし、通常の6種類が
+	// 全て利用不能な場合だけ、一度限りの回復を提供する.
 	Configure(run);
 	run.Status().currentHp = 5;
 	run.Status().money = 0;
@@ -295,8 +295,8 @@ int main()
 	assert(std::any_of(usable.options.begin(), usable.options.end(), [](const auto& o)
 		{ return o.choice.enabled && o.effect != RunEvents::Effect::Leave; }));
 
-	// Both random outcomes show explicit results, and repeating the same
-	// seed after reconstruction cannot change a paid gamble into another roll.
+	// どちらのランダム結果も明示し、再構築後に同じseedを繰り返しても、.
+	// 支払い済みの賭けを別の抽選に変えられない.
 	bool sawWin = false, sawLoss = false;
 	for (unsigned seed = 1; seed <= 50; ++seed)
 	{

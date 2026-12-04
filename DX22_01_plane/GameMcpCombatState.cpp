@@ -48,7 +48,7 @@ std::vector<EnemyBall*> AppendEnemies(Game& game, nlohmann::json& state)
 		game.GetEnemyActionConfig();
 	const BattleController* battleController = game.GetBattleControllerDiagnostics();
 	const BattleState battleState = game.GetBattleState();
-	// After CompleteShot, Wait is a committed action for this enemy turn.
+	// CompleteShot の後、Wait はこの敵ターンの確定済み行動となる。
 	const bool previewUncommittedPhaseAction = battleController != nullptr &&
 		battleController->UsesPhaseAttackTiming() &&
 		(battleState == BattleState::AimingDirection ||
@@ -446,7 +446,7 @@ void AppendSynergies(Game& game, const std::vector<EnemyBall*>& enemies, nlohman
 				["pinball_target_id"] = targetId;
 		}
 	}
-	// Preserve the original table aliases for existing MCP clients.
+	// 既存 MCP クライアント向けに、従来のテーブルの別名を保持する。
 	state["table"]["reflection_stacks"] = cushionCharges.stackCount;
 	state["table"]["reflection_setup_pending"] =
 		cushionCharges.pendingSetupBonus;

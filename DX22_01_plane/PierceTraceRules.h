@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "SimpleMath.h"
 
@@ -87,10 +87,10 @@ namespace PierceTraceRules
 		return consumed;
 	}
 
-	// Return only the stack count that can actually contribute to a minion.
-	// The finisher's 10-15 stack overcharge thresholds are intentionally kept.
-	// IMPORTANT: ConsumeStacks(state, 0) means consume ALL, so callers must
-	// skip consumption when this function returns 0.
+	// ミニオンに実際に寄与できるスタック数だけを返す.
+	// フィニッシャーの10～15スタックの過充填しきい値は意図的に維持する.
+	// 重要：ConsumeStacks(state, 0)は全消費を意味するため、呼び出し側は
+	// この関数が0を返した場合に消費処理を省く必要がある.
 	/// <summary>
 	/// 保有スタック、消費上限、貫通痕の数とフィニッシャー条件から有効な消費数を求める。
 	/// </summary>
@@ -111,9 +111,9 @@ namespace PierceTraceRules
 
 		if (finisher)
 		{
-			// Follow the exact upgrade thresholds in BuildMinionLaunches.
-			// A single trace can benefit from thresholds 10 and 11,
-			// two traces from 12 and 13, and three from 14 and 15.
+			// BuildMinionLaunchesの強化しきい値に厳密に従う.
+			// 軌跡が1本ならしきい値10と11、.
+			// 2本なら12と13、3本なら14と15の恩恵を受けられる.
 			for (int index = 0; index < traceCount; ++index)
 			{
 				const int attackThreshold = FirstOverchargeStack + index * 2;
@@ -125,7 +125,7 @@ namespace PierceTraceRules
 		return useful;
 	}
 
-    // Each group of three stacks starts with a launch from the newest remaining trace.
+    // 3スタックの各組は、残っている中で最も新しい軌跡からの発射で始まる.
     /// <summary>
     /// 消費するスタック数と貫通痕の数から、発射できるミニオン数を求める。
     /// </summary>
@@ -183,7 +183,7 @@ namespace PierceTraceRules
 					branch.radiusScale = 0.6f;
 					branch.start = newest.start + side *
 						(sign * (radius * (1.0f + branch.radiusScale) + 0.1f));
-					// Fixed +/-12 degree split, independent of enemy positions.
+					// 敵の位置によらず、固定の±12度に分岐する.
 					branch.direction = forward * 0.9781476f + side * (sign * 0.2079117f);
 					launches.push_back(branch);
 				}

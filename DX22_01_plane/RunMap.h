@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "json/json.hpp"
 #include <algorithm>
 #include <bit>
@@ -10,9 +10,9 @@
 
 enum class StageRouteType { NormalBattle, MidBoss, Shop, RestSite, FinalBoss, BossPreparation, Event };
 
-// ���[�g��ʂ��Z�[�u�f�[�^��MCP�o�͂Ŏg�p���镶����ID�֕ϊ�
+// ルート種別をセーブデータやMCP出力で使用する文字列IDへ変換
 /// <summary>
-/// ���[�g��ʂ��Z�[�u��MCP�o�͂Ɏg��������ID�ɕϊ�����B
+/// ルート種別をセーブやMCP出力に使う文字列IDに変換する。
 /// </summary>
 inline const char* RunMapRouteId(StageRouteType type)
 {
@@ -38,24 +38,24 @@ struct RunMapNode
     std::vector<int> next;
 };
 
-// �o�[�W����1�̃}�b�v�����K���͌Œ肳��Ă���B
-// �����G���W���̏o�͂ɏ�]���Z���s�����ƂŁASTL�̕��z�����Ɉˑ������A
-// ����Seed���瓯���}�b�v���Đ����ł���B
-// �Z�[�u�f�[�^�ɂ�Seed�Ǝ��ۂɒʉ߂����o�H��ۑ�
+// バージョン1のマップ生成規則は固定されている。
+// 乱数エンジンの出力に剰余演算を行うことで、STLの分布実装に依存せず、
+// 同じSeedから同じマップを再生成できる。
+// セーブデータにはSeedと実際に通過した経路を保存
 class RunMap
 {
     std::uint32_t m_Seed = 0;
     int m_StartArea = 0;
     int m_Version = 5;
     int m_AreaCount = 15;
-    int m_EntryOverride = -1;    // �Z�[�u�ڍs��f�o�b�O���V�Ŏw�肵���擪�m�[�h�̎�ށi�ʏ펞��-1�j
+    int m_EntryOverride = -1;    // セーブ移行やデバッグ試遊で指定した先頭ノードの種類（通常時は-1）
     std::vector<RunMapNode> m_Nodes;
     std::vector<int> m_Path;
     int m_Active = -1;
 
-    // �w�肵��2�m�[�h�Ԃ�ڑ��d�������O���A�ڑ���ID�������ɕۂB
+    // 指定した2ノード間を接続重複を除外し、接続先IDを昇順に保つ。
     /// <summary>
-    /// �m�[�h����ڑ���֌������o�H���A�d���������ď����œo�^����B
+    /// ノードから接続先へ向かう経路を、重複を除いて昇順で登録する。
     /// </summary>
     void Connect(int from, int to)
     {
@@ -65,7 +65,7 @@ class RunMap
     }
 
     /// <summary>
-    /// �e�G���A�ɕ����̌�����ׁA�אڂ���s�����񂾕��򃋁[�g�𐶐�����B
+    /// 各エリアに複数の候補を並べ、隣接する行を結んだ分岐ルートを生成する。
     /// </summary>
     void GenerateBranching(std::mt19937& rng)
     {
@@ -99,7 +99,7 @@ class RunMap
 
             if (!previous.empty())
             {
-                // Cover both rows with ordered edges before adding optional forks.
+                // 追加の分岐を加える前に、順序を保った辺で両方の行をつなぐ。
                 const int fromCount = static_cast<int>(previous.size());
                 const int samples = (std::max)(fromCount, width);
                 for (int i = 0; i < samples; ++i)
@@ -133,7 +133,7 @@ class RunMap
     }
 
     /// <summary>
-    /// �ʏ��ƕ���̑I�������c���Ȃ���A�e��Ԃɍő�1�̃C�x���g��z�u����B
+    /// 通常戦と分岐の選択肢を残しながら、各区間に最大1つのイベントを配置する。
     /// </summary>
     void PlaceEvents(std::mt19937& rng)
     {
@@ -147,7 +147,7 @@ class RunMap
                 if (area < firstArea || area > lastArea || node.type != StageRouteType::NormalBattle)
                     continue;
 
-                // �e�s�̐擪�Ɋm�ۂ����ʏ����c���B
+                // 各行の先頭に確保した通常戦を残す。
                 if (node.id == 0 || m_Nodes[node.id - 1].floor != node.floor)
                     continue;
 
@@ -166,7 +166,7 @@ class RunMap
     }
 
     /// <summary>
-    /// ���Ղ̒ʏ��Ɗe�s�̑�փ��[�g���m�ۂ��A�ʏ��E�C�x���g���̖�4����1���C�x���g�ɂ���B
+    /// 序盤の通常戦と各行の代替ルートを確保し、通常戦・イベント候補の約4分の1をイベントにする。
     /// </summary>
     void PlaceRatioEvents(std::mt19937& rng)
     {
@@ -191,7 +191,7 @@ class RunMap
                 }
             }
 
-            // 5���[���̑g�ݍ��킹���������A�ʏ��ƃC�x���g�ȊO�̍s������c���B
+            // 5レーンの組み合わせを検査し、通常戦とイベント以外の行き先を残す。
             constexpr unsigned laneCombinations = 1u << 5;
             int bestCount = 0;
             std::vector<unsigned> bestCombinations;
@@ -219,7 +219,7 @@ class RunMap
                     candidates.push_back(node.id);
         }
 
-        // �e�s�̌�₩��Ԉ����Ă��A�ʏ��Ƒ�փ��[�g�͊m�ۂ����B
+        // 各行の候補から間引いても、通常戦と代替ルートは確保される。
         for (std::size_t i = 0; i < eventTarget && !candidates.empty(); ++i)
         {
             const auto index = rng() % candidates.size();
@@ -229,8 +229,8 @@ class RunMap
         }
     }
 
-    // Version 5 preserves the ordinary alternatives while preventing an
-    // event-only chain of three on any route through the branching DAG.
+    // バージョン5では通常の選択肢を維持しつつ、分岐DAG内のどの経路でも
+    // イベントだけが3回連続することを防ぐ。
     bool WouldCreateThreeEventPath(int candidate) const
     {
         std::vector<int> chain(m_Nodes.size(), 0);
@@ -268,7 +268,7 @@ class RunMap
                 }
             }
 
-            // 5���[���̑g�ݍ��킹���������A�ʏ��ƃC�x���g�ȊO�̍s������c���B
+            // 5レーンの組み合わせを検査し、通常戦とイベント以外の行き先を残す。
             constexpr unsigned laneCombinations = 1u << 5;
             int bestCount = 0;
             std::vector<unsigned> bestCombinations;
@@ -296,7 +296,7 @@ class RunMap
                     candidates.push_back(node.id);
         }
 
-        // �e�s�̌�₩��Ԉ����Ă��A�ʏ��Ƒ�փ��[�g�͊m�ۂ����B
+        // 各行の候補から間引いても、通常戦と代替ルートは確保される。
         std::size_t placed = 0;
         while (placed < eventTarget && !candidates.empty())
         {
@@ -312,18 +312,18 @@ class RunMap
 
 public:
     /// <summary>
-    /// ���[�g���������̃o�[�W�����ɍ��킹�āA�������[���̔ԍ���Ԃ��B
+    /// ルート生成方式のバージョンに合わせて、中央レーンの番号を返す。
     /// </summary>
     int CenterLane() const { return m_Version == 1 ? 1 : 2; }
     /// <summary>
-    /// ���݂̃��[�g�����Ɏg�����V�[�h��Ԃ��B
+    /// 現在のルート生成に使ったシードを返す。
     /// </summary>
     std::uint32_t Seed() const { return m_Seed; }
     int Version() const { return m_Version; }
-    // �w��Seed����3���[���\���̃����}�b�v�𐶐����A�i�s��Ԃ�������
-    // �ʏ�G���A�̌��ɂ́A�{�X�����m�[�h�ƍŏI�{�X�m�[�h���K���ǉ������B
+    // 指定Seedから3レーン構成のランマップを生成し、進行状態を初期化
+    // 通常エリアの後ろには、ボス準備ノードと最終ボスノードが必ず追加される。
     /// <summary>
-    /// �������������؂��Ēʏ�G���A�����A�Ō�Ƀ{�X�����ƍŏI�{�X�̃m�[�h��ǉ�����B
+    /// 生成条件を検証して通常エリアを作り、最後にボス準備と最終ボスのノードを追加する。
     /// </summary>
     void Generate(std::uint32_t seed, int startArea = 0, int areaCount = 15, int version = 5)
     {
@@ -360,24 +360,24 @@ public:
             }
             int protectedLane = -1;
             
-            // 4�G���A���Ƃɒ������[�����x�e���ɂ���B
+            // 4エリアごとに中央レーンを休憩所にする。
             if (area % 4 == 0) m_Nodes[row * 3 + 1].type = StageRouteType::RestSite;
             
-            // ����G���A�ł͍��E�ǂ��炩�̃��[�����V���b�v�Ƃ��Ċm��
+            // 特定エリアでは左右どちらかのレーンをショップとして確保
             if (area == 3 || area == 7 || area == 11 || area == 14)
             {
                 protectedLane = static_cast<int>((rng() % 2) * 2);
                 m_Nodes[row * 3 + protectedLane].type = StageRouteType::Shop;
             }
             
-            // 5�G���A���Ƃɍ��E�ǂ��炩�̃��[���𒆃{�X�Ƃ��Ċm��
+            // 5エリアごとに左右どちらかのレーンを中ボスとして確保
             if (area % 5 == 0)
             {
                 protectedLane = static_cast<int>((rng() % 2) * 2);
                 m_Nodes[row * 3 + protectedLane].type = StageRouteType::MidBoss;
             }
             
-            // �e�s�ɍŒ�1�͒ʏ�퓬��p��
+            // 各行に最低1つは通常戦闘を用意
             if (std::none_of(m_Nodes.end() - 3, m_Nodes.end(), [](const RunMapNode& n)
                 { return n.type == StageRouteType::NormalBattle; }))
             {
@@ -408,54 +408,54 @@ public:
             for (int lane = 0; lane < 3; ++lane) Connect((areaCount - 1) * 3 + lane, prep);
     }
 
-    // �����ς݂̑S�m�[�h��ǂݎ���p�ŕԂ��B
+    // 生成済みの全ノードを読み取り専用で返す。
     /// <summary>
-    /// ���������S�m�[�h��ǂݎ���p�̎Q�ƂŕԂ��B
+    /// 生成した全ノードを読み取り専用の参照で返す。
     /// </summary>
     const std::vector<RunMapNode>& Nodes() const { return m_Nodes; }
 
-    // �����ς݃m�[�h���A�ʉ߂������ԂŕԂ��B
+    // 完了済みノードを、通過した順番で返す。
     /// <summary>
-    /// �N���A�ς݂̃m�[�h��ʉߏ��ɕԂ��B
+    /// クリア済みのノードを通過順に返す。
     /// </summary>
     const std::vector<int>& Path() const { return m_Path; }
 
-    // ���ݐi�s���̃m�[�hID��Ԃ��B���I���̏ꍇ��-1��Ԃ��B
+    // 現在進行中のノードIDを返す。未選択の場合は-1を返す。
     /// <summary>
-    /// �i�s���̃m�[�hID��Ԃ��A���I���̏ꍇ��-1��Ԃ��B
+    /// 進行中のノードIDを返し、未選択の場合は-1を返す。
     /// </summary>
     int Active() const { return m_Active; }
 
-    // ���̃}�b�v�������Ɏw�肳�ꂽ�J�n�G���A�ԍ���Ԃ��B
+    // このマップ生成時に指定された開始エリア番号を返す。
     /// <summary>
-    /// ���[�g�������Ɏw�肵���J�n�G���A�ԍ���Ԃ��B
+    /// ルート生成時に指定した開始エリア番号を返す。
     /// </summary>
     int StartArea() const { return m_StartArea; }
 
-    // ���̃}�b�v�Ɋ܂܂��ʏ�G���A�̍s����Ԃ��B
+    // このマップに含まれる通常エリアの行数を返す。
     /// <summary>
-    /// ���[�g�Ɋ܂܂��ʏ�G���A�̍s����Ԃ��B
+    /// ルートに含まれる通常エリアの行数を返す。
     /// </summary>
     int AreaCount() const { return m_AreaCount; }
 
-    // ID�ɑΉ�����m�[�h��Ԃ��B�͈͊O��ID�̏ꍇ��nullptr��Ԃ��B
+    // IDに対応するノードを返す。範囲外のIDの場合はnullptrを返す。
     /// <summary>
-    /// ID�ɑΉ�����m�[�h��Ԃ��A�͈͊O�ł͋�̃|�C���^�[��Ԃ��B
+    /// IDに対応するノードを返し、範囲外では空のポインターを返す。
     /// </summary>
     const RunMapNode* Node(int id) const
     {
         return id >= 0 && id < static_cast<int>(m_Nodes.size()) ? &m_Nodes[id] : nullptr;
     }
-    // �w��m�[�h�������ς݂̌o�H�Ɋ܂܂�Ă��邩�𔻒�
+    // 指定ノードが完了済みの経路に含まれているかを判定
     /// <summary>
-    /// �w�肵���m�[�h���N���A�ς݂̌o�H�Ɋ܂܂�邩�𔻒肷��B
+    /// 指定したノードがクリア済みの経路に含まれるかを判定する。
     /// </summary>
     bool Visited(int id) const { return std::find(m_Path.begin(), m_Path.end(), id) != m_Path.end(); }
 
-    // ���ݑI���ł��鎟�̃m�[�hID�ꗗ��Ԃ��B
-    // �m�[�h�i�s���͋�A�J�n���͐擪3���[���A�ȍ~�͒��O�m�[�h�̐ڑ���ƂȂ�B
+    // 現在選択できる次のノードID一覧を返す。
+    // ノード進行中は空、開始時は先頭3レーン、以降は直前ノードの接続先となる。
     /// <summary>
-    /// �}�b�v�̐i�s�󋵂Ɛڑ��Ɋ�Â��A���ɑI�ׂ�m�[�h�̈ꗗ��Ԃ��B
+    /// マップの進行状況と接続に基づき、次に選べるノードの一覧を返す。
     /// </summary>
     std::vector<int> Available() const
     {
@@ -464,9 +464,9 @@ public:
         return m_AreaCount > 0 ? std::vector<int>{0, 1, 2} : std::vector<int>{ 0 };
     }
     
-    // �I���\�ȃm�[�h��i�s���Ƃ��Đݒ�I���ł��Ȃ��ꍇ��false��Ԃ��B
+    // 選択可能なノードを進行中として設定選択できない場合はfalseを返す。
     /// <summary>
-    /// �w��m�[�h���I���\�Ȃ�A�i�s���̃m�[�h�Ƃ��Đݒ肷��B
+    /// 指定ノードが選択可能なら、進行中のノードとして設定する。
     /// </summary>
     bool Choose(int id)
     {
@@ -476,15 +476,15 @@ public:
         return true;
     }
     
-    // ���ݐi�s���̃m�[�h�I�����������A�đI���ł����Ԃɖ߂��B
+    // 現在進行中のノード選択を取り消し、再選択できる状態に戻す。
     /// <summary>
-    /// �i�s���̃m�[�h�I�����������A�o�H��I�ђ������Ԃɂ���B
+    /// 進行中のノード選択を取り消し、経路を選び直せる状態にする。
     /// </summary>
     void CancelActive() { m_Active = -1; }
 
-    // �i�s���m�[�h�������ς݌o�H�֒ǉ��i�s���łȂ��ꍇ��false��Ԃ��B
+    // 進行中ノードを完了済み経路へ追加進行中でない場合はfalseを返す。
     /// <summary>
-    /// �i�s���m�[�h���N���A�ς݂̌o�H�ɒǉ����A���̃m�[�h�̐i�s���I����B
+    /// 進行中ノードをクリア済みの経路に追加し、そのノードの進行を終える。
     /// </summary>
     bool CompleteActive()
     {
@@ -493,10 +493,10 @@ public:
         return true;
     }
     
-    // ���������ʏ�G���A���ɊJ�n�G���A�ԍ��������A�����S�̂ł̓��B����Ԃ��B
-    // �{�X�����m�[�h�ƍŏI�{�X�m�[�h�͒ʏ�G���A���Ɋ܂߂Ȃ��B
+    // 完了した通常エリア数に開始エリア番号を加え、ラン全体での到達数を返す。
+    // ボス準備ノードと最終ボスノードは通常エリア数に含めない。
     /// <summary>
-    /// �{�X�p�m�[�h�������āA�J�n�ʒu����̒ʏ�G���A�̐i�s�������߂�B
+    /// ボス用ノードを除いて、開始位置からの通常エリアの進行数を求める。
     /// </summary>
     int CompletedAreas() const
     {
@@ -504,10 +504,10 @@ public:
             [this](int id) { return m_Nodes[id].floor < m_StartArea + m_AreaCount; }));
     }
     
-    // ���݈ʒu�܂��͎��̑I����₩��A�w��m�[�h�֏������B�ł��邩��T��
-    // ���݂��Ȃ��m�[�h�Ɗ��Ɋ��������m�[�h�͓��B�s�Ƃ��Ĉ����B
+    // 現在位置または次の選択候補から、指定ノードへ将来到達できるかを探索
+    // 存在しないノードと既に完了したノードは到達不可として扱う。
     /// <summary>
-    /// ���݂̐ڑ��֌W�����ǂ�A�w��̖��K��m�[�h�ɓ��B�ł��邩�𔻒肷��B
+    /// 現在の接続関係をたどり、指定の未訪問ノードに到達できるかを判定する。
     /// </summary>
     bool Reachable(int id) const
     {
@@ -525,10 +525,10 @@ public:
         return false;
     }
     
-    // ���`���Z�[�u�̊J�n�n�_��擪�m�[�h�ֈڂ��A�{�݁E�퓬���̏�Ԃ��Č�
-    // �V�K�}�b�v�̊J�n�O�ɂ̂ݎg�p�ł��A�ʏ�퓬����x�e���܂ł��󂯕t����B
+    // 旧形式セーブの開始地点を先頭ノードへ移し、施設・戦闘内の状態を再現
+    // 新規マップの開始前にのみ使用でき、通常戦闘から休憩所までを受け付ける。
     /// <summary>
-    /// �܂��i��ł��Ȃ����[�g�̓��������f�[�^�ɑΉ������ʂɕύX����B
+    /// まだ進んでいないルートの入口を旧データに対応する種別に変更する。
     /// </summary>
     void MigrateEntry(StageRouteType type)
     {
@@ -540,7 +540,7 @@ public:
     }
 
     /// <summary>
-    /// �f�o�b�O���V�p�ɁA�I��O�̐擪�m�[�h���C�x���g�֍����ւ���B
+    /// デバッグ試遊用に、選択前の先頭ノードをイベントへ差し替える。
     /// </summary>
     bool SetDebugEventEntry()
     {
@@ -553,10 +553,10 @@ public:
         return true;
     }
     
-    // �}�b�v���Đ����E�������邽�߂̍ŏ�����JSON�֕ۑ�
-    // �m�[�h�{�̂͌Œ萶���K���ɏ]����Seed����Đ������邽�ߕۑ����Ȃ��B
+    // マップを再生成・復元するための最小情報をJSONへ保存
+    // ノード本体は固定生成規則に従ってSeedから再生成するため保存しない。
     /// <summary>
-    /// �V�[�h�A�i�s�o�H�A���������Ȃǃ}�b�v���Č����邽�߂̏���JSON�ɂ���B
+    /// シード、進行経路、生成条件などマップを再現するための情報をJSONにする。
     /// </summary>
     nlohmann::json Save() const
     {
@@ -565,10 +565,10 @@ public:
             {"legacy_entry_type", m_EntryOverride} };
     }
     
-    // JSON��Seed����}�b�v���Đ������A�����o�H�Ɛi�s���m�[�h�����؂��Ȃ��畜��
-    // �o�[�W�����s��v��ڑ����Ȃ��o�H�ȂǁA�s���ȃf�[�^�̏ꍇ�͗�O�𑗏o
+    // JSONのSeedからマップを再生成し、完了経路と進行中ノードを検証しながら復元
+    // バージョン不一致や接続しない経路など、不正なデータの場合は例外を送出
     /// <summary>
-    /// �ۑ����ꂽ�����Ń}�b�v���Đ������A�o�H�̐ڑ��֌W�����؂��ď�Ԃ𕜌�����B
+    /// 保存された条件でマップを再生成し、経路の接続関係を検証して状態を復元する。
     /// </summary>
     static RunMap Restore(const nlohmann::json& data)
     {
@@ -601,7 +601,7 @@ public:
         return result;
     }
     
-    // �Z�[�u���ɑS�m�[�h�̕\���E�i�s��Ԃ��������Q�ƗpJSON�𐶐�
+    // セーブ情報に全ノードの表示・進行状態を加えた参照用JSONを生成
     // 
     // 
     // 
@@ -609,9 +609,9 @@ public:
     // 
     // 
     // 
-    // UI�A�f�o�b�O�\���AMCP����̃Q�[����Ԏ擾�ň����₷���`����Ԃ��B
+    // UI、デバッグ表示、MCPからのゲーム状態取得で扱いやすい形式を返す。
     /// <summary>
-    /// UI��MCP�Ŏg����悤�A�}�b�v���Z�[�u���Ɗe�m�[�h�̈ꗗ�ɂ܂Ƃ߂�B
+    /// UIやMCPで使えるよう、マップをセーブ情報と各ノードの一覧にまとめる。
     /// </summary>
     nlohmann::json Snapshot() const
     {

@@ -40,7 +40,7 @@ namespace BallUpgradePresentationData
             if (unit == Unit::Multiplier) return PlayerBallText::Utf8(u8"×") + number;
             if (unit == Unit::Number) return number;
 
-            // Shift the decimal point without adding floating-point rounding noise.
+            // 浮動小数点の丸め誤差を加えずに小数点を移動する。
             const auto point = number.find('.');
             if (point == std::string::npos) return number == "0" ? "0%" : number + "00%";
             number.erase(point, 1);

@@ -120,7 +120,7 @@ namespace
             if(ball)
             {
                 BallCardPresentation::DrawBallDetailPopup(*ball,ball->status.attack);
-                // The shared renderer positions the cursor; submit an item there.
+                // 共通の描画処理が設定したカーソル位置に項目を登録する。
                 ImGui::Dummy(ImVec2(1,1));
             }
             else ImGui::TextUnformatted("この商品は現在販売されていません。");
@@ -216,8 +216,8 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
         }
         else if(requestedAction==ShopInspectDeck&&!m.deck.empty()) openDeck(Mode::Inspect);
     }
-    // The opening Enter/Space/A may still activate the previously focused card.
-    // Keep that input from replacing the requested confirmation with another one.
+    // 画面を開いた際のEnter/Space/A入力が、直前にフォーカスされていたカードを作動させる場合がある。
+    // その入力によって、要求された確認が別の確認に置き換わることを防ぐ。
     ImGui::BeginDisabled(requestedAction>=0);
     ui.Text("ボール購入",138,213,400,42,30,Cream,false);
     ui.Text("レリック購入",138,482,400,42,30,Cream,false);

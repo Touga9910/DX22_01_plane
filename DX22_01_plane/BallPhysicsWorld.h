@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ContinuousBallStepper.h"
 
@@ -26,7 +26,7 @@ class BallPhysicsWorld final
 {
 public:
     static constexpr const char* ModelName = "synchronized_ccd_toi_v1";
-    // Call once after all components have prepared friction/stop state for a tick.
+    // 全コンポーネントが当該ティックの摩擦・停止状態を準備した後に一度呼び出す。
     static ContinuousBallStepper::Result Step(
         const BallPhysicsWorldContext& context);
 };

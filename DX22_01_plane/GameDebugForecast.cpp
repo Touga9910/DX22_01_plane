@@ -102,7 +102,7 @@ void GameDebugController::RefreshCombatForecast(Game& game)
 	int remainingShield = next.playerShield;
 	const BattleController* battleController = game.GetBattleControllerDiagnostics();
 	const BattleState battleState = game.GetBattleState();
-	// After CompleteShot, Wait is a committed action for this enemy turn.
+	// CompleteShot の後、Wait はこの敵ターンの確定済み行動となる。
 	const bool previewUncommittedPhaseAction = battleController != nullptr &&
 		battleController->UsesPhaseAttackTiming() &&
 		(battleState == BattleState::AimingDirection ||

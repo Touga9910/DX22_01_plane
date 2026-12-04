@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstdint>
 #include <vector>
@@ -19,8 +19,8 @@ struct DebugAutomationSnapshot
 	int maximumRuns = 0;
 };
 
-// Narrow privileged boundary used by the debug controller.  The controller
-// owns the debug workflow and UI; this host alone knows Game's member layout.
+// デバッグコントローラーが使う、権限を限定した境界。コントローラーが
+// デバッグの手順と UI を所有し、このホストだけが Game のメンバー構成を知る。
 class GameDebugHost final
 {
 public:

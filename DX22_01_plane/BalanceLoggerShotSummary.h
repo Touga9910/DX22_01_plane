@@ -2,8 +2,8 @@
 
 #include "json/json.hpp"
 
-// Internal values derived from one completed shot. These helpers observe logged
-// facts and format results; they do not mutate gameplay or own logger state.
+// 完了した一回のショットから導く内部値。これらの補助処理は記録された事実を参照し、
+// 結果を整形する。ゲーム状態を変更せず、ロガーの状態も所有しない。
 namespace BalanceLogDetail
 {
 	struct ShotEventSummary

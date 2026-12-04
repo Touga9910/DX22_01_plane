@@ -26,7 +26,7 @@ namespace
     constexpr UINT kShadowResourceSlot = 1;
     constexpr float kShadowRadiusScale = 1.65f;
 
-    // Battle arenas own these resources alongside the felt renderer.
+    // 戦闘の盤面が、フェルト描画器とともにこれらのリソースを所有する。
     class FeltBallShadows final : public Component
     {
     public:
@@ -39,8 +39,8 @@ namespace
 
         Shader m_Shader;
         bool m_ShaderReady = false;
-        // Header: ball count, cushion count, cushion falloff width.
-        // Then ball footprints and the endpoints of the six cushion noses.
+        // 先頭情報: 球数、クッション数、クッションの減衰幅。
+        // 続いて球の投影領域と、六つのクッション先端の両端点。
         std::vector<DirectX::XMFLOAT4> m_ShadowData;
         Microsoft::WRL::ComPtr<ID3D11Buffer> m_ShadowBuffer;
         Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_ShadowView;
@@ -62,8 +62,8 @@ void GroundRenderComponent::AttachTo(GameObject& owner, bool enableBallShadows)
 /// </summary>
 void GroundRenderComponent::Awake()
 {
-    // Ground keeps its existing field-size transform. Normalize the render-only
-    // cut-out mesh here so neither the field bounds nor gameplay coordinates move.
+    // Ground の既存のフィールド寸法の変換は保持する。フィールド境界や
+    // ゲーム座標が動かないよう、ここで描画専用の切り欠きメッシュを正規化する。
     const auto felt = TableVisualMesh::BuildFelt();
     m_Vertices.clear();
     m_Vertices.reserve(felt.size());
@@ -96,8 +96,8 @@ void GroundRenderComponent::Awake()
 
     m_Material = std::make_unique<Material>();
     MATERIAL material{};
-    // Dark billiard green (#176C4B). Applying it as a material tint keeps the
-    // existing felt texture and its weave while leaving balls and rails alone.
+    // 暗いビリヤードグリーン（#176C4B）。マテリアルの色合いとして適用し、
+    // 球やレールはそのままに、既存のフェルトのテクスチャと織り目を保持する。
     material.Diffuse = Color(
         23.0f / 255.0f,
         108.0f / 255.0f,

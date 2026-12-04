@@ -102,7 +102,7 @@ def run_case(label, name):
                 run = h.read(debug_logs[0])
                 assert run["run_result"]["result"] == ("debug_clear" if name == "win" else "debug_game_over")
             assert save.read_bytes() == SENTINEL
-            # Mode-incompatible bridge writes are rejected without altering the save or mode.
+            # モードと互換性のないブリッジ書き込みは、セーブやモードを変更せず拒否する。
             cid = uuid.uuid4().hex
             h.write(folder / "runtime/game_mcp/pending_command.json", {"command_id":cid,"action":"start_new_run","arguments":{}})
             response = h.wait_for(lambda: r if (r := h.read(folder / "runtime/game_mcp/last_result.json")).get("command_id") == cid else None, process)

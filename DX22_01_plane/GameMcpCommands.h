@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "json/json_fwd.hpp"
 
@@ -8,10 +8,10 @@
 class Game;
 struct StageData;
 
-// MCP command handling may request a small set of privileged mutations, but it
-// must not depend on Game's physical member layout.  Keep those requests named
-// and narrow here; ordinary gameplay operations continue through Game's public
-// validated commands.
+// MCP コマンド処理は限定した特権的な変更を要求できるが、
+// Game の物理的なメンバー構成には依存させない。ここでは要求を命名して
+// 範囲を限定し、通常のゲーム操作は引き続き Game の公開された
+// 検証済みコマンドを通す。
 class GameMcpCommands final
 {
 public:

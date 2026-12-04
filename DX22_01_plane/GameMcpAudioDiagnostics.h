@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 
 #include "AudioFeedback.h"
 #include "json/json.hpp"
 
-// Presentation diagnostics only. Iterate the runtime categories so adding an
-// SE cannot silently leave its real requests/plays out of the MCP publication.
+// 演出の診断専用。実行時の分類を列挙し、SE の追加時に実際の要求や再生が
+// MCP の公開情報から気付かないまま漏れることを防ぐ。
 namespace GameMcpAudioDiagnostics
 {
     inline nlohmann::json Categories(const AudioFeedbackDiagnostics& audio)

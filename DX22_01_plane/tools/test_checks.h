@@ -2,7 +2,7 @@
 #include <cstdlib>
 #include <iostream>
 
-// Always enabled, independent of NDEBUG, and readable in redirected test logs.
+// NDEBUGに関係なく常に有効で、リダイレクトしたテストログでも読める.
 /// <summary>
 /// テスト条件が成立しなければ、失敗した式とソース位置を表示して終了する。
 /// </summary>

@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 
 class PlayerBall;
 
-// Synchronizes the active player ball with run-owned status and defenses.
-// Gameplay objects do not need the Game orchestrator to perform this exchange.
+// 有効なプレイヤー球と、ランが所有する状態や防御を同期する.
+// ゲームオブジェクトは、この受け渡しのために Game の統括機能を必要としない.
 class GamePlayerState final
 {
 public:

@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 class Texture2D;
 
-// Creates objects owned by the current scene without exposing Game to UI code.
+// UIコードにGameを公開せず、現在のシーンが所有するオブジェクトを生成する.
 class SceneObjectFactory final
 {
 public:

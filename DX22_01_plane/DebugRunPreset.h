@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 #include "DebugBattleSetup.h"
 #include "DebugRunSetup.h"
 #include <filesystem>
 
-// A reproducible run entry configuration, rather than a mid-shot checkpoint.
+// ショット途中のチェックポイントではなく、再現可能なラン開始設定。
 struct DebugRunPreset
 {
     DebugRunSetup run;
@@ -24,8 +24,8 @@ struct DebugRunPresetComparisonRow
     bool changed = false;
 };
 
-// Read-only comparison of validated records. Deck slots retain their saved order;
-// generated instance IDs do not describe a gameplay difference.
+// 検証済み記録を読み取り専用で比較する。デッキ枠は保存時の順序を維持し、
+// 生成されたインスタンス ID の違いをゲームプレイの差とはみなさない。
 std::vector<DebugRunPresetComparisonRow> CompareDebugRunPresets(
     const DebugRunPreset& before, const DebugRunPreset& after);
 

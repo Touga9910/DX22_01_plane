@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include	<Windows.h>
 #include	<directxmath.h>
 #include	<d3d11.h>
@@ -16,36 +16,36 @@ class Material {
 
 public:
 	/// <summary>
-	/// ƒ}ƒeƒŠƒAƒ‹‚ğŠù’è‚Ìó‘Ô‚Å\’z‚·‚éB
+	/// ãƒãƒ†ãƒªã‚¢ãƒ«ã‚’æ—¢å®šã®çŠ¶æ…‹ã§æ§‹ç¯‰ã™ã‚‹ã€‚
 	/// </summary>
 	Material() {}
 
 	/// <summary>
-	/// w’è‚³‚ê‚½ƒ}ƒeƒŠƒAƒ‹î•ñ‚ğg‚Á‚Ä’è”ƒoƒbƒtƒ@‚ğì¬‚·‚éB
+	/// æŒ‡å®šã•ã‚ŒãŸãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±ã‚’ä½¿ã£ã¦å®šæ•°ãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆã™ã‚‹ã€‚
 	/// </summary>
 	Material(MATERIAL mtrl) {
 		Create(mtrl);
 	}
 
 	/// <summary>
-	/// I—¹ˆ—‚ğŒÄ‚Ño‚µA•Û‚µ‚Ä‚¢‚é’è”ƒoƒbƒtƒ@‚ÌŠ—LŒ ‚ğ‰ğ•ú‚·‚éB
+	/// çµ‚äº†å‡¦ç†ã‚’å‘¼ã³å‡ºã—ã€ä¿æŒã—ã¦ã„ã‚‹å®šæ•°ãƒãƒƒãƒ•ã‚¡ã®æ‰€æœ‰æ¨©ã‚’è§£æ”¾ã™ã‚‹ã€‚
 	/// </summary>
 	~Material() {
 		Uninit();
 	}
 
 	/// <summary>
-	/// ’è”ƒoƒbƒtƒ@‚ğì¬‚µAw’è‚³‚ê‚½ƒ}ƒeƒŠƒAƒ‹î•ñ‚ğGPU‚É”½‰f‚·‚éB
+	/// å®šæ•°ãƒãƒƒãƒ•ã‚¡ã‚’ä½œæˆã—ã€æŒ‡å®šã•ã‚ŒãŸãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±ã‚’GPUã«åæ˜ ã™ã‚‹ã€‚
 	/// </summary>
 	bool Create(MATERIAL mtrl) {
 
 		ID3D11Device* dev;
 		dev = Renderer::GetDevice();
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@ì¬
+		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ä½œæˆ
 		bool sts = Renderer::CreateConstantBuffer(
-			sizeof(ConstantBufferMaterial),		// ƒTƒCƒY
-			m_pConstantBufferMaterial.GetAddressOf());		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@‚S
+			sizeof(ConstantBufferMaterial),		// ã‚µã‚¤ã‚º
+			m_pConstantBufferMaterial.GetAddressOf());		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡ï¼”
 		if (!sts) {
 			MessageBox(NULL, "CreateBuffer(constant buffer Material) error", "Error", MB_OK);
 			return false;
@@ -64,7 +64,7 @@ public:
 	}
 
 	/// <summary>
-	/// •Û‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹î•ñ‚ğ’è”ƒoƒbƒtƒ@‚É‘‚«‚İA’¸“_ƒVƒF[ƒ_[‚ÆƒsƒNƒZƒ‹ƒVƒF[ƒ_[‚Éİ’è‚·‚éB
+	/// ä¿æŒã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±ã‚’å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ›¸ãè¾¼ã¿ã€é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã¨ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã«è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void Update() {
 		ConstantBufferMaterial		cb{};
@@ -81,31 +81,31 @@ public:
 			&cb,
 			0, 0);
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ğ‚‚4ƒŒƒWƒXƒ^‚ÖƒZƒbƒgi’¸“_ƒVƒF[ƒ_[—pj
+		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚4ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆï¼ˆé ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨ï¼‰
 		devcontext->VSSetConstantBuffers(4, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ğ‚‚4ƒŒƒWƒXƒ^‚ÖƒZƒbƒg(ƒsƒNƒZƒ‹ƒVƒF[ƒ_[—p)
+		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚4ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆ(ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨)
 		devcontext->PSSetConstantBuffers(4, 1, m_pConstantBufferMaterial.GetAddressOf());
 
 	}
 
 	/// <summary>
-	/// ƒ}ƒeƒŠƒAƒ‹‚Ì’è”ƒoƒbƒtƒ@‚ğ’¸“_ƒVƒF[ƒ_[‚ÆƒsƒNƒZƒ‹ƒVƒF[ƒ_[‚ÌƒXƒƒbƒg4‚Éİ’è‚·‚éB
+	/// ãƒãƒ†ãƒªã‚¢ãƒ«ã®å®šæ•°ãƒãƒƒãƒ•ã‚¡ã‚’é ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã¨ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã®ã‚¹ãƒ­ãƒƒãƒˆ4ã«è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetGPU() {
 
 		ID3D11DeviceContext* devcontext;
 		devcontext = Renderer::GetDeviceContext();
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ğ‚‚4ƒŒƒWƒXƒ^‚ÖƒZƒbƒgi’¸“_ƒVƒF[ƒ_[—pj
+		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚4ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆï¼ˆé ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨ï¼‰
 		devcontext->VSSetConstantBuffers(4, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ğ‚‚4ƒŒƒWƒXƒ^‚ÖƒZƒbƒg(ƒsƒNƒZƒ‹ƒVƒF[ƒ_[—p)
+		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚4ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆ(ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨)
 		devcontext->PSSetConstantBuffers(4, 1, m_pConstantBufferMaterial.GetAddressOf());
 	}
 
 	/// <summary>
-	/// w’è‚³‚ê‚½ƒ}ƒeƒŠƒAƒ‹î•ñ‚ğ’è”ƒoƒbƒtƒ@‚É‘‚«‚İA—¼•û‚ÌƒVƒF[ƒ_[‚Éİ’è‚·‚éB
+	/// æŒ‡å®šã•ã‚ŒãŸãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±ã‚’å®šæ•°ãƒãƒƒãƒ•ã‚¡ã«æ›¸ãè¾¼ã¿ã€ä¸¡æ–¹ã®ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ã«è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetMaterial(const MATERIAL& mtrl) {
 		ConstantBufferMaterial		cb{};
@@ -122,57 +122,57 @@ public:
 			&cb,
 			0, 0);
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ğ‚‚4ƒŒƒWƒXƒ^‚ÖƒZƒbƒgi’¸“_ƒVƒF[ƒ_[—pj
+		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚4ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆï¼ˆé ‚ç‚¹ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨ï¼‰
 		devcontext->VSSetConstantBuffers(4, 1, m_pConstantBufferMaterial.GetAddressOf());
 
-		// ƒRƒ“ƒXƒ^ƒ“ƒgƒoƒbƒtƒ@4‚ğ‚‚4ƒŒƒWƒXƒ^‚ÖƒZƒbƒg(ƒsƒNƒZƒ‹ƒVƒF[ƒ_[—p)
+		// ã‚³ãƒ³ã‚¹ã‚¿ãƒ³ãƒˆãƒãƒƒãƒ•ã‚¡4ã‚’ï½‚4ãƒ¬ã‚¸ã‚¹ã‚¿ã¸ã‚»ãƒƒãƒˆ(ãƒ”ã‚¯ã‚»ãƒ«ã‚·ã‚§ãƒ¼ãƒ€ãƒ¼ç”¨)
 		devcontext->PSSetConstantBuffers(4, 1, m_pConstantBufferMaterial.GetAddressOf());
 
 	}
 
 	/// <summary>
-	/// I—¹ˆ—‚ÌŒÄ‚Ño‚µŒû‚ğ’ñ‹Ÿ‚·‚éB’è”ƒoƒbƒtƒ@‚ÍƒXƒ}[ƒgƒ|ƒCƒ“ƒ^[‚ªŠÇ—‚·‚éB
+	/// çµ‚äº†å‡¦ç†ã®å‘¼ã³å‡ºã—å£ã‚’æä¾›ã™ã‚‹ã€‚å®šæ•°ãƒãƒƒãƒ•ã‚¡ã¯ã‚¹ãƒãƒ¼ãƒˆãƒã‚¤ãƒ³ã‚¿ãƒ¼ãŒç®¡ç†ã™ã‚‹ã€‚
 	/// </summary>
 	void Uninit() {
 	}
 
 	/// <summary>
-	/// •Û‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹‚ÌŠgU”½ËF‚ğİ’è‚·‚éB
+	/// ä¿æŒã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«ã®æ‹¡æ•£åå°„è‰²ã‚’è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetDiffuse(DirectX::XMFLOAT4 diffuse) {
 		m_Material.Diffuse = diffuse;
 	}
 
 	/// <summary>
-	/// •Û‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹‚ÌŠÂ‹«Œõ”½ËF‚ğİ’è‚·‚éB
+	/// ä¿æŒã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«ã®ç’°å¢ƒå…‰åå°„è‰²ã‚’è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetAmbient(DirectX::XMFLOAT4 ambient) {
 		m_Material.Ambient = ambient;
 	}
 
 	/// <summary>
-	/// •Û‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹‚Ì‹¾–Ê”½ËF‚ğİ’è‚·‚éB
+	/// ä¿æŒã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«ã®é¡é¢åå°„è‰²ã‚’è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetSpecular(DirectX::XMFLOAT4 specular) {
 		m_Material.Specular = specular;
 	}
 
 	/// <summary>
-	/// •Û‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹‚Ì”­ŒõF‚ğİ’è‚·‚éB
+	/// ä¿æŒã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«ã®ç™ºå…‰è‰²ã‚’è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetEmission(DirectX::XMFLOAT4 emission) {
 		m_Material.Emission = emission;
 	}
 
 	/// <summary>
-	/// •Û‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹‚ÌŒõ‘ò“x‚ğİ’è‚·‚éB
+	/// ä¿æŒã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«ã®å…‰æ²¢åº¦ã‚’è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetShiness(float shiness) {
 		m_Material.Shiness = shiness;
 	}
 
 	/// <summary>
-	/// •Û‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹‚ÅƒeƒNƒXƒ`ƒƒ‚Ìg—p‚ª—LŒø‚©‚ğ•Ô‚·B
+	/// ä¿æŒã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«ã§ãƒ†ã‚¯ã‚¹ãƒãƒ£ã®ä½¿ç”¨ãŒæœ‰åŠ¹ã‹ã‚’è¿”ã™ã€‚
 	/// </summary>
 	bool isTextureEnable() {
 		return m_Material.TextureEnable == TRUE;

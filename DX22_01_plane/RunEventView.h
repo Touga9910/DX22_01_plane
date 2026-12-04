@@ -54,8 +54,8 @@ struct RunEventChoice
 	int catalogIndex = -1;
 };
 
-// Retained until the player acknowledges it. Saving this value prevents an
-// already-applied choice from being applied again after loading a checkpoint.
+// プレイヤーが確認するまで保持する。この値を保存することで、チェックポイントの
+// 読み込み後に、適用済みの選択が再度適用されることを防ぐ。
 struct RunEventResult
 {
 	bool pending = false;

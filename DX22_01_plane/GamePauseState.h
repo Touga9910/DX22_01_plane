@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
-// Owns pause-menu state and the one-shot UI requests consumed by Game's update
-// loop. Keeping this state behind a narrow boundary prevents UI details from
-// becoming part of Game's public header.
+// ポーズメニューの状態と、Game の更新ループが消費する一回限りの UI 要求を
+// 所有する。この状態を限定した境界の内部に置き、UI の詳細が
+// Game の公開ヘッダーの一部になることを防ぐ。
 class GamePauseState final
 {
 private:

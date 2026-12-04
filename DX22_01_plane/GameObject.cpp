@@ -50,7 +50,7 @@ void GameObject::Update()
         return;
     }
 
-    // Callbacks may append components; defer new entries to the next pass.
+    // コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
     const std::size_t count = m_Components.size();
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -87,7 +87,7 @@ void GameObject::LateUpdate()
         return;
     }
 
-    // Callbacks may append components; defer new entries to the next pass.
+    // コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
     const std::size_t count = m_Components.size();
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -115,7 +115,7 @@ void GameObject::Draw()
         return;
     }
 
-    // Callbacks may append components; defer new entries to the next pass.
+    // コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
     const std::size_t count = m_Components.size();
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -151,7 +151,7 @@ void GameObject::FixedUpdate()
 		return;
 	}
 
-	// Callbacks may append components; defer new entries to the next pass.
+	// コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
 	const std::size_t count = m_Components.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{

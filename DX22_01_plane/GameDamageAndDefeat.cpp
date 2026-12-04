@@ -224,7 +224,7 @@ void Game::NotifyPlayerChainImpact(
 	PublishGameEvent(ChainImpactEvent{ center, radius, hitCount });
 }
 
-// Player Enemy Relic Damage Bonusを消費する。
+// プレイヤー球と敵球の衝突に対するレリックの追加ダメージを消費する。
 
 /// <summary>
 /// 現在のショットでプレイヤー球と敵球の衝突に適用するレリックの加算値を消費する。
@@ -237,7 +237,7 @@ int Game::ConsumePlayerEnemyRelicDamageBonus()
     return bonus;
 }
 
-// Anchor Stoppedを通知する。
+// アンカーによる停止を通知する。
 
 /// <summary>
 /// アンカーによる停止を戦闘ルールに記録し、直接衝突した対象を保存する。
@@ -254,7 +254,7 @@ void Game::NotifyAnchorStopped(EnemyBall* directTarget)
 	if (directTarget != nullptr) m_BattleState->anchorContactTarget = directTarget;
 }
 
-// Pierce Maximum Usesを取得する。
+// 貫通の最大使用回数を取得する。
 
 /// <summary>
 /// 敵の撃破を戦闘に反映し、対象と戦闘状況に応じて記録や後続処理を行う。
@@ -392,7 +392,7 @@ void Game::NotifyEnemyDefeated(EnemyBall* enemy, const EnemyDefeatSnapshot& snap
 		});
 }
 
-// Bank Shot Damage Multiplierを消費する。
+// 壁反射ショットのダメージ倍率を消費する。
 
 /// <summary>
 /// ダメージを伴う衝突を種類別にレリックへ記録し、該当する場合はプレイヤー球の能力を更新する。
@@ -407,7 +407,7 @@ void Game::NotifyDamageBallCollision(
         for (PlayerBall* player : GameRuntime::World().GetComponents<PlayerBall>()) ApplyRelicModifiersTo(player);
 }
 
-// Combat Feedbackを通知する。
+// 戦闘のフィードバックを通知する。
 
 /// <summary>
 /// プレイヤーの被ダメージをデバッグ情報に記録し、ダメージイベントを発行する。

@@ -6,8 +6,8 @@
 #include <array>
 #include <functional>
 
-// Disposable scene-local world. Same tick units, CCD, contact and friction rules
-// as live gameplay/prediction; deliberately no HP, AI, rewards or run events.
+// シーン内だけで使う使い捨てのワールド。実プレイや予測と同じティック単位、CCD、
+// 接触、摩擦のルールを使い、HP、AI、報酬、ランのイベントは意図的に持たない。
 struct TitlePhysicsWorld
 {
     using Vector3=DirectX::SimpleMath::Vector3;
@@ -104,8 +104,8 @@ struct TitlePhysicsWorld
             hit=true;
             if(breakFanEnabled&&!breakFanApplied&&(i==0||j==0)&&speed>.1f)
             {
-                // One title-only break accent. The second-row flank balls have
-                // an open outward lane, including a small component toward the cue.
+                // タイトル専用のブレイク演出を1回加える。2列目の両端の球には外向きの進路があり、
+                // 手球に向かう小さな成分も含まれる。
                 breakFanApplied=true;
                 const float fanSpeed=(std::min)(speed*.32f,2.8f);
                 if(active[2])balls[2].velocity=Vector3(-.45f,0,-.893f)*fanSpeed;

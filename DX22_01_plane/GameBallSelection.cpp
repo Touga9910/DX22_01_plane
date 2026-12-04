@@ -111,7 +111,7 @@ void Game::UpdateBallSelection(float deltaSeconds)
 	{
 		return;
 	}
-	// Reading a card or an inventory list must not confirm the hand behind it.
+	// カードや所持品一覧を読んでいるとき、その背後の手札を確定してはならない。
 	if ((m_GamePresentation != nullptr &&
 		m_GamePresentation->IsBattleInteractionBlocked()) ||
 		ImGui::IsPopupOpen(nullptr,

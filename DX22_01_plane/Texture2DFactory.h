@@ -1,12 +1,12 @@
-#pragma once
+ï»¿#pragma once
 
 class Game;
 class Texture2D;
 
-// ‰æ–ÊUI—pTexture2D‚ğ‚ÂGameObject‚ğ¶¬‚·‚éFactory
+// ç”»é¢UIç”¨Texture2Dã‚’æŒã¤GameObjectã‚’ç”Ÿæˆã™ã‚‹Factory
 class Texture2DFactory final
 {
 public:
-    // ScreenUiƒ^ƒO‚ğ‚ÂGameObject‚ğ¶¬‚µA’Ç‰Á‚µ‚½Texture2D‚ğ•Ô‚·
+    // ScreenUiã‚¿ã‚°ã‚’æŒã¤GameObjectã‚’ç”Ÿæˆã—ã€è¿½åŠ ã—ãŸTexture2Dã‚’è¿”ã™
     static Texture2D* Create(Game& game);
 };

@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 #include	<limits>
 #include	<vector>
 #include	<wrl/client.h>
@@ -7,7 +7,7 @@
 using Microsoft::WRL::ComPtr;
 
 //-----------------------------------------------------------------------------
-//VertexBufferƒNƒ‰ƒX
+//VertexBufferã‚¯ãƒ©ã‚¹
 //-----------------------------------------------------------------------------
 template <typename T> class VertexBuffer{
 
@@ -15,20 +15,20 @@ template <typename T> class VertexBuffer{
 
 public:
 	/// <summary>
-	/// Šù‘¶‚Ì’¸“_ƒoƒbƒtƒ@‚ğ‰ğ•ú‚µAw’è‚³‚ê‚½’¸“_ƒf[ƒ^‚©‚çCPU‚Å‘‚«Š·‚¦‰Â”\‚Èƒoƒbƒtƒ@‚ğì‚éB
+	/// æ—¢å­˜ã®é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã‚’è§£æ”¾ã—ã€æŒ‡å®šã•ã‚ŒãŸé ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã‹ã‚‰CPUã§æ›¸ãæ›ãˆå¯èƒ½ãªãƒãƒƒãƒ•ã‚¡ã‚’ä½œã‚‹ã€‚
 	/// </summary>
 	void Create(const std::vector<T>& vertices)
 	{
-		//Šù‘¶‚Ìƒoƒbƒtƒ@‚ª‚ ‚éê‡‚Í‰ğ•úiÄ¶¬‚É‘Î‰j
+		//æ—¢å­˜ã®ãƒãƒƒãƒ•ã‚¡ãŒã‚ã‚‹å ´åˆã¯è§£æ”¾ï¼ˆå†ç”Ÿæˆã«å¯¾å¿œï¼‰
 		m_VertexBuffer.Reset();
 
-		// ƒfƒoƒCƒXæ“¾
+		// ãƒ‡ãƒã‚¤ã‚¹å–å¾—
 		ID3D11Device* device = Renderer::GetDevice();
-		assert(device); //device‚Í‘¶İ‚·‚é‚±‚Æ‚ğŠm”F
+		assert(device); //deviceã¯å­˜åœ¨ã™ã‚‹ã“ã¨ã‚’ç¢ºèª
 
-		// ’¸“_ƒoƒbƒtƒ@ì¬iRenderer.cpp‚©‚çˆÚ“]j
+		// é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ä½œæˆï¼ˆRenderer.cppã‹ã‚‰ç§»è»¢ï¼‰
 		D3D11_BUFFER_DESC bd = {};
-		// Modifyƒƒ\ƒbƒh‚Å‘‚«Š·‚¦‚é‚½‚ßAUSAGE_DYNAMIC ‚Æ CPU_ACCESS_WRITE ‚ğw’è
+		// Modifyãƒ¡ã‚½ãƒƒãƒ‰ã§æ›¸ãæ›ãˆã‚‹ãŸã‚ã€USAGE_DYNAMIC ã¨ CPU_ACCESS_WRITE ã‚’æŒ‡å®š
 		bd.Usage = D3D11_USAGE_DYNAMIC;
 		assert(vertices.size() <= (std::numeric_limits<UINT>::max)() / sizeof(T));
 		bd.ByteWidth = static_cast<UINT>(sizeof(T) * vertices.size());
@@ -37,35 +37,35 @@ public:
 		bd.MiscFlags = 0;
 		bd.StructureByteStride = 0;
 
-		// 3. ƒoƒbƒtƒ@‚É“n‚·‰Šúƒf[ƒ^‚ğ€”õ‚·‚éB
+		// 3. ãƒãƒƒãƒ•ã‚¡ã«æ¸¡ã™åˆæœŸãƒ‡ãƒ¼ã‚¿ã‚’æº–å‚™ã™ã‚‹ã€‚
 		D3D11_SUBRESOURCE_DATA initData = {};
 		initData.pSysMem = vertices.data();
 
-		// 4. ƒoƒbƒtƒ@¶¬
+		// 4. ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆ
 		HRESULT hr = device->CreateBuffer(&bd, &initData, m_VertexBuffer.GetAddressOf());
 		assert(SUCCEEDED(hr));
 	}
 
 	/// <summary>
-	/// ’¸“_Œ^‚©‚çƒXƒgƒ‰ƒCƒh‚ğ‹‚ßA’¸“_ƒoƒbƒtƒ@‚ğ“ü—ÍƒAƒZƒ“ƒuƒ‰[‚ÌƒXƒƒbƒg0‚Éİ’è‚·‚éB
+	/// é ‚ç‚¹å‹ã‹ã‚‰ã‚¹ãƒˆãƒ©ã‚¤ãƒ‰ã‚’æ±‚ã‚ã€é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã‚’å…¥åŠ›ã‚¢ã‚»ãƒ³ãƒ–ãƒ©ãƒ¼ã®ã‚¹ãƒ­ãƒƒãƒˆ0ã«è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetGPU()
 	{
-		// ƒfƒoƒCƒXƒRƒ“ƒeƒLƒXƒgæ“¾
+		// ãƒ‡ãƒã‚¤ã‚¹ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆå–å¾—
 		ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();
 
-		// ’¸“_ƒoƒbƒtƒ@‚ğƒZƒbƒg‚·‚é
+		// é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã‚’ã‚»ãƒƒãƒˆã™ã‚‹
 		unsigned int stride = sizeof(T);
 		unsigned  offset = 0;
 		devicecontext->IASetVertexBuffers(0, 1, m_VertexBuffer.GetAddressOf(), &stride, &offset);
 	}
 
 	/// <summary>
-	/// ’¸“_ƒoƒbƒtƒ@‚ª‘‚«‚İ‰Â”\‚Èê‡‚ÉAw’è‚³‚ê‚½’¸“_ƒf[ƒ^‚Åã‘‚«‚·‚éB
+	/// é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ãŒæ›¸ãè¾¼ã¿å¯èƒ½ãªå ´åˆã«ã€æŒ‡å®šã•ã‚ŒãŸé ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã§ä¸Šæ›¸ãã™ã‚‹ã€‚
 	/// </summary>
 	void Modify(const std::vector<T>& vertices)
 	{
-		//’¸“_ƒf[ƒ^‘‚«Š·‚¦
+		//é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿æ›¸ãæ›ãˆ
 		D3D11_MAPPED_SUBRESOURCE msr;
 		HRESULT hr = Renderer::GetDeviceContext()->Map(
 			m_VertexBuffer.Get(), 

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "FixedStepClock.h"
 #include "GameWorld.h"
@@ -97,8 +97,8 @@ struct AimingPerformanceSnapshot final
 	std::uint64_t ccdLimitReachedCount = 0;
 };
 
-// Game's mutable loop infrastructure. Game keeps orchestration decisions while
-// this type owns scene lifetime and fixed-step bookkeeping details.
+// Game の可変なループ基盤。Game が処理統括の判断を保持する一方、.
+// この型はシーンの生存期間と固定刻みの管理詳細を所有する.
 class GameRuntimeState final
 {
 public:

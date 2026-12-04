@@ -1,16 +1,16 @@
-#pragma once
+﻿#pragma once
 
 #include <string>
 #include <vector>
 
-// Owns the transient state of the clear-reward flow. Game remains responsible
-// for deciding when the flow starts and which gameplay operation is executed.
+// クリア報酬の流れの一時状態を所有する。開始時期の判断と、実行する.
+// ゲーム操作の決定は引き続き Game が担う.
 class GameRewardState final
 {
 public:
 	bool IsActive() const;
 	bool IsChosen() const;
-	// Chosen tracks the bonus; buying the optional ball is an independent step.
+	// Chosen はボーナスを追跡し、任意の球の購入は独立した手順とする.
 	/// <summary>
 	/// 報酬を選択し、球の取得も済んで次へ進めるかを返す。
 	/// </summary>

@@ -492,7 +492,7 @@ HRESULT Renderer::ResizeWindow(int width, int height)
 	// スワップチェインが存在しない場合は処理しない
 	if (!m_pSwapChain || !m_pDeviceContext)return S_FALSE;
 
-	// The immediate context also owns references to the old views.
+	// 即時コンテキストも古いビューへの参照を保持している。
 	m_pDeviceContext->OMSetRenderTargets(0, nullptr, nullptr);
 
 	// 既存のレンダーターゲットビューを解放
@@ -514,8 +514,8 @@ HRESULT Renderer::ResizeWindow(int width, int height)
 	// レンダーターゲットビュー・デプスステンシルバッファ・デプスステンシルビュー作成
 	HRESULT hr = CreateRenderAndDepthResources();
 	if (FAILED(hr)) return hr;
-	// On resize failure recreate the original views, keeping drawing safe,
-	// but report the original DXGI error to the caller.
+	// サイズ変更に失敗した場合は元のビューを再作成して描画の安全性を保ち、
+	// 元のDXGIエラーを呼び出し側へ報告する。
 	if (FAILED(resizeResult)) return resizeResult;
 
 	// ウィンドウとターゲットのアスペクト比を比較してビューポートを調整

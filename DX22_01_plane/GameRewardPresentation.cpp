@@ -62,7 +62,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     };
     if (deck.gallery.open)
     {
-        // The reward can also be completed by a non-UI caller between frames.
+        // 報酬はフレーム間に UI 以外の呼び出し元から完了される場合もある。
         if (deck.mode != Mode::Upgrade || (!chosen && !relics))
         {
             drawGallery();
@@ -78,7 +78,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         ui.origin = ImVec2(model.fieldBounds.left, model.fieldBounds.top);
         ui.scale = (std::min)(model.fieldBounds.width / RewardFieldLayout::CanvasWidth, model.fieldBounds.height / canvasHeight);
     }
-    // Draw a quiet lounge panel within the fitted cloth, including its shadow.
+    // 収めたクロス内に、影も含めて落ち着いたラウンジパネルを描く。
     auto* panel = ImGui::GetWindowDrawList();
     panel->AddRectFilled(ui.At(100, 60), ui.At(1354, canvasHeight-4), IM_COL32(0, 0, 0, 100), 18 * ui.scale);
     panel->AddRectFilled(ui.At(94, 52), ui.At(1348, canvasHeight-12), IM_COL32(48, 31, 24, 248), 18 * ui.scale);
@@ -133,7 +133,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
                 intent.selectedRewardIndex = 0;
                 intent.selectedRewardBallIndex = index;
                 pendingPurchaseOfferIndex = index;
-                // Open outside the per-card ID scope below.
+                // 下記のカードごとの ID スコープの外で開く。
             }
         }
         ImGui::PopID();
@@ -144,10 +144,10 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         }
         if (!relics && !purchased && exists &&
             (clicked || (keyboardConfirm && selected))) ImGui::OpenPopup(PurchasePopup);
-        // Reuse only each card's artwork, rather than a tall transparent canvas.
+        // 縦長の透明キャンバスではなく、各カードの画像部分だけを再利用する。
         if (relics)
         {
-            // Free relics have no price tag. The shared ball artwork bakes one in.
+            // 無料レリックに値札は不要だが、共通の球の画像には値札が描き込まれている。
             auto* draw = ImGui::GetWindowDrawList();
             draw->AddRectFilled(ui.At(x + 4, cardTop + 6), ui.At(x + 334, cardTop + 293),
                 IM_COL32(0, 0, 0, 90), 12 * ui.scale);
@@ -176,7 +176,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
             const std::string name = std::string(PlayerBallText::GetName(ball->definitionId)) + " +" + std::to_string(ball->upgradeLevel);
             ui.Text(name.c_str(), x + 22, cardTop + 73, 286, 34, 28,
                 purchased ? IM_COL32_WHITE : Cream);
-            // Keep both acquisition lines above the price and inside the plate.
+            // 二行の獲得説明を両方とも価格の上、プレートの内側に保つ。
             ui.Text(PlayerBallText::GetOfferRoles(ball->definitionId),x+22,cardTop+111,286,32,RewardFieldLayout::NormalOfferFont,Ink);
             ui.Text(PlayerBallText::GetOfferCondition(*ball).c_str(),x+22,cardTop+146,286,58,RewardFieldLayout::NormalOfferFont,Ink,false);
             const float width = GoldUi::Width(model.rewardBallCost, 38 * ui.scale, 30 * ui.scale);
@@ -186,8 +186,8 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         else ui.Text("候補がありません", x + 24, cardTop + 125, 282, 48, 25, Ink);
     }
 
-    // Relics are received first; the ordinary bonus controls become active
-    // on the following screen. Do not reserve their row during this step.
+    // 先にレリックを受け取り、通常ボーナスの操作部品は次の画面で有効にする。
+    // この段階では、それらの行の領域を確保しない。
     if (!relics)
     {
         const bool upgradeAvailable = std::any_of(model.upgradeTargets.begin(), model.upgradeTargets.end(), canUpgrade);
@@ -223,7 +223,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         ui.Text("詳細：右クリック ／ 左クリックで購入確認 ／ 追加報酬はどちらか1つ", 220, 654, 1008, 24, 22);
     }
 
-    // Replace the baked green button with a red, gold-framed skip plate.
+    // 描き込まれた緑のボタンを、金枠付きの赤いスキップ用プレートに置き換える。
     auto* draw = ImGui::GetWindowDrawList();
     const float buttonY = relics ? 550.0f : RewardFieldLayout::NormalSkipTop;
     const float buttonHeight = relics ? 112.0f : RewardFieldLayout::NormalSkipHeight;
@@ -249,8 +249,8 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(0.57f, 0.34f, 0.65f, 1));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 12);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowBorderSize, 2);
-    // Same fixed, interactive detail panel as the battle hand. The close
-    // button consumes the final cursor position left by the shared renderer.
+    // 戦闘の手札と同じ、位置が固定された操作可能な詳細パネル。閉じる
+    // ボタンは、共通描画器が残した最終カーソル位置を使う。
     const auto* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowSize(ImVec2((std::min)(780.0f, viewport->WorkSize.x - 32.0f),
         (std::min)(452.0f, viewport->WorkSize.y - 32.0f)), ImGuiCond_Appearing);

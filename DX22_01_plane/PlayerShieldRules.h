@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 #include <algorithm>
 
 namespace PlayerShieldRules
 {
-    // Runtime and shot prediction consume shield before changing player HP.
+    // 実プレイとショット予測では、プレイヤーのHPを変更する前にシールドを消費する.
     /// <summary>
     /// シールドを消費してダメージを吸収し、HPに適用する残りのダメージを返す。
     /// </summary>

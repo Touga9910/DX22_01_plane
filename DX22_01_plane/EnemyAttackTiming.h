@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 #include <algorithm>
 #include <cmath>
 
-// The projectile and damage scheduler use the same clock and duration.
+// 投射物とダメージのスケジューラーで同じ時計と継続時間を使う.
 namespace EnemyAttackTiming
 {
     inline constexpr double FlightSeconds = 0.18;

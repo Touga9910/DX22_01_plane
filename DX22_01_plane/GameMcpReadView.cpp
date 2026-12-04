@@ -1,4 +1,4 @@
-#include "GameMcpState.h"
+﻿#include "GameMcpState.h"
 #include "Game.h"
 #include "GameRuntimeState.h"
 #include "GamePersistenceRuntime.h"

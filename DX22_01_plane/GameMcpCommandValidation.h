@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "json/json.hpp"
 #include <cstdint>
@@ -40,8 +40,8 @@ namespace GameMcpCommandValidation
         const std::filesystem::path& path, nlohmann::json& output)
     {
         const auto status = ReadJsonFile(path, output);
-        // Only discard a completely read but malformed command. A transient
-        // sharing or I/O failure must leave the pending operation available.
+        // 完全に読み取れた不正形式のコマンドだけを破棄する。一時的な
+        // 共有や入出力の失敗では、保留中の操作を利用可能なまま残す。
         if (status == FileReadStatus::Malformed)
         {
             std::error_code error;
@@ -59,8 +59,8 @@ namespace GameMcpCommandValidation
         bool IsValid() const { return error.empty(); }
     };
 
-    // Validate the envelope before dispatch or result metadata access. Invalid
-    // commands with a usable ID still receive a matching failure response.
+    // 振り分けや結果メタデータの参照前に、外側の構造を検証する。不正な
+    // コマンドでも、使える ID があれば対応する失敗応答を返す。
     inline Envelope Validate(const nlohmann::json& command)
     {
         Envelope envelope;
@@ -99,9 +99,9 @@ namespace GameMcpCommandValidation
             return envelope;
         }
 
-        // nlohmann's arithmetic conversions truncate fractions and wrap values
-        // outside the destination range. Check before an index can select or
-        // purchase a different object from the one requested.
+        // nlohmann の数値変換は小数部を切り捨て、変換先の範囲外の値を
+        // 折り返す。要求とは別のオブジェクトをインデックスで選択・購入できて
+        // しまう前に検査する。
         for (const auto* field : { "offer_index", "route_index", "relic_index",
             "catalog_index", "choice_index", "target_index", "difficulty", "par" })
         {

@@ -74,7 +74,7 @@ def battles_until_recovery(state):
 def recovery_reserve(state):
     player = state.get("player", {})
     if "progress" not in player:
-        return None  # Legacy/minimal callers retain their configured fallback.
+        return None  # 旧形式や最小構成の呼び出し元では、設定済みの代替値を維持する。
     progress = int(player["progress"])
     group = "late" if progress >= 10 else "mid" if progress >= 4 else "early"
     stats = reference()["groups"][group]
@@ -107,8 +107,8 @@ def recovery_reserve(state):
                    **loss_reference(progress + i + 1, "battle")}
                   for i in range(battles_until_recovery(state))]]
     max_hp = max(1, int(player.get("max_hp", 50)))
-    # Protect against a large next loss, then typical further fights, plus
-    # a 12% HP margin. Nearby consecutive rests do not require two heals.
+    # 次の大きな損失、その後の標準的な戦闘、さらに HP の 12% の余裕を見込む。
+    # 近接して連続する休憩では、回復を 2 回行う必要はない。
     def needed(fights):
         return max(max_hp * .4, sum(f["mean"] for f in fights)
                    + max((f["p90"] - f["mean"] for f in fights), default=0)
@@ -154,7 +154,7 @@ def project_path_health(state, path, first_rest_action=None):
             hp -= stats["mean"]
             minimum = min(minimum, hp - tail)
         elif kind in {"rest", "boss_preparation"}:
-            # A rest resets accumulated variance, never the recorded low-water mark.
+            # 休憩で蓄積した分散を初期化するが、記録済みの最低値は初期化しない。
             projected = {**state, "player": {**player, "current_hp": max(0, hp), "progress": future},
                          "run_map": {**state.get("run_map", {}), "nodes": [
                              {**n, "active": n.get("node_id") == node.get("node_id")}

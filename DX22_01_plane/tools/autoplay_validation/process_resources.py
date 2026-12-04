@@ -167,7 +167,7 @@ class ProcessResources:
         except Exception as error:
             self._unavailable(error)
             return
-        # No recording exception is swallowed or converted into a metric failure.
+        # 記録時の例外を握り潰したり、指標の不合格へ置き換えたりしない。
         self._record("resources_sample", unix_ms=self._unix_ms(), process_id=expected["pid"],
                      creation_filetime=identity["creation_filetime"], metrics=metrics, query_duration_ms=query_ms)
         self._identity, self._status = identity, "observing"

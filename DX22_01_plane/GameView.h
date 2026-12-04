@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <string>
 #include <vector>
@@ -10,9 +10,9 @@ class ProgressionProfile;
 struct RelicDefinition;
 struct RunResultSnapshot;
 
-// Each UI scene receives only the immutable values it needs. Keeping these
-// views separate also prevents expensive queries (such as save inspection)
-// from leaking into unrelated per-frame paths.
+// 各 UI シーンには必要な不変の値だけを渡す。これらのビューを分離することで、.
+// セーブの検査のような高負荷の問い合わせが、無関係なフレームごとの
+// 処理経路へ入り込むことも防ぐ.
 struct RestSiteViewSnapshot
 {
     int playerCurrentHp = 0;

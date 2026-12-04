@@ -28,7 +28,7 @@ def check(label):
             returned = ball.get('player') and ball['pocketed'] and not ball['defeated'] and not ab[key]['pocketed']
             player_returned = player_returned or returned
             for name in ('position','velocity'):
-                if returned: continue  # Random return position is outside the shot forecast.
+                if returned: continue  # ランダムな復帰位置は、ショット予測の対象外。
                 for a,b in zip(ball[name],ab[key][name]):
                     error = max(error, abs(a-b))
                     assert abs(a-b) <= 1e-5, (case['case'], ball['enemy_id'], name, ball[name], ab[key][name])

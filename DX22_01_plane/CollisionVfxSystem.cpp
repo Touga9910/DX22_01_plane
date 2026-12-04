@@ -1,4 +1,4 @@
-#include "CollisionVfxSystem.h"
+﻿#include "CollisionVfxSystem.h"
 
 #include "imgui/imgui.h"
 
@@ -722,8 +722,8 @@ void CollisionVfxSystem::Draw(
 			m_Diagnostics.primitiveSubmissionsLastFrame += 2;
 		}
 	}
-	// Wave lifetimes still coalesce nearby impacts in Spawn; the circular
-	// overlay is no longer submitted to the draw list.
+	// 波の寿命による近接衝撃の統合は Spawn 内で続けるが、円形の
+	// 重ね表示は描画リストへ送らなくなった.
 
 	for (const ImpactBurst& burst : m_Bursts)
 	{

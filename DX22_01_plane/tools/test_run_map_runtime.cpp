@@ -11,8 +11,8 @@ struct EventPathMetrics
     int longestSequence = 0;
 };
 
-// The graph is a DAG ordered by floor. This covers every possible route,
-// rather than checking only one arbitrary path through a generated map.
+// グラフは階層順のDAGである。生成マップの任意の1経路だけを
+// 調べるのではなく、全ての可能な経路を網羅する.
 EventPathMetrics MeasureEventPaths(const RunMap& map)
 {
     const auto count = map.Nodes().size();
@@ -65,7 +65,7 @@ int main()
             for (int next : n.next) assert(map.Node(next)->floor == n.floor + 1);
             if (n.floor == 2 || n.floor == 6 || n.floor == 10)
             {
-                // All three incoming lanes can elect the guaranteed recovery node.
+                // 入ってくる3つのレーン全てで、保証された回復ノードを選択できる.
                 const int rest = (n.floor + 1) * 3 + 1;
                 assert(std::find(n.next.begin(), n.next.end(), rest) != n.next.end());
                 assert(map.Node(rest)->type == StageRouteType::RestSite);
@@ -207,7 +207,7 @@ int main()
             RunMap map;
             map.Generate(seed, 0, 15, version);
             const auto eventPaths = MeasureEventPaths(map);
-            // From every decision point a non-event route remains available.
+            // 全ての選択地点から、イベント以外のルートが残っている.
             assert(eventPaths.minimum == 0);
             assert(eventPaths.maximum <= map.AreaCount() - 2);
             assert(eventPaths.longestSequence <= eventPaths.maximum);

@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 
 #include <string>
 #include <vector>
 
-// Performs route validation, logging and transition as one operation so human,
-// autoplay and external callers cannot accidentally apply only part of it.
+// 経路の検証、記録、遷移を1つの操作で行うことで、人間、自動プレイ、.
+// 外部の呼び出し側が誤って一部の処理だけを適用することを防ぐ.
 class RunRouteCommands final
 {
 public:

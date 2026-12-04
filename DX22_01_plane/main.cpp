@@ -1,16 +1,16 @@
-#include    "main.h"
+ï»¿#include    "main.h"
 #include    "Application.h"
 
 /// <summary>
-/// ƒfƒoƒbƒOƒrƒ‹ƒh‚Å‚Íƒƒ‚ƒŠƒŠ[ƒN‚ÌŒŸ¸‚ðÝ’è‚µAƒAƒvƒŠƒP[ƒVƒ‡ƒ“‚ð¶¬‚µ‚ÄŽÀs‚·‚éB
+/// ãƒ‡ãƒãƒƒã‚°ãƒ“ãƒ«ãƒ‰ã§ã¯ãƒ¡ãƒ¢ãƒªãƒªãƒ¼ã‚¯ã®æ¤œæŸ»ã‚’è¨­å®šã—ã€ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³ã‚’ç”Ÿæˆã—ã¦å®Ÿè¡Œã™ã‚‹ã€‚
 /// </summary>
 int main(void)
 {
 #if defined(DEBUG) || defined(_DEBUG)
 	_CrtSetDbgFlag(_CRTDBG_ALLOC_MEM_DF | _CRTDBG_LEAK_CHECK_DF);
-#endif // ƒfƒoƒbƒOƒrƒ‹ƒh—p‚ÌÝ’è
+#endif // ãƒ‡ãƒãƒƒã‚°ãƒ“ãƒ«ãƒ‰ç”¨ã®è¨­å®š
 
-	// ƒAƒvƒŠƒP[ƒVƒ‡ƒ“ŽÀs
+	// ã‚¢ãƒ—ãƒªã‚±ãƒ¼ã‚·ãƒ§ãƒ³å®Ÿè¡Œ
 	Application app(SCREEN_WIDTH, SCREEN_HEIGHT);
 	app.Run();
 

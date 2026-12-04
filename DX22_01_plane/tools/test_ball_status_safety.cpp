@@ -1,4 +1,4 @@
-#include "../BallStatusJson.h"
+﻿#include "../BallStatusJson.h"
 #include "../PlayerBallDataLoader.h"
 #include "../StageDataLoader.h"
 
@@ -10,8 +10,8 @@
 
 int main()
 {
-    // Legal JSON doubles can overflow the float representation without a
-    // parse exception. Exercise both real data loaders, not only a synthetic NaN.
+    // 正しいJSONのdouble値でも、構文解析例外なしにfloat表現を超える
+    // 場合がある。合成NaNだけでなく、実際の両データローダーを検証する。
     const char* playerPath = "float_overflow_player_status.json";
     std::ofstream(playerPath) << R"({"status":{"mass":1e100,"radius":1e100,"friction":1e100}})";
     const auto player = PlayerBallDataLoader::Load(playerPath, {}, {});
@@ -34,7 +34,7 @@ int main()
     invalid.anchorStopSpeedSquared = std::numeric_limits<float>::quiet_NaN();
     assert(IsValidBallStatus(NormalizeBallStatus(invalid)));
 
-    // Normal authored profiles and supported finite edge values are unchanged.
+    // 通常の作成済み設定と、対応する有限の境界値は変わらない。
     BallStatus normal;
     normal.mass = 15.63f;
     normal.radius = 6.0f;

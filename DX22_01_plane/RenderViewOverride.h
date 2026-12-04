@@ -1,6 +1,6 @@
 ﻿#pragma once
 #include <SimpleMath.h>
-// A render-call-local camera. Does not mutate the gameplay singleton camera.
+// 描画呼び出し内だけで使うカメラ。ゲーム用のシングルトンカメラは変更しない。
 namespace RenderViewOverride
 {
     struct View { DirectX::SimpleMath::Matrix view,projection; DirectX::SimpleMath::Vector3 eye; };

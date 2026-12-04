@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 
 #include "BallStatus.h"
 #include "PlayerRunStatus.h"
 
-// Owns the configuration-derived defaults used when a run is created. These
-// values are separate from the mutable RunController state of an active run.
+// ラン作成時に使う、設定由来の既定値を所有する。これらの値は、
+// 進行中のランの可変な RunController 状態とは分離する。
 class GameRunDefaults final
 {
 public:

@@ -225,8 +225,8 @@ private:
     BallRenderComponent* m_RenderComponent = nullptr;
     BallCollisionComponent* m_BallCollisionComponent = nullptr;
     StatusEffectCollection m_StatusEffects;
-    // Rebuilt from currently active field objects. It never overwrites the
-    // player's permanent/run status effects.
+    // 現在有効なフィールド上のオブジェクトから再構成する。プレイヤーの
+    // 永続的な状態効果やラン中の状態効果を上書きしない。
     StatusEffectCollection m_AuraStatusEffects;
 
     std::function<void()> m_PocketHandler;

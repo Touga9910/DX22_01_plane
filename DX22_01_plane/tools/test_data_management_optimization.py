@@ -16,7 +16,7 @@ def read_source(name: str) -> str:
 def function_body(source: str, signature: str) -> str:
     start = source.index(signature)
     depth = 0
-    # Ignore braces in comments and literals; function order is not a boundary.
+    # コメントとリテラル内の波括弧は無視する。関数の並び順は境界ではない。
     tokens = r'//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\'|[{}]'
     for match in re.finditer(tokens, source[start:], flags=re.DOTALL):
         if match.group() == "{":

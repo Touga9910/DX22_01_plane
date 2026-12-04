@@ -1,4 +1,4 @@
-#include "../ShotResultPresentation.h"
+﻿#include "../ShotResultPresentation.h"
 #include "../CollisionPresentationRules.h"
 #include <cassert>
 
@@ -9,7 +9,7 @@ int main()
 	assert(!CollisionPresentationRules::AcceptEpisode(1, last));
 	assert(CollisionPresentationRules::AcceptEpisode(3, last));
 	assert(!CollisionPresentationRules::AcceptEpisode(2, last));
-	last = 0; // A new shot can count its first accepted episode again.
+	last = 0; // 新しいショットでは、最初に受理された一連の事象を再び数えられる。
 	assert(CollisionPresentationRules::AcceptEpisode(1, last));
 	assert(CollisionPresentationRules::AcceptEpisode(0, last));
     using namespace ShotResultPresentation;
@@ -21,12 +21,12 @@ int main()
     outcomes[2] = { 1, 6, 0, 0, 0, 0, true };
     outcomes[3] = { 0, 8, 3, 1, 5, 0, true };
     const auto all = BuildAxisLines(outcomes, labels);
-    assert(all.size() == 4); // Cross-axis shots must not silently drop axis 3/4.
+    assert(all.size() == 4); // 軸をまたぐショットでも、軸3/4を見落としてはならない。
     assert(all[0].find("COST5 -> AREA x3 / BREAK x2") != std::string::npos);
     assert(all[1].find("COST15 -> SHOT x5") != std::string::npos);
-    assert(all[1].find("BREAK") == std::string::npos); // Launches never imply kills.
+    assert(all[1].find("BREAK") == std::string::npos); // 発射は撃破を意味しない。
     assert(all[2].find("REFLECT") != std::string::npos && all[3].find("ANCHOR") != std::string::npos);
-    outcomes[3].consumed = 13; // Full-shot totals may include automatic defeat recovery.
+    outcomes[3].consumed = 13; // ショット全体の合計には、撃破による自動回復が含まれる場合がある。
     outcomes[3].abilityConsumed = 8;
     const auto precise = BuildAxisLines(outcomes, labels);
     assert(precise[3].find("MARK8 -> AREA x3") != std::string::npos);

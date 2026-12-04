@@ -385,8 +385,8 @@ class BalanceConfigurationTests(unittest.TestCase):
             if stage["id"].startswith("validation_") or stage.get(
                 "prototypeOnly", False
             ):
-                # Validation/prototype layouts intentionally do not
-                # participate in the production encounter target table.
+                # 検証用・試作用の配置は、意図的に製品版の
+                # 遭遇目標テーブルへ参加させない。
                 self.assertNotIn(stage["id"], targets)
                 continue
             self.assertAlmostEqual(actual, float(targets[stage["id"]]))
@@ -409,7 +409,7 @@ class BalanceConfigurationTests(unittest.TestCase):
             "enemy_strong": 2,
             "enemy_tank": 1,
             "enemy_striker": 3,
-            # Armor boss's published normal/strong attacks are 2/4 (B0014).
+            # 装甲ボスの公開済み通常攻撃・強攻撃は2/4（B0014）。
             "enemy_boss_core": 2,
         }
         for enemy_id, attack in expected_attacks.items():

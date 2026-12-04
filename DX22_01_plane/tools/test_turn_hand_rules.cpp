@@ -46,7 +46,7 @@ void CheckContinuationOffers(const std::vector<PlayerBallData>& catalog,
     {
         for (unsigned seed = 1; seed <= 80; ++seed)
         {
-            // An unchanged starter does not force the player toward its one Heavy.
+            // 未変更の初期デッキでも、1つだけある重量球へプレイヤーを誘導しない.
             auto before = FreshDeck(catalog, starter, seed), after = before;
             const auto original = distinct ? before.RollDistinctCatalogOfferIndices(3)
                 : before.RollCatalogOfferIndices(3);
@@ -80,7 +80,7 @@ void CheckContinuationOffers(const std::vector<PlayerBallData>& catalog,
                 if (distinct)
                     assert(std::set<int>(offered.catalogIndices.begin(), offered.catalogIndices.end()).size() == 3);
 
-                // Once its independent preparation and finisher exist, insurance stops.
+                // 独立した準備役とフィニッシャーがそろったら、保険を終了する.
                 add(chosen, pair.second); control = chosen;
                 const auto completedRandom = distinct ? control.RollDistinctCatalogOfferIndices(3)
                     : control.RollCatalogOfferIndices(3);
@@ -89,7 +89,7 @@ void CheckContinuationOffers(const std::vector<PlayerBallData>& catalog,
             }
         }
     }
-    // Improving an existing starter card is an intentional build choice, too.
+    // 既存の初期カードを強化することも、意図的なビルド選択である.
     auto upgraded = FreshDeck(catalog, starter, 42);
     for (int i = 0; i < upgraded.GetRewardTargetCount(); ++i)
         if (auto* ball = upgraded.GetRewardTarget(i); ball->definitionId == "player_heavy")
@@ -110,12 +110,12 @@ void CheckContinuationOffers(const std::vector<PlayerBallData>& catalog,
     assert(compressedOffer.catalogIndices == compressedReplay.catalogIndices &&
         compressed.RandomEngine() == compressedRestored.RandomEngine());
 
-    // The starter Heavy counts as preparation even after another Heavy-axis card is chosen.
+    // 別の重量軸カードを選んだ後も、初期の重量球は準備役として数える.
     auto heavyFinisher = FreshDeck(catalog, starter, 43);
     add(heavyFinisher, "player_chain_impact");
     auto heavyControl = heavyFinisher;
     assert(heavyFinisher.RollBuildContinuationOffers().catalogIndices == heavyControl.RollCatalogOfferIndices());
-    // Removing that preparation makes the reverse link eligible.
+    // その準備役を除くと、逆方向のつながりが候補になる.
     for (int i = 0; i < heavyFinisher.GetRewardTargetCount(); ++i)
         if (heavyFinisher.GetRewardTarget(i)->definitionId == "player_heavy")
         { assert(heavyFinisher.RemoveRewardTarget(i)); break; }
@@ -168,7 +168,7 @@ void CheckContinuationOffers(const std::vector<PlayerBallData>& catalog,
 /// </summary>
 int main()
 {
-    // A cleared empty world differs from an empty world during stage loading.
+    // クリア済みの空ワールドは、ステージ読み込み中の空ワールドと異なる.
     assert(!BattleFlowRules::IsLegacyVictory(false, 0));
     assert(!BattleFlowRules::IsLegacyVictory(true, 1));
     assert(BattleFlowRules::IsLegacyVictory(true, 0));
@@ -178,7 +178,7 @@ int main()
     assert(ShotCombatRules::EnemyCollisionDamage(0, 0) == 0);
     assert(ShotCombatRules::EnemyCollisionDamage(3, 2) == 5);
 
-    // Real definitions and JSON I/O preserve zero impact and both shield effects.
+    // 実際の定義とJSON入出力で、衝撃ゼロと両方のシールド効果を保持する.
     nlohmann::json data;
     std::ifstream("assets/data/player_status.json") >> data;
     bool guardFound = false;
@@ -262,7 +262,7 @@ int main()
             auto before = deck.CaptureSnapshot();
             assert(!deck.SelectOffer(-1, -1));
             assert(deck.GetOfferCount() == handSize);
-            // Even a legacy positive hold request cannot retain an unplayed card.
+            // 旧形式の正の保持要求でも、未使用カードを保持できない.
             assert(deck.SelectOffer(handSize - 1, 0));
             assert(!deck.HasHeldBall() && deck.GetOfferCount() == 0);
             assert(deck.GetDiscardPileCount() ==
@@ -274,7 +274,7 @@ int main()
                 assert(ids.insert(deck.GetRewardTarget(i)->instanceId).second);
             assert(ids.size() == 13);
         }
-        // A held card from an older save moves to discard without being lost.
+        // 古いセーブの保持カードは、失われずに捨て札へ移動する.
         auto old = deck.CaptureSnapshot();
         old.heldBall = old.discardPile.back(); old.discardPile.pop_back();
         assert(deck.RestoreSnapshot(old));

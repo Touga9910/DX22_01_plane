@@ -53,6 +53,6 @@ async def open_mcp_session(
                     await session.initialize()
                     yield session
             finally:
-                # The transport sends DELETE after leaving this body. It must
-                # not inherit the long tool-response wait during shutdown.
+                # この処理本体を抜けた後、通信層が DELETE を送信する。終了時に
+                # ツール応答用の長い待ち時間を引き継がないようにする。
                 client.timeout = httpx.Timeout(HTTP_OPERATION_TIMEOUT_SECONDS)

@@ -132,7 +132,7 @@ class DebugCombatForecastContractTests(unittest.TestCase):
                                    controller.index("void BattleController::ProcessEnemyAttack()")]
         self.assertLess(complete_shot.index("PlanPhaseTurn();"),
                         complete_shot.index("SetState(BattleState::EnemyAttack"))
-        # BeginEnemyAttackForecast is invoked by ProcessEnemyAttack after that transition.
+        # その遷移の後、ProcessEnemyAttackがBeginEnemyAttackForecastを呼び出す。
         process_attack = controller[controller.index("void BattleController::ProcessEnemyAttack()"):
                                     controller.index("void BattleController::ProcessTurnEnd()")]
         self.assertIn("m_Hooks.beginEnemyAttackForecast()", process_attack)

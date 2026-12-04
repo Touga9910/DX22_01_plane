@@ -1,4 +1,4 @@
-#include "GameMcpJson.h"
+﻿#include "GameMcpJson.h"
 #include "Game.h"
 #include "BallStatusJson.h"
 #include "PlayerBallData.h"
@@ -131,8 +131,8 @@ namespace GameMcpJson
 	/// </summary>
 	nlohmann::json PlayerBallStatusToMcpJson(const BallStatus& status)
 	{
-		// Keep the historical flat ability aliases used by MCP clients while
-		// reusing the canonical serializer for every current status value.
+		// 現在の全ての状態値に正規のシリアライザーを再利用しつつ、.
+		// MCP クライアントが使う従来の平坦な能力の別名を保持する.
 		nlohmann::json value = WritePlayerBallStatus(status);
 		value["split"] = status.abilities.split;
 		value["pierce"] = status.abilities.pierce;

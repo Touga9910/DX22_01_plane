@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 
-// Shared screen-local geometry for the hand and the enemy-label exclusion.
-// Keep its visible bounds in sync while cards slide out for shot preparation.
+// 手札と敵ラベルの除外領域で共有する、画面内の局所的な形状。
+// ショット準備でカードが画面外へ滑り出す間も、表示範囲を同期する。
 struct BattleHandLayout
 {
     static constexpr float Gap = 14.0f;

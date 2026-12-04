@@ -39,8 +39,8 @@ def _prepare_wall(wall,interior=None):
     tangent=mul(edge,f(1/f(size))) if size>1e-12 else None
     inward=None
     if interior is not None:
-        # Environment correction uses Normalize's division, while TOI uses a
-        # float reciprocal. Keep both original rounding paths distinct.
+        # 環境の補正には Normalize の除算を使い、TOI には float の逆数を使う。
+        # 元の 2 つの丸め処理をそれぞれ維持する。
         direction=unit(edge);inward=(-direction[1],direction[0])
         if fdot(sub(interior,a),inward)<0:inward=mul(inward,-1.)
     return a,b,edge,den,size,tangent,(min(a[0],b[0]),max(a[0],b[0]),min(a[1],b[1]),max(a[1],b[1])),inward
@@ -81,8 +81,8 @@ def project_launch(state,stats,position,velocity,*,on_contact=None,max_contacts=
     cue=body('player',tuple(map(f,position)),tuple(map(f,velocity)),stats)
     bodies=[cue]+[body(e['target_id'],xy(e['position']),xy(e.get('velocity',{})),e,e.get('defeated',False),e.get('hp',0),e.get('enemy_id',''))
         for e in state.get('enemies',[]) if not e.get('pocketed') and e.get('position')]
-    # Bodies and radii are fixed for this world. Slots survive canonical sorting
-    # and avoid sharing cached values across worlds or reused external IDs.
+    # このワールドでは物体と半径は固定。スロットは正規順のソート後も維持され、
+    # 別のワールドや再利用された外部 ID の間でキャッシュ値が共有されるのを防ぐ。
     pair_geometry=[[None]*len(bodies) for _ in bodies]
     for i,a in enumerate(bodies):
         a['pair_slot']=i
@@ -133,7 +133,7 @@ def project_launch(state,stats,position,velocity,*,on_contact=None,max_contacts=
                 offset=sub(b['p'],a['p']);d=norm(offset)
                 if d>release_distance:touching.discard(key);pierced.discard(key)
                 if d>contact_distance or key in pierced:continue
-                # SimpleMath operator/= scales by a float reciprocal; Normalize divides.
+                # SimpleMath の operator/= は float の逆数を乗算し、Normalize は除算する。
                 n=mul(offset,f(1/d)) if d>.0001 else unit(sub(a['v'],b['v'])) if norm(sub(a['v'],b['v']))>.01 else (1.,0.)
                 player=a is cue or b is cue;other=b if a is cue else a
                 pierce=player and not other['dead'] and stats.get('pierce') and pierce_remaining>0
@@ -176,18 +176,18 @@ def project_launch(state,stats,position,velocity,*,on_contact=None,max_contacts=
         if tick:
             quiet_ticks=quiet_ticks+1 if all(not b['active'] or fdot(b['v'],b['v'])<.03 for b in bodies) else 0
             if quiet_ticks>10:complete=True;break
-        # Native world rebuilds its canonical spatial order each fixed tick.
+        # ネイティブ側のワールドは、固定ティックごとに正規の空間順序を再構築する。
         bodies.sort(key=lambda b:(b is not cue,b['p'][0],b['p'][1],b['v'][0],b['v'][1],b['radius'],b['mass'],b['restitution'],b['friction'],b['hp'],b['attack'],b['kind']))
         for b in bodies:
             if not b['active']:continue
             speed=norm(b['v'])
             if b is cue:
-                # MCP uses FireAutomatedShot: skipSimulationOnNextFixedUpdate=false.
-                # The logged launch velocity precedes this first friction update.
+                # MCP は FireAutomatedShot を使用する: skipSimulationOnNextFixedUpdate=false。
+                # 記録される発射速度は、この最初の摩擦更新より前の値。
                 if any('player' in pair and norm(sub(cue['p'],next(x['p'] for x in bodies if x['id'] in pair and x is not cue)))<=cue['radius']+next(x['radius'] for x in bodies if x['id'] in pair and x is not cue)+.001 for pair in pierced):
                     b['v']=mul(unit(b['v']),max(.2,f(speed-b['friction'])));stop_count=0;cue_simulating=True
                 elif not cue_simulating:
-                    continue  # Native Idle cue is moved by late contacts without re-entering friction simulation.
+                    continue  # ネイティブ側の Idle 状態の手球は、摩擦シミュレーションへ戻らず、遅れて起きた接触で動く。
                 elif fdot(b['v'],b['v'])<float(stats.get('anchorStopSpeedSquared',.03) if stats.get('anchor') else .03):
                     stop_count+=1
                     if stop_count>10:b['v']=(0.,0.);cue_simulating=False

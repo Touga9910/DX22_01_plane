@@ -71,7 +71,7 @@ class FakeBinding:
 
     def windows(self, pid):
         self.enumerations.append(pid)
-        # Deliberately permit stale/foreign rows: Session must filter these too.
+        # 古い行や別プロセスの行を意図的に許容する。Session側でも除外する必要がある。
         return [dict(row) for row in self.rows]
 
     def owner(self, hwnd):

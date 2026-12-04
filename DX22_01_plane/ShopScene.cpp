@@ -107,7 +107,7 @@ void ShopScene::Update()
 	if (!confirmedByUi)
 	{
 		if (m_Menu.GetIndex() == 0 && m_SelectedBuyBall < 0) return;
-		// Open the secondary screen before applying any purchase or removal.
+		// 購入や削除を適用する前に、補助画面を開く。
 		m_UiState.requestedAction = m_Menu.GetIndex();
 		m_UiState.requestedIndex = m_Menu.GetIndex() == 0 ? m_SelectedBuyBall
 			: m_Menu.GetIndex() == 1 ? m_SelectedRemoveBall

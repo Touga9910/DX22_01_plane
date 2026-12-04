@@ -74,8 +74,8 @@ public:
 		return result;
 	}
 
-	// Visits matching components without allocating an intermediate vector.
-	// Use this for read-only per-frame signatures and diagnostics.
+	// 中間ベクターを確保せず、条件に合うコンポーネントを巡回する。
+	// 読み取り専用のフレームごとのシグネチャと診断には、これを使う。
 	/// <summary>
 	/// 指定した型に変換できる各コンポーネントに、渡された処理を適用する。
 	/// </summary>
@@ -125,7 +125,7 @@ public:
 private:
 	using ComponentVisitor = void (*)(Component*, void*);
 
-	// Keep GameObject's storage private without allocating an intermediate list.
+	// 中間リストを確保せず、GameObject の格納領域を非公開に保つ。
 	void VisitComponents(ComponentVisitor visitor, void* context) const;
 
 	/// <summary>

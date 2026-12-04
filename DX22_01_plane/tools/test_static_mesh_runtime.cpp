@@ -1,11 +1,11 @@
-#include "StaticMesh.h"
+﻿#include "StaticMesh.h"
 #include "AssimpPerse.h"
 #include <fstream>
 #include <iostream>
 #include <string_view>
 #include "test_checks.h"
 
-// Texturless OBJ fixtures exercise the real importer without a graphics device.
+// テクスチャなしのOBJデータで、描画デバイスを使わず実際の読み込み処理を検証する。
 ID3D11Device* Renderer::m_pDevice{};
 ID3D11DeviceContext* Renderer::m_pDeviceContext{};
 

@@ -1,13 +1,13 @@
-#pragma once
+﻿#pragma once
 
 #include "SimpleMath.h"
 #include "TableConfig.h"
 
-// Presentation only. Physics and actors keep FIELD_HEIGHT as their center
-// plane. Keep this trial separate from window fit, prices, and shadow coverage.
+// 表示専用。物理処理とアクターは、中心面としてFIELD_HEIGHTを維持する。
+// この試行は、ウィンドウへの収まり、価格、影の範囲から分離する。
 namespace TableVisualPlacement
 {
-    // Authored status/player_standard radius in assets/data/player_status.json.
+    // assets/data/player_status.jsonに定義されたstatus/player_standardの半径。
     inline constexpr float ReferenceBallRadius = 2.4f;
     inline constexpr float RenderOffsetY = -ReferenceBallRadius;
     inline constexpr float FeltHeight = TableConfig::FIELD_HEIGHT + RenderOffsetY;

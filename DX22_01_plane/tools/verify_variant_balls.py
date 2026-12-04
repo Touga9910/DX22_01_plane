@@ -150,8 +150,8 @@ def run_shield(label):
         final = fire_and_finish(folder, process, state_path, 1, 0, 1)
         expected, _, error = assert_prediction_matches(folder)
         assert expected["stop_shield_granted"] == 3
-        # enemy_strong attacks for 2. Player-ball defense no longer exists,
-        # leaving one point of the freshly granted shield.
+        # enemy_strongの攻撃は2。プレイヤー球の防御は廃止されているため、
+        # 付与直後のシールドが1残る。
         assert final["player"]["current_hp"] == hp_before
         assert final["player"]["temporary_shield"] == 1
 

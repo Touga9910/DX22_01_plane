@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 #include <chrono>
@@ -32,8 +32,8 @@ inline const char* ToString(PierceAttackSource source)
 	}
 }
 
-// Per-source counters are exclusive: one damage event belongs to exactly one
-// source. Attributes such as a trace-launched minion are reported separately.
+// 発生源別のカウンターは排他的であり、各ダメージイベントは必ず1つの
+// 発生源に属する。軌跡から発射されたミニオンなどの属性は別に報告する.
 struct PierceAttackSourceTotals
 {
 	int attackCheckCount = 0;
@@ -82,8 +82,8 @@ struct PierceAttackTelemetrySnapshot
 	std::vector<PierceMinionTelemetrySnapshot> minions;
 };
 
-// Value-oriented shot telemetry owned by BalanceLogger. It has no gameplay
-// authority and does nothing outside an active logged shot.
+// BalanceLoggerが所有する、値を主体としたショット計測情報。ゲームの挙動を.
+// 変更する権限は持たず、記録中のショット以外では何もしない.
 class PierceAttackTelemetry final
 {
 public:

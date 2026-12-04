@@ -409,7 +409,7 @@ class ServerSchemaTests(unittest.TestCase):
                 self.assertTrue(context['build_progress']['functional_completion'])
                 self.assertTrue(context['need_signals']['new_ball'])
                 self.assertEqual(context['build_progress']['missing_resource_finishers'],[finisher])
-                # Direct build profiles use the same path as embedded control profiles.
+                # 直接指定したビルドプロファイルも、埋め込みの操作プロファイルと同じ経路を使う。
                 direct={**profiles[profile],'id':profile}
                 self.assertTrue(build_stage_choice_context(state,direct)['need_signals']['new_ball'])
                 state['deck_balls'].append({'definition_id':finisher})

@@ -1,4 +1,4 @@
-#include "PlayerAuraEffect.h"
+﻿#include "PlayerAuraEffect.h"
 #include "imgui/imgui.h"
 
 /// <summary>
@@ -24,8 +24,8 @@ void PlayerAuraEffect::Draw(Position current, float projectedRadius, Project pro
         return IM_COL32(static_cast<int>(m_Color[0]*255),static_cast<int>(m_Color[1]*255),
             static_cast<int>(m_Color[2]*255),static_cast<int>(alpha));
     };
-    // Leave the cue-ball silhouette clear, including where the lagging halo
-    // overlaps it. HUD windows render above this background layer.
+    // 追従が遅れる光輪と重なる部分も含め、手球の輪郭を明瞭に保つ.
+    // HUDウィンドウはこの背景レイヤーより上に描画する.
     auto ring=[&](ImVec2 origin,float r,float alpha,float width)
     {
         constexpr int segments=48;

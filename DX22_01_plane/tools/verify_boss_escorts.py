@@ -88,7 +88,7 @@ def intent_cycle(label):
             print('intent_cycle',index,'HP',state['player']['current_hp'],flush=True)
         raw=b.h.read(next((folder/'logs/balance').glob('run_*.json')))
         events=Counter(e['event_type'] for e in raw['events'])
-        assert events['boss_minions_summoned']==1 # after the first summon the cap is full
+        assert events['boss_minions_summoned']==1 # 最初の召喚後に上限へ達する。
         result=dict(build='intent_cycle',shots=12,events=dict(events))
         b.h.write(folder/'summary.json',result)
         return result

@@ -13,7 +13,7 @@ int main()
         hp -= PlayerShieldRules::Absorb(shield, 2);
         assert(hp == (shieldAtShot == 0 ? 45 : 47));
         assert(shield == (shieldAtShot > 2 ? shieldAtShot - 2 : 0));
-        // The same shield cannot protect against pocket and enemy attacks twice.
+        // 同じシールドでポケットと敵攻撃を二重に防ぐことはできない.
         hp -= PlayerShieldRules::Absorb(shield, 5);
         assert(hp == 47 - (7 - shieldAtShot));
     }
@@ -21,7 +21,7 @@ int main()
     assert(PlayerShieldRules::Absorb(shield, 0) == 0 && shield == 3);
     assert(PlayerShieldRules::Absorb(shield, -1) == 0 && shield == 3);
     assert(PlayerShieldRules::Absorb(shield, 5) == 2 && shield == 0);
-    shield += 1; // Guard+2 enemy collision after pocket: protects future hits only.
+    shield += 1; // ポケット後の敵衝突でガード+2。以後の命中だけを防ぐ.
     assert(PlayerShieldRules::Absorb(shield, 2) == 1 && shield == 0);
     std::cout << "PASS: Guard levels, pocket then enemy attack, partial shield, late grants\n";
 }

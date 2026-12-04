@@ -301,7 +301,7 @@ void Game::StartNewRun(
 	m_RunEventActions = 0;
 	m_RunEventId.clear();
 	m_RunEventResult = {};
-	if (!IsDebugMode()) LoadPlayerStatusFromJson(); // Refresh the catalog after newly completed achievements.
+	if (!IsDebugMode()) LoadPlayerStatusFromJson(); // 新たな実績を達成した後にカタログを更新する。
 	ResetPlayerRuntimeStatus();
 	const RunCombatMode runCombatMode = forcedRunCombatMode.value_or(
 		m_PhaseTestRunRequested
@@ -619,7 +619,7 @@ void Game::RecordBalanceEvent(
 	BalanceLogger::GetInstance().RecordEvent(eventType, details);
 }
 
-// Enemy Dataへ基準難易度と進行度の固定補正を適用する。
+// 敵データへ基準難易度と進行度の固定補正を適用する。
 
 /// <summary>
 /// 進行度、難度、アセンションなどに応じた強さの補正を敵データに適用する。
@@ -636,7 +636,7 @@ void Game::ApplyEnemyDifficultyScaling(
 		IsDebugMode() && !IsDebugRunMode() && !IsStagePracticeMode());
 }
 
-// Balance Auto Full Hp Enemy Survivedを通知する。
+// 無傷の敵が残ったことをバランス検証の自動プレイへ通知する。
 
 /// <summary>
 /// 現在の球を使ったショットで無傷の敵が残ったことを自動プレイに知らせる。

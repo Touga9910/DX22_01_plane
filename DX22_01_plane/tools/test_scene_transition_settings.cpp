@@ -7,7 +7,7 @@
 #include <iostream>
 #include <limits>
 
-// Persistence test does not open a native display.
+// 永続化のテストでは、ネイティブの画面を開かない.
 /// <summary>
 /// 設定の保存と読み込みを検証するため、画面モード変更を空の実装に置き換える。
 /// </summary>

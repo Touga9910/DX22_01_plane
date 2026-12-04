@@ -31,7 +31,7 @@ def run(command: list[str], log: Path, cwd: Path, timeout: int) -> int | str:
             return subprocess.run(command, cwd=cwd, stdout=output, stderr=subprocess.STDOUT,
                 timeout=timeout, creationflags=subprocess.CREATE_NO_WINDOW).returncode
         except subprocess.TimeoutExpired:
-            # subprocess.run kills/reaps only the process it launched.
+            # subprocess.runが停止・回収するのは、自身が起動したプロセスだけ。
             return "timeout"
 
 
@@ -69,8 +69,8 @@ def main() -> int:
         exe = folder / "bin" / f"{project.stem}.exe"
         working = folder / "work"
         working.mkdir()
-        # Logger builds its own missing/malformed-data fixtures; every other
-        # test gets copied data and a private output tree, never user saves.
+        # Loggerは欠落・不正データのテスト環境を自ら構築する。他の全テストには、
+        # ユーザーのセーブではなく、コピーしたデータと専用の出力ツリーを与える。
         if project.stem != "test_balance_logger":
             shutil.copytree(ROOT / "DX22_01_plane/assets/data", working / "assets/data")
             (working / "tools/runtime_tests/debug_mode").mkdir(parents=True)

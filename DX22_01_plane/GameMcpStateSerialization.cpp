@@ -1,4 +1,4 @@
-#include "GameMcpStateSerialization.h"
+﻿#include "GameMcpStateSerialization.h"
 #include "GameMcpJson.h"
 #include "Game.h"
 #include "GameMcpState.h"
@@ -37,7 +37,7 @@ nlohmann::json GameMcpBridge::BuildState(Game& game, bool running) const
 			{ "single_pending_command", true },
 		} },
 	};
-	// Preserve publication order, including the single prune/capture above.
+	// 上記の一回の整理・取得も含め、公開順序を保持する.
 	using namespace GameMcpStateSerialization;
 	AppendBattleDiagnostics(game, snapshot, state);
 	AppendRunMode(game, snapshot, state);

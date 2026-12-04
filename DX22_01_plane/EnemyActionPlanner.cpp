@@ -1,4 +1,4 @@
-#include "EnemyActionPlanner.h"
+﻿#include "EnemyActionPlanner.h"
 
 #include "json/json.hpp"
 
@@ -148,8 +148,8 @@ EnemyActionTurnPlan EnemyActionPlanner::PlanTurn(
     int remaining = m_Config.maximumBudget;
     std::unordered_set<std::uintptr_t> assigned;
 
-    // Prepared Charge attacks always receive budget first.  Under normal
-    // operation there is at most one because starts are reservation-gated.
+    // 準備済みのチャージ攻撃へ必ず先に予算を割り当てる。開始は予約で制限されるため、.
+    // 通常動作では準備済みの攻撃は最大一つになる.
     const std::vector<std::size_t> charging = OrderedIndices(
         candidates,
         m_ChargeAttackCursor,
@@ -178,10 +178,10 @@ EnemyActionTurnPlan EnemyActionPlanner::PlanTurn(
                 !assigned.contains(candidate.id);
         });
 
-    // Select and reserve Charge starts before filling normal slots so an
-    // eligible Charge user cannot be permanently starved by cost-2 attacks.
-    // Only the start cost is charged now; reservedChargeAttackBudget records
-    // the next-turn commitment without consuming the current budget twice.
+    // 通常枠を埋める前にチャージ開始を選択して予約し、開始可能なチャージ使用者が.
+    // コスト 2 の攻撃によって永久に予算を得られなくなることを防ぐ.
+    // 今は開始コストだけを消費する。reservedChargeAttackBudget により
+    // 次ターンの確約を記録し、現在の予算を二重に消費しない.
     std::vector<std::size_t> chargeStarts;
     if (!hasDeferredCharge &&
         m_Config.maximumChargeStartsPerTurn > 0 &&

@@ -11,8 +11,8 @@ using namespace DirectX::SimpleMath;
 
 namespace
 {
-	// Keep the battle preference and viewport on the singleton's implementation
-	// side so existing Camera storage remains compatible.
+	// 既存の Camera の格納形式との互換性を保つため、戦闘の設定とビューポートは
+	// シングルトンの実装側に保持する。
 	bool battleViewOblique = false;
 	Camera::Viewport battleViewport;
 #if defined(_DEBUG)

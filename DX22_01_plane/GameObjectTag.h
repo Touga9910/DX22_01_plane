@@ -1,6 +1,6 @@
-#pragma once
+﻿#pragma once
 
-// Stable object categories used by world queries and tag components.
+// ワールドの検索とタグコンポーネントで使う、安定したオブジェクト分類。
 enum class GameObjectTag
 {
     None,

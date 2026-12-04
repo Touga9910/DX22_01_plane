@@ -1,4 +1,4 @@
-#include "BalanceLogger.h"
+﻿#include "BalanceLogger.h"
 #include <fstream>
 #include <iomanip>
 #include <sstream>

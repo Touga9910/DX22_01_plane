@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 
 #include "BattleTypes.h"
 
-// Phase enemies use their own countdown rather than the legacy group budget.
-// The same read-only action decision serves execution, preview and telemetry.
+// フェーズ制の敵は従来の集団予算ではなく、自身のカウントダウンを使う。
+// 実行、プレビュー、計測で、同じ読み取り専用の行動判断を使う。
 namespace EnemyPhaseActionRules
 {
     inline EnemyActionType ReadyAction(bool timerReady, bool chargeEnabled, bool charging) noexcept
@@ -27,8 +27,8 @@ namespace EnemyPhaseActionRules
     {
         const EnemyActionType action = Preview(snapshot.plannedAction, usesPhaseAttackTiming,
             snapshot.turnsUntilAttack, snapshot.stunned, snapshot.chargeEnabled, snapshot.charging);
-        // A phase action is committed only after the shot. A synthesized
-        // ChargeAttack therefore needs the configured multiplier, not Wait's 1.
+        // フェーズ行動はショット後にだけ確定する。そのため、補完した
+        // ChargeAttack には Wait の 1 ではなく、設定された倍率が必要となる。
         if (action == EnemyActionType::ChargeAttack && snapshot.plannedAction == EnemyActionType::Wait)
             snapshot.plannedDamageMultiplier = chargeDamageMultiplier;
         snapshot.plannedAction = action;

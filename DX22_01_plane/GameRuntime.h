@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <cstddef>
 #include <string>
@@ -9,8 +9,8 @@ class GameObject;
 class GameWorld;
 class SceneObjectFactory;
 
-// Stable entry points for the application shell and object infrastructure.
-// Gameplay rules remain owned by Game and its dedicated controllers.
+// アプリケーションの外枠とオブジェクト基盤向けの安定した入口.
+// ゲームルールは引き続き Game と専用のコントローラーが所有する.
 class GameRuntime final
 {
 public:

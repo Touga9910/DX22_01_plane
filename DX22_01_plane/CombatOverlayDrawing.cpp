@@ -250,8 +250,8 @@ void DrawEnemyHpRing(
 	float damageHold)
 {
 	ImGuiViewport* viewport = ImGui::GetMainViewport();
-	// World-linked information stays below interactive windows. In particular,
-	// an expanded card must never be obscured by an enemy ring.
+	// ワールドに紐付く情報は、操作可能なウィンドウの下に置く。特に、
+	// 展開したカードが敵のリングに隠されることがあってはならない。
 	ImDrawList* drawList = ImGui::GetBackgroundDrawList(viewport);
 	(void)settings.ringDrawLayer;
 	const float visualScale = std::clamp(

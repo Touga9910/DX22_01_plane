@@ -1,11 +1,11 @@
-#pragma once
+﻿#pragma once
 
 #include "TableConfig.h"
 #include "SimpleMath.h"
 
 #include <array>
 
-// Keep vector-based geometry separate from the lightweight dimensions header.
+// ベクトルを用いる形状定義は、軽量な寸法ヘッダーから分離する.
 namespace TableConfig
 {
     /// <summary>

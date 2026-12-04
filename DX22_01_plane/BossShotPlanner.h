@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "json/json.hpp"
 
@@ -6,7 +6,7 @@
 
 class Game;
 
-// Owns boss-shot search results and chooses a requested planned shot.
+// ボスのショット探索結果を所有し、要求された計画ショットを選択する.
 class BossShotPlanner final
 {
 public:

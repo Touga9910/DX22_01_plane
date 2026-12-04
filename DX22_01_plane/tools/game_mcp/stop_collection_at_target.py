@@ -50,8 +50,8 @@ def watch(directory, target):
         state = status["state"]
         requested = state in {"collecting", "finishing_last_run"} and should_stop(counts, status.get("current_build"), target)
         if requested:
-            # The runner checks this between runs, completes the current one,
-            # and generates its analysis without starting another run.
+            # 実行側はランの合間にこれを確認し、進行中のランを完了してから、
+            # 次のランを始めずに分析を生成する。
             (directory/"stop_after_current_run").touch()
         save(directory/"target_monitor_status.json", {
             "updated_at": datetime.now().astimezone().isoformat(),

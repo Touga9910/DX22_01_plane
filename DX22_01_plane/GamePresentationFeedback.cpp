@@ -64,8 +64,8 @@ void GamePresentation::DrawScreenFlashes(Game& game)
 	if (game.IsScreenFlashEnabled() && m_DamageFlashLifetime > 0.0f)
 	{
 		const float alpha = std::clamp(m_DamageFlashLifetime / 0.28f, 0.0f, 1.0f);
-		// Tint the whole screen on HP damage; the stronger border keeps the
-		// reaction visible without hiding the table or damage numbers.
+		// HP ダメージ時は画面全体に色を重ね、強めの縁取りによって、
+		// テーブルやダメージ数値を隠さず反応が見えるようにする。
 		foreground->AddRectFilled(topLeft, bottomRight,
 			IM_COL32(255, 45, 55, static_cast<int>(48.0f * alpha)));
 		const ImU32 red = IM_COL32(255, 45, 55, static_cast<int>(80.0f * alpha));
@@ -416,7 +416,7 @@ void GamePresentation::DrawMultiDefeatBanner(Game& game)
 		const EnemyInfoLayout::BodyRegions empty;
 		EnemyInfoLayout layout(viewport->WorkPos,viewport->WorkSize,
 			viewport->WorkPos.y+battleLayout.stageTop,empty,reserved);
-		// Include the 34px side strokes and their thickness in the visual bounds.
+		// 34px の側面線とその太さを表示範囲に含める。
 		const ImVec2 visualSize(width+72.0f,halfHeight*2.0f+4.0f);
 		const auto placement = layout.Resolve({centerX-visualSize.x*.5f,centerY-visualSize.y*.5f},
 			visualSize.x,visualSize.y,false,0,{centerX,centerY},0);
@@ -604,8 +604,8 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 				postFollowAge / postFollowDuration,
 				0.0f,
 				1.0f);
-			// Keep the label diagonally above the ball while following, then rise
-			// from the exact release position without a transition jump.
+			// 追従中はラベルを球の斜め上に保ち、その後は移行時に飛ばないよう、
+			// 正確な解放位置から上昇させる。
 			position.x += 18.0f;
 			position.y -= 24.0f + postFollowProgress * 34.0f;
 		}
@@ -637,8 +637,8 @@ void GamePresentation::DrawFloatingFeedback(Game& game)
 				defeated ? ImVec2(7,4) : ImVec2(5,3));
 			if (placement.hidden) continue;
 			textPosition = placement.position;
-			// Keep the earlier, higher-priority label readable. Later labels may
-			// use its exposed edges, but must not overlap its measured background.
+			// 先に配置した優先度の高いラベルの読みやすさを保つ。後のラベルは
+			// 露出した端を使えるが、実測した背景に重ねてはならない。
 			protectedHud.push_back(placement.bounds);
 		}
 		int damageValue = 0;
@@ -772,7 +772,7 @@ std::vector<std::array<float, 4>> GamePresentation::CollectProjectedBattleBodyBo
 		ImVec2 center;
 		if (!TryProjectToScreen(position, center)) return;
 		ImVec4 body(center.x - 14, center.y - 14, center.x + 14, center.y + 14);
-		// The enclosing cube covers large models in overhead and tilted views.
+		// 外側を囲う立方体によって、真上と傾斜の両視点で大きなモデルを覆う。
 		for (float x : {-radius, radius}) for (float y : {-radius, radius}) for (float z : {-radius, radius})
 		{
 			ImVec2 point;

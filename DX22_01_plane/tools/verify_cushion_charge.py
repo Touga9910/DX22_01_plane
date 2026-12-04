@@ -61,7 +61,7 @@ def main(label: str) -> None:
             actual = harness.read(folder / "runtime/shot_prediction_actual.json")
             assert expected["world_unchanged"] and expected["cushions"] == actual["cushions"]
 
-            # Aim the following standard ball at one charged rail region.
+            # 次の標準球を、帯電したレールの領域へ狙う。
             state = harness.wait_for(
                 lambda: value if "select_ball" in (value := harness.read(state_path)).get(
                     "available_actions", []) else None,

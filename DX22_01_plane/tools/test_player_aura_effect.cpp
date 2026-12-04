@@ -39,13 +39,13 @@ int main()
     assert(Distance(at30.FollowPosition(),{10,0,0})<=1.60001f);
     at30.Update({-2,0,0},2,blue,1,1.0f/60);
     assert(Distance(at30.FollowPosition(),{-2,0,0})<=1.60001f);
-    at30.Update({100,0,0},2,blue,1,1.0f/60); // teleport/return
+    at30.Update({100,0,0},2,blue,1,1.0f/60); // 瞬間移動・復帰.
     assert(at30.FollowPosition().x==100);
     ball.category=BallCategory::Heavy;
     const auto orange=PlayerBallText::GetColor(ball);
-    at30.Update({101,0,0},2,orange,1,1.0f/60); // category change
+    at30.Update({101,0,0},2,orange,1,1.0f/60); // カテゴリ変更.
     assert(at30.FollowPosition().x==101);
-    at30.Update({102,0,0},2,orange,2,1.0f/60); // new player object
+    at30.Update({102,0,0},2,orange,2,1.0f/60); // 新しいプレイヤーオブジェクト.
     assert(at30.FollowPosition().x==102);
     at30.Reset();
     assert(!at30.IsActive());
@@ -80,7 +80,7 @@ int main()
             for (const auto& v : data->CmdLists[list]->VtxBuffer)
             {
                 const float distance=std::hypot(v.pos.x-400,v.pos.y-300);
-                assert(distance>19 && distance<40); // center stays clear
+                assert(distance>19 && distance<40); // 中心を覆わない.
                 assert((v.col&0x00ffffffu)==rgb);
             }
         effect.Update({1,0,0},2,color,1,1.0f/60);
@@ -88,12 +88,12 @@ int main()
         effect.Draw({1,0,0},20,Project);
         ImGui::Render();
         data=ImGui::GetDrawData();
-        assert(data->TotalVtxCount>stationaryVertices); // lagging light exists
+        assert(data->TotalVtxCount>stationaryVertices); // 遅れて追従する光が存在する.
         for (int list=0;list<data->CmdListsCount;++list)
             for (const auto& v : data->CmdLists[list]->VtxBuffer)
             {
                 const float distance=std::hypot(v.pos.x-410,v.pos.y-300);
-                assert(distance>18 && distance<56); // short follow, clear ball center
+                assert(distance>18 && distance<56); // 短く追従し、球の中心を覆わない.
             }
     }
     ImGui::NewFrame();

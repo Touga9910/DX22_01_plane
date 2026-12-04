@@ -1,4 +1,4 @@
-#include "BallTrajectoryPreview.h"
+﻿#include "BallTrajectoryPreview.h"
 
 #include "BallCollisionComponent.h"
 #include "BallComponent.h"
@@ -392,7 +392,7 @@ BallTrajectoryPreview::Result BallTrajectoryPreview::Predict(
 			const int pierceUsesBefore = player.physics.pierceUses;
 			if (!BallPhysicsRules::Pair(player.physics, other.physics))
 			{
-				// A non-approaching overlap cannot advance the display route.
+				// 互いに近づいていない重なりでは、表示経路を進められない.
 				remaining = 0.0;
 				break;
 			}

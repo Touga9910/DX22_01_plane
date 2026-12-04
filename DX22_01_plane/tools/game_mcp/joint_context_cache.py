@@ -28,9 +28,9 @@ class JointContextCache:
 
     def evaluate(self,state,profile,compute):
         try:
-            # Preserve dictionary order and every unexcluded input value.
+            # 辞書の順序と、除外していないすべての入力値を保持する。
             normalized=_input_value(state,True)
-            # attach_ball_aim_guidance only decorates these ball records.
+            # attach_ball_aim_guidance が追加情報を付けるのは、これらの球の記録だけ。
             for collection in ('offered_balls','deck_balls','catalog_balls'):
                 for ball in normalized.get(collection,[]):
                     if isinstance(ball,dict):ball.pop('aim_guidance',None)

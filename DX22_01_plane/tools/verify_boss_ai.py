@@ -24,7 +24,7 @@ def main():
         reports.append(dict(path=str(shot.relative_to(p)),**b.compare(shot)))
         a=b.h.read(shot/'actual.json'); r=b.h.read(reference/shot.name/'actual.json')
         for result in (a,r):
-            for ball in result['balls']: ball.pop('id')  # Process-local object addresses.
+            for ball in result['balls']: ball.pop('id')  # プロセス内のオブジェクトアドレス。
         normal.close(a,r,shot.name)
     last=b.h.read(cppshots[-1]/'actual.json')
     assert any(x['boss'] and x['hp']==0 and x['defeated'] for x in last['balls'])
@@ -40,7 +40,7 @@ def main():
     normal_reports=[]
     for case in b.h.CASES:
         folder=ordinary/case[0]
-        # Normal capture uses the same prediction files without shot subfolders.
+        # 通常の取得では、ショット別サブフォルダーなしで同じ予測ファイルを使う。
         import shutil
         for kind in ('expected','actual'):
             shutil.copy2(folder/f'runtime/shot_prediction_{kind}.json',folder/f'{kind}.json')

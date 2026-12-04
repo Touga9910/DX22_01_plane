@@ -11,7 +11,7 @@ namespace
     using ImagePixels = std::unique_ptr<unsigned char, decltype(&stbi_image_free)>;
 }
 
-// Keep the previous texture intact when decoding or GPU allocation fails.
+// デコードやGPUの割り当てに失敗した場合は、以前のテクスチャをそのまま保持する。
 bool Texture::Load(const std::string& filename)
 {
     int width{}, height{}, channels{};

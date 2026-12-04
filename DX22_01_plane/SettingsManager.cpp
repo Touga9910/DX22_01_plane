@@ -1,4 +1,4 @@
-#include "SettingsManager.h"
+﻿#include "SettingsManager.h"
 
 #include "Application.h"
 #include "json/json.hpp"

@@ -339,7 +339,7 @@ void GamePresentation::PrepareTutorialMessage(Game& game)
 	const auto battleLayout = BattleViewportLayout::Calculate(viewport.WorkSize.x, viewport.WorkSize.y);
 	const auto placement = BattleHudReservations::PlaceTutorialMessage(viewport.WorkPos, viewport.WorkSize,
 		viewport.WorkPos.y + battleLayout.stageTop, metrics.size, reserved, bodies);
-	// No safe space: keep the tutorial step and retry next frame, without covering targets.
+	// 安全な場所がない場合は対象を覆わず、現在のチュートリアル段階を保って次フレームで再試行する。
 	if (placement.hidden) return;
 	auto& frame = m_TutorialMessageFrame;
 	frame.bounds = {placement.position.x, placement.position.y,

@@ -39,9 +39,9 @@ def rescore_boss_choice(choice, state):
     progress = sum(float(metrics.get(k,0)) for k in ("direct_damage","fixed_damage","pocket_damage","armor_removed"))
     if not progress and not metrics.get("break_started") and not metrics.get("encounter_cleared") and improvement <= .05:
         parts["no_progress"] = -2.
-    # Approximate the HP cost of leaving work for later turns. This is a
-    # bounded one-board estimate, not another simulated enemy-turn forecast.
-    # Published alternatives set the reachable damage scale; ball names do not.
+    # 後のターンへ持ち越す処理に伴う HP の負担を概算する。これは
+    # 1 盤面に限定した推定であり、敵ターンを別途シミュレーションした予測ではない。
+    # 到達可能なダメージの規模は公開済みの代替候補から決め、球の名前では決めない。
     work = state.get('_boss_work_reference', {})
     hp_removed = sum(float(metrics.get(k,0)) for k in ('direct_damage','fixed_damage','pocket_damage'))
     if work and not metrics.get('encounter_cleared'):
@@ -66,12 +66,12 @@ def evaluate_boss_choices(store, state):
     evaluation = result['evaluation']
     boss_target_id = state['boss_state'].get('target_id', 'boss')
 
-    # Use only currently reachable published predictions, with a robust median
-    # of each offer's best progress rather than a single lucky maximum.
+    # 現在到達可能な公開済み予測だけを使い、各提示候補の最良の進行量について、
+    # 偶然得られた最大値 1 つではなく、外れ値の影響を受けにくい中央値を使う。
     best_damage={}
     for c in evaluation.get('choices',[]):
         if c.get('score_breakdown',{}).get('fatal',0)<0:
-            continue  # An immediately fatal trajectory is not a feasible tempo reference.
+            continue  # 即座に致命傷を受ける軌道は、実行可能な進行速度の基準にはならない。
         m=c.get('metrics',{})
         d=sum(float(m.get(k,0)) for k in ('direct_damage','fixed_damage','pocket_damage'))
         best_damage[c.get('offer_index')]=max(best_damage.get(c.get('offer_index'),0),d)
@@ -115,7 +115,7 @@ def fire_boss_choice(store, state, candidate_id, state_key):
         raise GameBridgeError('停止中の最終ボス戦で実行してください。')
     if not isinstance(candidate_id, str) or not candidate_id or not isinstance(state_key, str) or not state_key:
         raise GameBridgeError('評価結果のcandidate_idとstate_keyを指定してください。')
-    # C++ checks the current board/deck before selecting the offer and firing.
+    # C++ 側で現在の盤面とデッキを確認してから、提示候補を選択して発射する。
     result = store.submit_command('fire_boss_shot', {'candidate_id': candidate_id, 'state_key': state_key})
     evaluation = getattr(store, '_boss_policy_evaluation', {})
     if result.get('ok') and evaluation.get('state_key') == state_key and hasattr(store,'bridge_directory'):

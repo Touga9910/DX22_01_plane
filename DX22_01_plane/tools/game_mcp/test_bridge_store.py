@@ -236,7 +236,7 @@ class GameBridgeStoreTests(unittest.TestCase):
                 publish = store._write_json_atomically
 
                 def publish_together(path, value, publish=publish):
-                    # Both clients observed the empty slot before either writes.
+                    # どちらのクライアントも、いずれかが書き込む前に空のスロットを確認した。
                     ready.wait(timeout=2)
                     publish(path, value)
 

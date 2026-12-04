@@ -464,8 +464,8 @@ def build_tactical_shot_context(
 ) -> dict[str, Any]:
     current_ball = selected_ball(state)
     if current_ball and current_ball.get("status"):
-        # The tactical pocket score alone does not prove that the selected
-        # ball can reach the target. Use the same geometry as fire_shot.
+        # 戦術上のポケット得点だけでは、選択した球が目標へ到達できることを
+        # 証明できない。fire_shot と同じ幾何計算を使う。
         ensure_enemy_target_ids(state)
         candidates = evaluate_build_shots(state, profile)
         best_by_target: dict[str, dict[str, Any]] = {}
@@ -880,8 +880,8 @@ def plan_targeted_shot(
             player_radius,
         )
         if candidate is not None:
-            # Pocket back walls are physical segments too, but reaching one
-            # through a pocket cannot produce the requested bank shot.
+            # ポケット奥の壁も物理的な線分だが、ポケットを通り抜けて到達しても、
+            # 要求されたバンクショットは成立しない。
             contact = candidate["contact_point"]
             returning = _normalized_direction(contact, actual_target_position)
             hit_distance = ray_contact(
@@ -954,7 +954,7 @@ def plan_build_shot(
 ) -> dict[str, Any] | None:
     """Execute the same bounded build evaluator used by the recommendations."""
     if not selected_ball(state):
-        return None  # Compatibility with older snapshots without ball metadata.
+        return None  # 球のメタデータを持たない古いスナップショットとの互換処理。
     ensure_enemy_target_ids(state)
     target = _find_live_enemy(state, target_id)
     if shot_type not in ("auto", "direct", "bank") or shot_goal not in VALID_SHOT_GOALS:

@@ -79,7 +79,7 @@ def prepare_ordinary_fixture(folder: Path, stop_at_result: bool, seed: int, deci
         "stop_after_current_run": stop_at_result, "max_runs": maximum_runs,
         "decision_delay_frames": decision_frames, "random_seed": seed,
     }, changes, folder)
-    # Ordinary gameplay uses normal stage pools/budgets, not validation variants.
+    # 通常プレイでは検証用の派生設定ではなく、通常のステージ候補と予算を使用する。
     _update_control(data / "balance_validation.json", {"enabled": False}, changes, folder)
     _update_control(data / "game_mcp_bridge.json", {
         "enabled": True, "allow_write_actions": False, "bridge_directory": "runtime/game_mcp",

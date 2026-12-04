@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BattleTypes.h"
 
@@ -42,8 +42,8 @@ struct EnemyActionTurnPlan
     std::vector<PlannedEnemyAction> actions;
 };
 
-// Owns only group-level action allocation: budget, priority and fair cursors.
-// Execution, physics, damage and presentation remain outside this class.
+// 集団単位の行動割り当て（予算、優先度、公平な巡回位置）だけを所有する.
+// 実行、物理、ダメージ、演出はこのクラスの対象外とする.
 class EnemyActionPlanner final
 {
 public:

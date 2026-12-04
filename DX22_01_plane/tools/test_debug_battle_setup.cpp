@@ -14,7 +14,7 @@
 /// </summary>
 int main()
 {
-    // Jumps keep a connected remaining map, including both final boss transitions.
+    // ジャンプ後も、最後のボスへの両遷移を含む、つながった残りのマップを維持する。
     for (int area = 0; area < kNormalRouteAreaGoal; ++area)
     {
         for (const auto destination : { DebugRunDestination::Route, DebugRunDestination::Battle,
@@ -78,7 +78,7 @@ int main()
     assert(economy.RemoveShopBall(0, 15) && economy.Status().money == 999999);
     assert(economy.Deck().GetRewardTargetCount() == 5);
     assert(economy.BuyRelic(0) && economy.Status().money == 999999);
-    assert(!economy.BuyRelic(0)); // Infinite money does not bypass ownership/offer rules.
+    assert(!economy.BuyRelic(0)); // 無限所持金でも、所有権や提示候補の規則は迂回しない。
     const auto enemies = StageDataLoader::LoadEnemyDefinitions("assets/data/enemy_data.json");
     auto ball = [&](const std::string& id) { return *std::find_if(catalog.begin(), catalog.end(), [&](const auto& b) { return b.definitionId == id; }); };
     auto foe = [&](const std::string& id) {
@@ -121,7 +121,7 @@ int main()
     runPreset.run.infiniteMoney = true;
     const auto presetJson = runPreset.ToJson();
     assert(DebugRunPreset::FromJson(presetJson, catalog, enemies, stages).ToJson() == presetJson);
-    // Comparison is read-only, ignores generated IDs, and retains deck order/counts.
+    // 比較は読み取り専用で、生成IDを無視し、デッキの順序と個数を保つ。
     auto comparisonCopy = runPreset;
     auto differences = CompareDebugRunPresets(runPreset, comparisonCopy);
     auto changedRow = [&](const std::string& key) {
@@ -150,7 +150,7 @@ int main()
     assert(differences.size() == forward.size());
     for (size_t i = 0; i < differences.size(); ++i)
     {
-        // Missing slots use a direction-specific added/removed explanation.
+        // 欠落した枠には、追加・削除の方向に応じた説明を使う。
         if (forward[i].before.find("なし") != std::string::npos || forward[i].after.find("なし") != std::string::npos) continue;
         assert(differences[i].before == forward[i].after && differences[i].after == forward[i].before);
     }
@@ -164,7 +164,7 @@ int main()
     differences = CompareDebugRunPresets(runPreset, comparisonCopy);
     assert(changedRow("deck_count") && changedRow("deck/0"));
     assert(runPreset.ToJson() == presetJson);
-    // Bad run fields and unavailable stages must fail before caller-owned settings are replaced.
+    // 不正なランのフィールドや利用不能なステージは、呼び出し側の設定を置き換える前に失敗させる。
     auto rejectRun = [&](nlohmann::json bad)
     {
         bool rejected = false;
@@ -184,7 +184,7 @@ int main()
     badRun = presetJson; badRun["run"]["destination"] = "midboss"; rejectRun(badRun);
     badRun = presetJson; badRun["run"].erase("infinite_money"); rejectRun(badRun);
     badRun = presetJson; badRun["battle_setup"]["deck"][0]["definition_id"] = "missing_ball";
-    // Other malformed battle fields are covered below; use empty deck here for a guaranteed invalid start.
+    // 他の不正な戦闘フィールドは後で扱う。ここでは空デッキを使い、開始不能を確実にする。
     badRun["battle_setup"]["deck"] = nlohmann::json::array(); rejectRun(badRun);
     for (int destination = 0; destination <= 6; ++destination)
     {
@@ -257,7 +257,7 @@ int main()
     assert(rejectedCopy && presetBytes() == copiedBytes);
     DebugRunPresetStore::Delete(runPresetsPath, "comparison");
     DebugRunPresetStore::Delete(runPresetsPath, japaneseName + "_copy");
-    // Limits must reject the copy without replacing the original file.
+    // 制限超過時は元のファイルを置き換えず、コピーを拒否する必要がある。
     const auto limitPath = runPresetsPath.parent_path() / "copy_limits.json";
     nlohmann::json limitStore = {{"format", "dx22_debug_run_presets"}, {"version", 1}, {"presets", nlohmann::json::object()}};
     for (int i = 0; i < 64; ++i) limitStore["presets"]["entry" + std::to_string(i)] = {{"fixture", i}};
@@ -302,7 +302,7 @@ int main()
     DebugRunPresetStore::Delete(runPresetsPath, "last");
     assert(DebugRunPresetStore::List(runPresetsPath).empty());
     assert(std::filesystem::exists(runPresetsPath));
-    // Restore the two fixtures for the malformed-file/invalid-name tests below.
+    // 後述の不正ファイル・無効名のテストに向けて、2つのテストデータを復元する。
     DebugRunPresetStore::Save(runPresetsPath, "first", changedPreset);
     DebugRunPresetStore::Save(runPresetsPath, japaneseName, presetJson);
     bool fileFailure = false;

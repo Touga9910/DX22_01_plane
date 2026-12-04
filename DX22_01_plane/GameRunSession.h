@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 
 #include "RunResultSnapshot.h"
 
-// Owns the lifetime state of one run and its immutable completed result.
-// Game decides when transitions happen; this class keeps the related state
-// changes consistent and keeps RunResultSnapshot out of Game.h.
+// 一回のランの生存期間の状態と、不変の完了結果を所有する。
+// 遷移の時期は Game が決める。このクラスは関連する状態変更の整合性を保ち、
+// RunResultSnapshot を Game.h から切り離す。
 class GameRunSession final
 {
 public:

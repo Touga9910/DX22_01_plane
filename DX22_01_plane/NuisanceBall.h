@@ -1,12 +1,12 @@
-#pragma once
+﻿#pragma once
 
 #include "Component.h"
 #include "EnemyData.h"
 
 class BallComponent;
 
-// A neutral physical ball. Merely remaining on the table contributes its
-// configured debuff aura; contacts never deal damage or increase enemy stages.
+// 中立の物理球。台上に残っているだけで、設定された
+// 弱体化オーラを付与する。接触でダメージを与えたり、敵の段階を進めたりしない.
 class NuisanceBall final : public Component
 {
 public:

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "Component.h"
 #include "SimpleMath.h"
@@ -6,7 +6,7 @@
 class BallComponent;
 class EnemyBall;
 
-// Neutral prop: never participates in enemy attacks, rewards, or victory counts.
+// 中立の小道具。敵の攻撃、報酬、勝利判定の数には含めない.
 class BreakBall final : public Component
 {
 public:

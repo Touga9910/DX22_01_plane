@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "TableConfig.h"
 #include <algorithm>
@@ -6,14 +6,14 @@
 #include <cmath>
 #include <vector>
 
-// Render-only geometry in table-local units. No collision or gameplay state.
-// Plain values allow the exact production mesh to be checked without DirectX.
+// テーブルのローカル単位で定義する描画専用の形状。衝突やゲームの状態は持たない.
+// 単純な値で表すことで、DirectXなしでも実際に使うメッシュそのものを検証できる.
 namespace TableVisualMesh
 {
     struct Point { float x, y, z; };
     struct Tint { float r, g, b; };
     struct Vertex { Point position, normal; Tint color; };
-    using Mesh = std::vector<Vertex>; // independent triangles
+    using Mesh = std::vector<Vertex>; // 独立した三角形
     constexpr float Pi = 3.14159265358979323846f;
     constexpr float HalfWidth = TableConfig::GetFieldWidth() * 0.5f;
     constexpr float HalfDepth = TableConfig::GetFieldDepth() * 0.5f;
@@ -90,8 +90,8 @@ namespace TableVisualMesh
                 const float p = center + radius * std::sin(Pi*0.5f*step/CurveSteps);
                 if (p > -extent && p < extent) values.push_back(p);
             }
-            // Exact intersections with the inner wooden rail avoid tiny
-            // triangular bridges across a pocket at the edge of a sample.
+            // 内側の木製レールとの正確な交点を使い、サンプルの端でポケットをまたぐ
+            // 小さな三角形の橋ができることを防ぐ.
             for (float sign : {-1.0f,1.0f})
             {
                 const float p = center + sign*Arc(radius,CushionDepth);
@@ -130,8 +130,8 @@ namespace TableVisualMesh
             const float x0=samples[i-1], x1=samples[i];
             auto mouthDepth=[](float x)
             {
-                // Corner mouths cross the playing surface diagonally, while
-                // the side mouths keep a rounded shelf into the throat.
+                // コーナーポケットの口はプレイ面を斜めに横切り、.
+                // サイドポケットの口は通路へ続く丸みのある棚を保つ.
                 const float corner=(std::max)(0.0f,Radius(HalfWidth)-(HalfWidth-std::abs(x)));
                 const float side=std::abs(x)<=Radius(0) ? Arc(Radius(0),x) : 0;
                 return (std::max)(corner,side);
@@ -167,7 +167,7 @@ namespace TableVisualMesh
                 }
             }
         }
-        // Bevelled cabinet. All edges stay within the existing outer bounds.
+        // 面取りしたキャビネット。すべての辺を既存の外側境界内に収める.
         for (bool alongX : {true,false})
         {
             const float extent=alongX ? OuterWidth : OuterDepth;
@@ -201,7 +201,7 @@ namespace TableVisualMesh
         Point NoseEnd() const { return At(end - endRadius, 0.0f, 0.12f); }
     };
 
-    // Share the six spans between the cushion mesh and the felt shadow.
+    // 6つの区間を、クッションのメッシュとラシャ上の影で共用する.
     inline std::array<CushionSpan, 6> CushionSpans()
     {
         std::array<CushionSpan, 6> spans{};
@@ -238,7 +238,7 @@ namespace TableVisualMesh
             Quad(mesh, a, b, c, d, Cushion);
             Quad(mesh, c, d, e, f, Cushion);
             Quad(mesh, {a.x, -0.08f, a.z}, {b.x, -0.08f, b.z}, a, b, {0.025f, 0.21f, 0.13f}, inward);
-            // Cut jaw faces follow the mouth into the pocket liner.
+            // 切り欠いたポケット顎の面を、口に沿ってポケットの内張りまで伸ばす.
             for (bool atEnd : {false, true})
             {
                 const Point nose = atEnd ? b : a, shoulder = atEnd ? d : c, back = atEnd ? f : e;
@@ -300,7 +300,7 @@ namespace TableVisualMesh
             { return alongX ? Point{u,RailHeight+0.015f,side*(v+offset)} : Point{side*(v+offset),RailHeight+0.015f,u}; };
             for (int i=1;i<divisions;++i)
             {
-                if (alongX && i==divisions/2) continue; // side pocket
+                if (alongX && i==divisions/2) continue; // サイドポケット.
                 const float u=-extent+2*extent*i/divisions;
                 Triangle(mesh,p(u-0.32f,0),p(u,0.20f),p(u+0.32f,0),Sights);
                 Triangle(mesh,p(u-0.32f,0),p(u+0.32f,0),p(u,-0.20f),Sights);

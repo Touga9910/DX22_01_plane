@@ -1,4 +1,4 @@
-#include "BattleScene.h"
+﻿#include "BattleScene.h"
 
 #include "BattleDebugHotReload.h"
 #include "BattleSceneObjectFactory.h"

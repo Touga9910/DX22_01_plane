@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
-// Cache stable library headers only. Gameplay headers stay in their owning
-// translation units so editing a game type does not invalidate this cache.
-// Match main.h / Renderer.h before the CRT is parsed by the forced include.
+// 安定したライブラリヘッダーだけをキャッシュする。ゲーム用ヘッダーは所属する
+// 翻訳単位に残し、ゲームの型を編集してもこのキャッシュが無効にならないようにする。
+// 強制インクルードで CRT が解析される前に main.h / Renderer.h と揃える。
 #ifndef _CRT_SECURE_NO_WARNINGS
 #define _CRT_SECURE_NO_WARNINGS
 #endif

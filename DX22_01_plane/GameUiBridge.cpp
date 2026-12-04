@@ -151,7 +151,7 @@ void Game::DrawClearRewardUI()
 
 	ClearRewardPresentationModel model{};
     model.midBossRelicSelectionActive = m_RewardState->IsMidBossRelicSelectionActive();
-    // Project an inset cloth rectangle and fit every reward control inside it.
+    // 内側へ狭めたクロスの矩形を投影し、その内側に全ての報酬操作部品を収める。
     std::array<RewardFieldLayout::Point,4> cloth{};
     const float x=TableConfig::GetFieldWidth()*0.5f-5.0f;
     const float z=TableConfig::GetFieldDepth()*0.5f-5.0f;

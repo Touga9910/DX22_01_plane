@@ -1,7 +1,7 @@
-#include "Scene.h"
+﻿#include "Scene.h"
 
 /// <summary>
-/// �e�V�[���ɋ��ʂ����ꕔ�����\�z����B
+/// 各シーンに共通する基底部分を構築する。
 /// </summary>
 Scene::Scene()
 {
@@ -9,7 +9,7 @@ Scene::Scene()
 }
 
 /// <summary>
-/// ���N���X��ʂ��Ĕh���V�[����j���ł���悤�ɂ���B
+/// 基底クラスを通じて派生シーンを破棄できるようにする。
 /// </summary>
 Scene::~Scene()
 {

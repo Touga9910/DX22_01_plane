@@ -403,8 +403,8 @@ std::vector<int> PlayerDeck::RollCatalogOfferIndices(int offerSize)
         static_cast<int>(m_Catalog.size()) - 1);
     for (int index = 0; index < offerSize; ++index)
     {
-        // Each slot is sampled independently so the same ball may be offered
-        // more than once, matching the intended with-replacement reward draw.
+        // 各枠を独立に抽選するため、同じ球が複数回提示される場合がある。
+        // これにより、意図した復元抽出による報酬抽選を行う。
         result.push_back(distribution(m_RandomEngine));
     }
     return result;
@@ -497,7 +497,7 @@ BuildContinuationOfferRoll PlayerDeck::RollBuildContinuationOffers(int offerSize
         result.axisId = names[axis];
         result.missingRole = axes[axis].generator ? "resource_finisher" : "setup_generator";
     };
-    // Keep the original draw and RNG state when it already supplies a link.
+    // 元の抽選ですでに連携を補えている場合は、抽選結果と乱数状態を保持する。
     for (int slot = 0; slot < static_cast<int>(result.catalogIndices.size()); ++slot)
         for (int axis : incompleteAxes)
             if (std::find(axes[axis].candidates.begin(), axes[axis].candidates.end(),
@@ -515,7 +515,7 @@ BuildContinuationOfferRoll PlayerDeck::RollBuildContinuationOffers(int offerSize
     };
     const int axis = pick(incompleteAxes);
     const int slot = static_cast<int>(result.catalogIndices.size()) - 1;
-    // Every candidate was absent from the original draw, so shop uniqueness remains.
+    // 各候補は元の抽選に含まれていないため、ショップ内の重複なしを維持できる。
     result.catalogIndices[slot] = pick(axes[axis].candidates);
     describe(axis, slot);
     return result;

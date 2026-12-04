@@ -34,7 +34,7 @@ struct BattleControllerHooks
     std::function<void(int playerHp, int aliveEnemies, int defeatedEnemies)>
         endShotLog;
 
-    // Attack launch and impact are separated; HP/shield resolve only on impact.
+    // 攻撃の発射と着弾を分離し、HP とシールドは着弾時だけ処理する。
     std::function<void(const EnemyBall&, const PlayerBall&)> enemyAttackLaunched;
     std::function<int()> playerShield;
     std::function<void(int hpDamage, int shieldAbsorbed)> enemyAttackImpact;

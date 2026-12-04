@@ -24,7 +24,7 @@
     <ProjectGuid>{ca8db578-3b6f-4c8a-a824-a60411e0fabd}</ProjectGuid>
     <RootNamespace>DX2201plane</RootNamespace>
     <WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion>
-    <!-- Large shared PCHs need the x64 compiler host's address space. -->
+    <!-- 大きな共有 PCH には、x64 コンパイラホストのアドレス空間が必要。 -->
     <PreferredToolArchitecture Condition="'$(Platform)'=='x64'">x64</PreferredToolArchitecture>
     <Dx22MaxCompileProcesses Condition="'$(Dx22MaxCompileProcesses)'==''">4</Dx22MaxCompileProcesses>
   </PropertyGroup>
@@ -61,7 +61,7 @@
   <ImportGroup Label="Shared">
   </ImportGroup>
   <PropertyGroup>
-    <!-- Recompile into a separate object folder after the controller layout change. -->
+    <!-- コントローラーのレイアウト変更後は、別のオブジェクト用フォルダーへ再コンパイルする。 -->
     <IntDir>$(Platform)\$(Configuration)\obj\</IntDir>
   </PropertyGroup>
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Debug|Win32'">
@@ -650,7 +650,7 @@
       <ForcedIncludeFiles />
     </ClCompile>
   </ItemGroup>
-  <!-- Preserve vendor macros and the two sources' individual optimization/debug settings. -->
+  <!-- 外部ライブラリのマクロと、2 つのソースそれぞれの最適化・デバッグ設定を維持する。 -->
   <ItemGroup Condition="'$(Dx22UseSharedPch)'=='true' and '$(Platform)'=='x64'">
     <ClCompile Update="imgui\*.cpp;stb_image.cpp;BallShotPrediction.cpp;GameBossAI.cpp">
       <PrecompiledHeader>NotUsing</PrecompiledHeader>

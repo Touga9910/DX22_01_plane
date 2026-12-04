@@ -1,4 +1,4 @@
-#include	<vector>
+ï»¿#include	<vector>
 #include	<iostream>
 #include	<unordered_map>
 #include	<cassert>
@@ -13,14 +13,14 @@
 
 namespace AssimpPerse
 {
-	std::vector<std::vector<VERTEX>> g_vertices{};		// ’¸“_ƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
-	std::vector<std::vector<unsigned int>> g_indices{};	// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
-	std::vector<SUBSET> g_subsets{};					// ƒTƒuƒZƒbƒgî•ñ
-	std::vector<MATERIAL> g_materials{};				// ƒ}ƒeƒŠƒAƒ‹
-	std::vector<std::unique_ptr<Texture>> g_textures;	// ƒfƒBƒtƒ…[ƒYƒeƒNƒXƒ`ƒƒŒQ
+	std::vector<std::vector<VERTEX>> g_vertices{};		// é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ï¼ˆãƒ¡ãƒƒã‚·ãƒ¥å˜ä½ï¼‰
+	std::vector<std::vector<unsigned int>> g_indices{};	// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿ï¼ˆãƒ¡ãƒƒã‚·ãƒ¥å˜ä½ï¼‰
+	std::vector<SUBSET> g_subsets{};					// ã‚µãƒ–ã‚»ãƒƒãƒˆæƒ…å ±
+	std::vector<MATERIAL> g_materials{};				// ãƒãƒ†ãƒªã‚¢ãƒ«
+	std::vector<std::unique_ptr<Texture>> g_textures;	// ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚ºãƒ†ã‚¯ã‚¹ãƒãƒ£ç¾¤
 
 	/// <summary>
-	/// ƒ}ƒeƒŠƒAƒ‹—p‚ÌƒfƒBƒtƒ…[ƒYƒeƒNƒXƒ`ƒƒ‚ğAŠ—LŒ ‚ğˆÚ‚µ‚Ä•Ô‚·B
+	/// ãƒãƒ†ãƒªã‚¢ãƒ«ç”¨ã®ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚ºãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’ã€æ‰€æœ‰æ¨©ã‚’ç§»ã—ã¦è¿”ã™ã€‚
 	/// </summary>
 	std::vector<std::unique_ptr<Texture>> GetTextures()
 	{
@@ -28,99 +28,99 @@ namespace AssimpPerse
 	}
 
 	/// <summary>
-	/// Assimp‚ÌƒV[ƒ“‚©‚çƒ}ƒeƒŠƒAƒ‹‚ÌF‚âŒõ‘ò‚ğ“Ç‚İæ‚èA“à‘ ‚Ü‚½‚ÍŠO•”‚ÌƒeƒNƒXƒ`ƒƒ‚ğ“Ç‚İ‚ŞB
+	/// Assimpã®ã‚·ãƒ¼ãƒ³ã‹ã‚‰ãƒãƒ†ãƒªã‚¢ãƒ«ã®è‰²ã‚„å…‰æ²¢ã‚’èª­ã¿å–ã‚Šã€å†…è”µã¾ãŸã¯å¤–éƒ¨ã®ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚’èª­ã¿è¾¼ã‚€ã€‚
 	/// </summary>
 	void GetMaterialData(const aiScene* pScene, std::string texturedirectory)
 	{
-		// ƒ}ƒeƒŠƒAƒ‹”•ªƒeƒNƒXƒ`ƒƒŠi”[ƒGƒŠƒA‚ğ—pˆÓ‚·‚é
+		// ãƒãƒ†ãƒªã‚¢ãƒ«æ•°åˆ†ãƒ†ã‚¯ã‚¹ãƒãƒ£æ ¼ç´ã‚¨ãƒªã‚¢ã‚’ç”¨æ„ã™ã‚‹
 		g_textures.resize(pScene->mNumMaterials);
 
-		// ƒ}ƒeƒŠƒAƒ‹”•¶ƒ‹[ƒv
+		// ãƒãƒ†ãƒªã‚¢ãƒ«æ•°æ–‡ãƒ«ãƒ¼ãƒ—
 		for (unsigned int m = 0; m < pScene->mNumMaterials; m++)
 		{
 			aiMaterial* material = pScene->mMaterials[m];
 
-			// ƒ}ƒeƒŠƒAƒ‹–¼æ“¾
+			// ãƒãƒ†ãƒªã‚¢ãƒ«åå–å¾—
 			std::string mtrlname = std::string(material->GetName().C_Str());
 			std::cout << mtrlname << std::endl;
 
-			// ƒ}ƒeƒŠƒAƒ‹î•ñ
+			// ãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±
 			aiColor4D ambient;
 			aiColor4D diffuse;
 			aiColor4D specular;
 			aiColor4D emission;
 			float shiness;
 
-			// ƒAƒ“ƒrƒGƒ“ƒg
+			// ã‚¢ãƒ³ãƒ“ã‚¨ãƒ³ãƒˆ
 			if (AI_SUCCESS == aiGetMaterialColor(material, AI_MATKEY_COLOR_AMBIENT, &ambient)) {
 			}
 			else {
 				ambient = aiColor4D(0.0f, 0.0f, 0.0f, 0.0f);
 			}
 
-			// ƒfƒBƒtƒ…[ƒY
+			// ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚º
 			if (AI_SUCCESS == aiGetMaterialColor(material, AI_MATKEY_COLOR_DIFFUSE, &diffuse)) {
 			}
 			else {
 				diffuse = aiColor4D(1.0f, 1.0f, 1.0f, 1.0f);
 			}
 
-			// ƒXƒyƒLƒ…ƒ‰
+			// ã‚¹ãƒšã‚­ãƒ¥ãƒ©
 			if (AI_SUCCESS == aiGetMaterialColor(material, AI_MATKEY_COLOR_SPECULAR, &specular)) {
 			}
 			else {
 				specular = aiColor4D(0.0f, 0.0f, 0.0f, 0.0f);
 			}
 
-			// ƒGƒ~ƒbƒVƒ‡ƒ“
+			// ã‚¨ãƒŸãƒƒã‚·ãƒ§ãƒ³
 			if (AI_SUCCESS == aiGetMaterialColor(material, AI_MATKEY_COLOR_EMISSIVE, &emission)) {
 			}
 			else {
 				emission = aiColor4D(0.0f, 0.0f, 0.0f, 0.0f);
 			}
 
-			// ƒVƒƒƒCƒlƒX
+			// ã‚·ãƒ£ã‚¤ãƒã‚¹
 			if (AI_SUCCESS == aiGetMaterialFloat(material, AI_MATKEY_SHININESS, &shiness)) {
 			}
 			else {
 				shiness = 0.0f;
 			}
 
-			// ‚±‚Ìƒ}ƒeƒŠƒAƒ‹‚É•R‚Ã‚¢‚Ä‚¢‚éƒfƒBƒtƒ…[ƒYƒeƒNƒXƒ`ƒƒ”•ªƒ‹[ƒv
+			// ã“ã®ãƒãƒ†ãƒªã‚¢ãƒ«ã«ç´ã¥ã„ã¦ã„ã‚‹ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚ºãƒ†ã‚¯ã‚¹ãƒãƒ£æ•°åˆ†ãƒ«ãƒ¼ãƒ—
 			std::vector<std::string> texpaths{};
 
 			for (unsigned int t = 0; t < material->GetTextureCount(aiTextureType_DIFFUSE); t++)
 			{
 				aiString path{};
 
-				// t”Ô–Ú‚ÌƒeƒNƒXƒ`ƒƒƒpƒXæ“¾
+				// tç•ªç›®ã®ãƒ†ã‚¯ã‚¹ãƒãƒ£ãƒ‘ã‚¹å–å¾—
 				if (AI_SUCCESS == material->Get(AI_MATKEY_TEXTURE(aiTextureType_DIFFUSE, t), path))
 				{
-					// ƒeƒNƒXƒ`ƒƒƒpƒXæ“¾
+					// ãƒ†ã‚¯ã‚¹ãƒãƒ£ãƒ‘ã‚¹å–å¾—
 					std::string texpath = std::string(path.C_Str());
 					std::cout << texpath << std::endl;
 
-					// ƒeƒNƒXƒ`ƒƒƒpƒX‚Éu:v‚ªŠÜ‚Ü‚ê‚Ä‚¢‚ê‚Îâ‘ÎƒpƒX‚È‚Ì‚ÅƒpƒX‚ğ‰ÁH‚·‚é
+					// ãƒ†ã‚¯ã‚¹ãƒãƒ£ãƒ‘ã‚¹ã«ã€Œ:ã€ãŒå«ã¾ã‚Œã¦ã„ã‚Œã°çµ¶å¯¾ãƒ‘ã‚¹ãªã®ã§ãƒ‘ã‚¹ã‚’åŠ å·¥ã™ã‚‹
 					if (texpath.find(':') != std::string::npos) {
-						// ƒXƒ‰ƒbƒVƒ…‚Ü‚½‚ÍƒoƒbƒNƒXƒ‰ƒbƒVƒ…‚ªÅŒã‚ÉŒ»‚ê‚éˆÊ’u‚ğ’T‚·
+						// ã‚¹ãƒ©ãƒƒã‚·ãƒ¥ã¾ãŸã¯ãƒãƒƒã‚¯ã‚¹ãƒ©ãƒƒã‚·ãƒ¥ãŒæœ€å¾Œã«ç¾ã‚Œã‚‹ä½ç½®ã‚’æ¢ã™
 						size_t pos = texpath.find_last_of("/\\");
 						if (pos != std::string::npos)
 						{
-							// ÅŒã‚ÌƒXƒ‰ƒbƒVƒ…‚Ü‚½‚ÍƒoƒbƒNƒXƒ‰ƒbƒVƒ…‚ÌŸ‚©‚ç•¶š—ñ‚ğ•Ô‚·
+							// æœ€å¾Œã®ã‚¹ãƒ©ãƒƒã‚·ãƒ¥ã¾ãŸã¯ãƒãƒƒã‚¯ã‚¹ãƒ©ãƒƒã‚·ãƒ¥ã®æ¬¡ã‹ã‚‰æ–‡å­—åˆ—ã‚’è¿”ã™
 							texpath = texpath.substr(pos + 1);
 						}
 					}
 					texpaths.push_back(texpath);
 
-					// “à‘ ƒeƒNƒXƒ`ƒƒ‚©‚Ç‚¤‚©‚ğ”»’f‚·‚é
+					// å†…è”µãƒ†ã‚¯ã‚¹ãƒãƒ£ã‹ã©ã†ã‹ã‚’åˆ¤æ–­ã™ã‚‹
 					if (auto tex = pScene->GetEmbeddedTexture(path.C_Str())) {
 
 						std::unique_ptr<Texture> texture = std::make_unique<Texture>();
 
-						// “à‘ ƒeƒNƒXƒ`ƒƒ‚Ìê‡
+						// å†…è”µãƒ†ã‚¯ã‚¹ãƒãƒ£ã®å ´åˆ
 						bool sts = texture->LoadFromFemory(
-							(unsigned char*)tex->pcData,			// æ“ªƒAƒhƒŒƒX
-							tex->mWidth);			// ƒeƒNƒXƒ`ƒƒƒTƒCƒYiƒƒ‚ƒŠ‚É‚ ‚éê‡•‚ªƒTƒCƒYj	
+							(unsigned char*)tex->pcData,			// å…ˆé ­ã‚¢ãƒ‰ãƒ¬ã‚¹
+							tex->mWidth);			// ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚µã‚¤ã‚ºï¼ˆãƒ¡ãƒ¢ãƒªã«ã‚ã‚‹å ´åˆå¹…ãŒã‚µã‚¤ã‚ºï¼‰
 						if (sts) {
 							g_textures[m] = std::move(texture);
 						}
@@ -128,7 +128,7 @@ namespace AssimpPerse
 
 					}
 					else {
-						// ŠO•”ƒeƒNƒXƒ`ƒƒƒtƒ@ƒCƒ‹‚Ìê‡
+						// å¤–éƒ¨ãƒ†ã‚¯ã‚¹ãƒãƒ£ãƒ•ã‚¡ã‚¤ãƒ«ã®å ´åˆ
 						std::unique_ptr<Texture> texture;
 						texture = std::make_unique<Texture>();
 
@@ -142,17 +142,17 @@ namespace AssimpPerse
 						std::cout << "other Embedded" << std::endl;
 					}
 				}
-				// ƒfƒBƒtƒ…[ƒYƒeƒNƒXƒ`ƒƒ‚ª‚È‚©‚Á‚½ê‡
+				// ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚ºãƒ†ã‚¯ã‚¹ãƒãƒ£ãŒãªã‹ã£ãŸå ´åˆ
 				else
 				{
-					// ŠO•”ƒeƒNƒXƒ`ƒƒƒtƒ@ƒCƒ‹‚Ìê‡
+					// å¤–éƒ¨ãƒ†ã‚¯ã‚¹ãƒãƒ£ãƒ•ã‚¡ã‚¤ãƒ«ã®å ´åˆ
 					std::unique_ptr<Texture> texture;
 					texture = std::make_unique<Texture>();
 					g_textures[m] = std::move(texture);
 				}
 			}
 
-			// ƒ}ƒeƒŠƒAƒ‹î•ñ‚ğ•Û‘¶
+			// ãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±ã‚’ä¿å­˜
 			AssimpPerse::MATERIAL mtrl{};
 			mtrl.mtrlname = mtrlname;
 			mtrl.Ambient = ambient;
@@ -173,25 +173,25 @@ namespace AssimpPerse
 	}
 
 	/// <summary>
-	/// ƒ‚ƒfƒ‹‚ğ¶èÀ•WŒn‚ÌOŠpŒ`ƒƒbƒVƒ…‚Æ‚µ‚Ä“Ç‚İ‚İA’¸“_AƒCƒ“ƒfƒbƒNƒXAƒTƒuƒZƒbƒgAƒ}ƒeƒŠƒAƒ‹‚ğæ“¾‚·‚éB
+	/// ãƒ¢ãƒ‡ãƒ«ã‚’å·¦æ‰‹åº§æ¨™ç³»ã®ä¸‰è§’å½¢ãƒ¡ãƒƒã‚·ãƒ¥ã¨ã—ã¦èª­ã¿è¾¼ã¿ã€é ‚ç‚¹ã€ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã€ã‚µãƒ–ã‚»ãƒƒãƒˆã€ãƒãƒ†ãƒªã‚¢ãƒ«ã‚’å–å¾—ã™ã‚‹ã€‚
 	/// </summary>
 	void GetModelData(std::string filename, std::string texturedirectory)
 	{
-		//ƒf[ƒ^‚ğˆê“xƒNƒŠƒA
-		g_vertices.clear();		// ’¸“_ƒf[ƒ^
-		g_indices.clear();		// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^
-		g_subsets.clear();		// ƒTƒuƒZƒbƒgî•ñ
-		g_materials.clear();	// ƒ}ƒeƒŠƒAƒ‹
-		g_textures.clear(); 	// ƒfƒBƒtƒ…[ƒYƒeƒNƒXƒ`ƒƒŒQ
+		//ãƒ‡ãƒ¼ã‚¿ã‚’ä¸€åº¦ã‚¯ãƒªã‚¢
+		g_vertices.clear();		// é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿
+		g_indices.clear();		// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿
+		g_subsets.clear();		// ã‚µãƒ–ã‚»ãƒƒãƒˆæƒ…å ±
+		g_materials.clear();	// ãƒãƒ†ãƒªã‚¢ãƒ«
+		g_textures.clear(); 	// ãƒ‡ã‚£ãƒ•ãƒ¥ãƒ¼ã‚ºãƒ†ã‚¯ã‚¹ãƒãƒ£ç¾¤
 
-		// ƒV[ƒ“î•ñ\’z
+		// ã‚·ãƒ¼ãƒ³æƒ…å ±æ§‹ç¯‰
 		Assimp::Importer importer;
 
-		// ƒV[ƒ“î•ñ‚ğ\’z
+		// ã‚·ãƒ¼ãƒ³æƒ…å ±ã‚’æ§‹ç¯‰
 		const aiScene* pScene = importer.ReadFile(
 			filename.c_str(),
-			aiProcess_ConvertToLeftHanded |	// ¶èÀ•WŒn‚É•ÏŠ·‚·‚é
-			aiProcess_Triangulate);			// OŠpŒ`‰»‚·‚é
+			aiProcess_ConvertToLeftHanded |	// å·¦æ‰‹åº§æ¨™ç³»ã«å¤‰æ›ã™ã‚‹
+			aiProcess_Triangulate);			// ä¸‰è§’å½¢åŒ–ã™ã‚‹
 
 		if (pScene == nullptr)
 		{
@@ -200,36 +200,36 @@ namespace AssimpPerse
 		}
 		assert(pScene != nullptr);
 
-		// ƒ}ƒeƒŠƒAƒ‹î•ñæ“¾
+		// ãƒãƒ†ãƒªã‚¢ãƒ«æƒ…å ±å–å¾—
 		GetMaterialData(pScene, texturedirectory);
 
-		// ƒƒbƒVƒ…”•¶ƒ‹[ƒviƒ}ƒeƒŠƒAƒ‹–ˆ‚ÉƒƒbƒVƒ…‚ğ•ªŠ„‚·‚é‚æ‚¤‚Éw’è‚µ‚Ä‚¢‚éj
+		// ãƒ¡ãƒƒã‚·ãƒ¥æ•°æ–‡ãƒ«ãƒ¼ãƒ—ï¼ˆãƒãƒ†ãƒªã‚¢ãƒ«æ¯ã«ãƒ¡ãƒƒã‚·ãƒ¥ã‚’åˆ†å‰²ã™ã‚‹ã‚ˆã†ã«æŒ‡å®šã—ã¦ã„ã‚‹ï¼‰
 		g_vertices.resize(pScene->mNumMeshes);
 
 		for (unsigned int m = 0; m < pScene->mNumMeshes; m++)
 		{
 			aiMesh* mesh = pScene->mMeshes[m];
 
-			// ƒƒbƒVƒ…–¼æ“¾
+			// ãƒ¡ãƒƒã‚·ãƒ¥åå–å¾—
 			std::string meshname = std::string(mesh->mName.C_Str());
 
-			//@’¸“_”•ªƒ‹[ƒv
+			//ã€€é ‚ç‚¹æ•°åˆ†ãƒ«ãƒ¼ãƒ—
 			for (unsigned int vidx = 0; vidx < mesh->mNumVertices; vidx++)
 			{
-				// ’¸“_ƒf[ƒ^
+				// é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿
 				VERTEX	v{};
-				v.meshname = meshname;		// ƒƒbƒVƒ…–¼ƒZƒbƒg
+				v.meshname = meshname;		// ãƒ¡ãƒƒã‚·ãƒ¥åã‚»ãƒƒãƒˆ
 
-				// À•W		
+				// åº§æ¨™
 				v.pos = mesh->mVertices[vidx];
 
-				// ‚±‚Ì’¸“_‚ªg—p‚µ‚Ä‚¢‚éƒ}ƒeƒŠƒAƒ‹‚ÌƒCƒ“ƒfƒbƒNƒX”Ô†iƒƒbƒVƒ…“à‚Ìj
-				// ‚ğg—p‚µ‚Äƒ}ƒeƒŠƒAƒ‹–¼‚ğƒZƒbƒg
+				// ã“ã®é ‚ç‚¹ãŒä½¿ç”¨ã—ã¦ã„ã‚‹ãƒãƒ†ãƒªã‚¢ãƒ«ã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ç•ªå·ï¼ˆãƒ¡ãƒƒã‚·ãƒ¥å†…ã®ï¼‰
+				// ã‚’ä½¿ç”¨ã—ã¦ãƒãƒ†ãƒªã‚¢ãƒ«åã‚’ã‚»ãƒƒãƒˆ
 				v.materialindex = mesh->mMaterialIndex;
 
 				v.mtrlname = g_materials[mesh->mMaterialIndex].mtrlname;
 
-				// –@ü‚ ‚èH
+				// æ³•ç·šã‚ã‚Šï¼Ÿ
 				if (mesh->HasNormals()) {
 					v.normal = mesh->mNormals[vidx];
 				}
@@ -238,7 +238,7 @@ namespace AssimpPerse
 					v.normal = aiVector3D(0.0f, 0.0f, 0.0f);
 				}
 
-				// ’¸“_ƒJƒ‰[Hi‚O”Ô–Új
+				// é ‚ç‚¹ã‚«ãƒ©ãƒ¼ï¼Ÿï¼ˆï¼ç•ªç›®ï¼‰
 				if (mesh->HasVertexColors(0)) {
 					v.color = mesh->mColors[0][vidx];
 				}
@@ -247,7 +247,7 @@ namespace AssimpPerse
 					v.color = aiColor4D(1.0f, 1.0f, 1.0f, 1.0f);
 				}
 
-				// ƒeƒNƒXƒ`ƒƒ‚ ‚èHi‚O”Ô–Új
+				// ãƒ†ã‚¯ã‚¹ãƒãƒ£ã‚ã‚Šï¼Ÿï¼ˆï¼ç•ªç›®ï¼‰
 				if (mesh->HasTextureCoords(0)) {
 					v.texcoord = mesh->mTextureCoords[0][vidx];
 				}
@@ -256,29 +256,29 @@ namespace AssimpPerse
 					v.texcoord = aiVector3D(0.0f, 0.0f, 0.0f);
 				}
 
-				// ’¸“_ƒf[ƒ^‚ğ’Ç‰Á
+				// é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã‚’è¿½åŠ 
 				g_vertices[m].push_back(v);
 			}
 		}
 
-		// ƒƒbƒVƒ…”•¶ƒ‹[ƒv
-		// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^ì¬
+		// ãƒ¡ãƒƒã‚·ãƒ¥æ•°æ–‡ãƒ«ãƒ¼ãƒ—
+		// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿ä½œæˆ
 		g_indices.resize(pScene->mNumMeshes);
 		for (unsigned int m = 0; m < pScene->mNumMeshes; m++)
 		{
 			aiMesh* mesh = pScene->mMeshes[m];
 
-			// ƒƒbƒVƒ…–¼æ“¾
+			// ãƒ¡ãƒƒã‚·ãƒ¥åå–å¾—
 			std::string meshname = std::string(mesh->mName.C_Str());
 
-			// ƒCƒ“ƒfƒbƒNƒX”•ªƒ‹[ƒv
+			// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹æ•°åˆ†ãƒ«ãƒ¼ãƒ—
 			for (unsigned int fidx = 0; fidx < mesh->mNumFaces; fidx++)
 			{
 				aiFace face = mesh->mFaces[fidx];
 
-				assert(face.mNumIndices == 3);	// OŠpŒ`‚Ì‚İ‘Î‰
+				assert(face.mNumIndices == 3);	// ä¸‰è§’å½¢ã®ã¿å¯¾å¿œ
 
-				// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^‚ğ’Ç‰Á
+				// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿ã‚’è¿½åŠ 
 				for (unsigned int i = 0; i < face.mNumIndices; i++)
 				{
 					g_indices[m].push_back(face.mIndices[i]);
@@ -286,7 +286,7 @@ namespace AssimpPerse
 			}
 		}
 
-		// ƒTƒuƒZƒbƒgî•ñ‚ğ¶¬
+		// ã‚µãƒ–ã‚»ãƒƒãƒˆæƒ…å ±ã‚’ç”Ÿæˆ
 		g_subsets.resize(pScene->mNumMeshes);
 		for (unsigned int m = 0; m < g_subsets.size(); m++)
 		{
@@ -299,16 +299,16 @@ namespace AssimpPerse
 			g_subsets[m].materialindex = g_vertices[m][0].materialindex;
 		}
 
-		// ƒTƒuƒZƒbƒgî•ñ‚ğ‘Š‘Î“I‚È‚à‚Ì‚É‚·‚é	
+		// ã‚µãƒ–ã‚»ãƒƒãƒˆæƒ…å ±ã‚’ç›¸å¯¾çš„ãªã‚‚ã®ã«ã™ã‚‹
 		for (int m = 0; m < g_subsets.size(); m++)
 		{
-			// ’¸“_ƒoƒbƒtƒ@‚Ìƒx[ƒX‚ğŒvZ
+			// é ‚ç‚¹ãƒãƒƒãƒ•ã‚¡ã®ãƒ™ãƒ¼ã‚¹ã‚’è¨ˆç®—
 			g_subsets[m].VertexBase = 0;
 			for (int i = m - 1; i >= 0; i--) {
 				g_subsets[m].VertexBase += g_subsets[i].VertexNum;
 			}
 
-			// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚Ìƒx[ƒX‚ğŒvZ
+			// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ã®ãƒ™ãƒ¼ã‚¹ã‚’è¨ˆç®—
 			g_subsets[m].IndexBase = 0;
 			for (int i = m - 1; i >= 0; i--) {
 				g_subsets[m].IndexBase += g_subsets[i].IndexNum;
@@ -317,7 +317,7 @@ namespace AssimpPerse
 	}
 
 	/// <summary>
-	/// ŠeƒƒbƒVƒ…‚Ì•`‰æ”ÍˆÍ‚Æƒ}ƒeƒŠƒAƒ‹‚ğ¦‚·ƒTƒuƒZƒbƒgî•ñ‚ğ•Ô‚·B
+	/// å„ãƒ¡ãƒƒã‚·ãƒ¥ã®æç”»ç¯„å›²ã¨ãƒãƒ†ãƒªã‚¢ãƒ«ã‚’ç¤ºã™ã‚µãƒ–ã‚»ãƒƒãƒˆæƒ…å ±ã‚’è¿”ã™ã€‚
 	/// </summary>
 	std::vector<SUBSET> GetSubsets()
 	{
@@ -325,26 +325,26 @@ namespace AssimpPerse
 	}
 
 	/// <summary>
-	/// “Ç‚İ‚ñ‚¾’¸“_ƒf[ƒ^‚ğƒƒbƒVƒ…’PˆÊ‚Å•Ô‚·B
+	/// èª­ã¿è¾¼ã‚“ã é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã‚’ãƒ¡ãƒƒã‚·ãƒ¥å˜ä½ã§è¿”ã™ã€‚
 	/// </summary>
 	std::vector<std::vector<VERTEX>> GetVertices()
 	{
-		return g_vertices; // ’¸“_ƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
+		return g_vertices; // é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ï¼ˆãƒ¡ãƒƒã‚·ãƒ¥å˜ä½ï¼‰
 	}
 
 	/// <summary>
-	/// “Ç‚İ‚ñ‚¾OŠpŒ`‚ÌƒCƒ“ƒfƒbƒNƒX‚ğƒƒbƒVƒ…’PˆÊ‚Å•Ô‚·B
+	/// èª­ã¿è¾¼ã‚“ã ä¸‰è§’å½¢ã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’ãƒ¡ãƒƒã‚·ãƒ¥å˜ä½ã§è¿”ã™ã€‚
 	/// </summary>
 	std::vector<std::vector<unsigned int>> GetIndices()
 	{
-		return g_indices; // ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^iƒƒbƒVƒ…’PˆÊj
+		return g_indices; // ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿ï¼ˆãƒ¡ãƒƒã‚·ãƒ¥å˜ä½ï¼‰
 	}
 
 	/// <summary>
-	/// “Ç‚İ‚ñ‚¾ƒ}ƒeƒŠƒAƒ‹‚ÌFAŒõ‘òAƒeƒNƒXƒ`ƒƒ–¼‚ğ•Ô‚·B
+	/// èª­ã¿è¾¼ã‚“ã ãƒãƒ†ãƒªã‚¢ãƒ«ã®è‰²ã€å…‰æ²¢ã€ãƒ†ã‚¯ã‚¹ãƒãƒ£åã‚’è¿”ã™ã€‚
 	/// </summary>
 	std::vector<MATERIAL> GetMaterials()
 	{
-		return g_materials; // ƒ}ƒeƒŠƒAƒ‹
+		return g_materials; // ãƒãƒ†ãƒªã‚¢ãƒ«
 	}
 }

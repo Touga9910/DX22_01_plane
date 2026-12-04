@@ -102,7 +102,7 @@ void Game::RestoreRunSaveSnapshot(GameRunRestoreRequest request)
 
 	if (request.hasRelicRandomState)
 	{
-		// Undo the temporary shop roll so the next roll stays deterministic.
+		// 一時的な店の抽選を巻き戻し、次の抽選の決定性を保つ。
 		m_RunController->RelicRandomEngine() =
 			snapshot.relicRandomEngine;
 	}

@@ -1,4 +1,4 @@
-#include "GamePersistenceRuntime.h"
+﻿#include "GamePersistenceRuntime.h"
 #include "GameSaveManager.h"
 #include "UiText.h"
 
@@ -153,8 +153,8 @@ const std::string& GamePersistenceRuntime::SaveLoadMessage() const
 	return m_SaveLoadMessage;
 }
 
-// A battle resumes by rebuilding the whole arena. Keep the matching player,
-// deck, statistics and RNG state from before that arena was constructed.
+// 戦闘の再開時は盤面全体を再構築する。その盤面の構築前に対応する.
+// プレイヤー、デッキ、統計、乱数生成器の状態を保持する.
 bool GamePersistenceRuntime::SaveCheckpoint(const GameRunSaveSnapshot& snapshot,
 	SceneType resumeScene, bool sceneAlreadyActive, bool restActionUsed, std::string& message)
 {

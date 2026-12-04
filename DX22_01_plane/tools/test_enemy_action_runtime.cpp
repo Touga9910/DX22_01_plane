@@ -70,7 +70,7 @@ int main()
         assert(Preview(EnemyActionType::Wait, true, 1, false, chargeEnabled, charging) ==
             ReadyAction(true, chargeEnabled, charging));
         assert(Preview(EnemyActionType::Wait, true, 1, true, chargeEnabled, charging) == EnemyActionType::Wait);
-        // A legacy budget's committed Wait must never inherit another action.
+        // 旧形式の予算で確定したWaitが、別の行動を引き継いではならない.
         assert(Preview(EnemyActionType::Wait, false, 1, false, chargeEnabled, charging) == EnemyActionType::Wait);
     }
     EnemyDefeatSnapshot pendingCharge{EnemyActionType::Wait, 7, 1.0f, true, 1, true, false};
@@ -100,9 +100,9 @@ int main()
 	assert(EnemyBoardAbilityRules::ApplyProtectionReduction(0, 1) == 0);
 
     EnemyActionPlanner planner;
-    // The runner supplies copied assets in its private working directory.
-    // __FILE__ is UTF-8 with /utf-8; converting its Japanese checkout path via
-    // filesystem::path's system code page can throw before the test starts.
+    // 実行側は、専用の作業ディレクトリへ素材をコピーして提供する.
+    // /utf-8使用時の__FILE__はUTF-8である。日本語を含むチェックアウト先を
+    // filesystem::pathのシステムコードページで変換すると、テスト開始前に例外が発生し得る.
     const std::filesystem::path configPath = "assets/data/enemy_action_rules.json";
     assert(planner.LoadConfig(configPath.string()));
     assert(planner.Config().maximumBudget == 5);
@@ -128,8 +128,8 @@ int main()
     assert(Count(first, EnemyActionType::Wait) == 5);
     assert(first.actions[0].action == EnemyActionType::ChargeStart);
 
-    // The committed plan is a value.  Later defeat/interruption cannot cause
-    // another candidate to inherit its already-spent budget.
+    // 確定済みの計画は値として保持する。後の撃破や中断で、.
+    // 別の候補へ使用済みの予算を引き継がせてはならない.
     enemies[1].canAct = false;
     assert(first.actions[1].action == EnemyActionType::NormalAttack);
 
@@ -142,8 +142,8 @@ int main()
     assert(Count(second, EnemyActionType::NormalAttack) == 1);
     assert(second.actions[0].action == EnemyActionType::ChargeAttack);
 
-    // After the Charge resolves, the next turn gets a fresh budget and the
-    // normal round-robin continues after previously selected actors.
+    // 溜め攻撃の解決後は、次のターンで新しい予算を得て、.
+    // 以前に選ばれた実体の次から通常の巡回選択を続ける.
     enemies[0].charging = false;
     const EnemyActionTurnPlan third = planner.PlanTurn(enemies);
     assert(third.budgetSpent == 5);
@@ -155,9 +155,9 @@ int main()
         assert(!firstNormals.contains(id));
     }
 
-    // Even if external/debug state creates multiple Charging enemies, the
-    // planner never exceeds the budget and does not start another Charge while
-    // a prepared attack had to wait.
+    // 外部状態やデバッグ状態で複数の溜め中の敵が生じても、.
+    // 計画側は予算を超えず、準備済みの攻撃が待機している間に
+    // 別の溜め攻撃を開始しない.
     planner.Reset();
     enemies[0].charging = true;
     enemies[1].charging = true;
@@ -166,8 +166,8 @@ int main()
     assert(Count(crowdedCharge, EnemyActionType::ChargeAttack) == 1);
     assert(Count(crowdedCharge, EnemyActionType::ChargeStart) == 0);
 
-    // Phase timers do not spend the legacy group budget. Even a zero-budget
-    // legacy configuration does not change a due phase enemy's preview.
+    // フェーズのタイマーは旧形式のグループ予算を消費しない。旧形式の
+    // 予算がゼロでも、実行時刻を迎えたフェーズ敵の予告は変わらない.
     EnemyActionConfig noBudget = planner.Config();
     noBudget.maximumBudget = 0;
     planner.SetConfigForTesting(noBudget);
@@ -205,7 +205,7 @@ int main()
     assert(pierce.pierceDamage == 5);
     assert(std::abs(pierce.pierceDamageThreshold - 5.0f) < 0.0001f);
 
-    // Inactive shots never inherit a previous accumulator.
+    // 非アクティブなショットは、以前の累積時間を引き継がない.
     auto reset = EnemyChargeRules::EvaluateShot(
         false, false, Vector3::Zero, Vector3::Zero,
         2.0f, 20, 1.0f, 0.25f, pierceDamage);

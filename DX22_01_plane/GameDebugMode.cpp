@@ -157,12 +157,12 @@ bool GameDebugHost::JumpRun(Game& game, const DebugRunSetup& setup)
         }
         game.SetPaused(false);
     }
-    // Destroy the previous scene before applying the destination state. ChangeScene captures HP.
+    // 移動先の状態を適用する前に、前のシーンを破棄する。ChangeScene は HP を記録する。
     game.ChangeScene(SceneType::Select);
     game.m_BossShotPlanner->Reset();
     game.m_StageOverrideState->ClearQueued();
     game.m_StageOverrideState->ClearCurrent();
-    // Jumping does not fabricate cleared battles or grant skipped rewards.
+    // 移動によってクリア済みの戦闘を捏造したり、飛ばした報酬を与えたりしない。
     state.clearedBattles = game.m_RunController->Progress().GetClearedBattleCount();
     state.phaseNormalBattleEncounters = game.m_RunController->Progress().GetPhaseNormalBattleEncounterCount();
     game.m_RunController->Progress().Restore(std::move(state));
@@ -515,7 +515,7 @@ void GameDebugController::Open(Game& game)
     m_DebugEditorOpen = true;
     RefreshRunPresets();
     m_DebugDeckDragCatalog = m_DebugDeckDragSlot = m_DebugEnemyDragCatalog = -1;
-    // Recover old detached/off-screen editor positions when opening the panel.
+    // パネルを開くとき、古い分離位置や画面外のエディター位置を復旧する。
     GameUi::windowRevisions["debug_mode_editor"] = GameUi::layoutRevision - 1;
     if (m_StageEditor.draft.is_null() && !m_DebugStages.empty())
     {
@@ -837,7 +837,7 @@ void GameDebugController::FinishBattle(Game& game, bool victory)
 bool GameDebugController::Update(Game& game)
 {
 #if defined(_DEBUG)
-    // Handle this before the editor's early return so it also works while paused.
+    // ポーズ中も動くよう、エディターの早期リターンより前に処理する。
     if (ImGui::IsKeyPressed(ImGuiKey_F3, false) && (m_DebugMode || GameDebugHost::CanOpenEditor(game)))
     {
         if (m_DebugEditorOpen && m_DebugMode && !m_DebugBattleFinished)
@@ -959,7 +959,7 @@ void GameDebugController::RefreshRunPresets()
 /// </summary>
 void GameDebugController::SelectRunPreset(const std::string& name)
 {
-    // This only updates the saved-record preview, never the live/draft run setup.
+    // 保存済み記録のプレビューだけを更新し、現在や編集中のラン設定は変更しない。
     m_DebugRunPresetSelected = name;
     m_DebugRunPresetPreview.reset();
     m_DebugRunPresetPreviewError.clear();
@@ -1055,7 +1055,7 @@ void GameDebugController::SaveRunPreset(Game& game, bool currentRun)
             GameDebugHost::CaptureSetup(game, preset.battle);
             preset.run.infiniteMoney = m_DebugRunInfiniteMoneyActive;
         }
-        // Validate against today's catalogs before touching the existing file.
+        // 既存ファイルに触れる前に、現在のカタログに照らして検証する。
         const auto stages = StageDataLoader::LoadAll("assets/data/stage_01.json", "assets/data/enemy_data.json");
         const auto value = preset.ToJson();
         DebugRunPreset::FromJson(value, m_DebugBallCatalog, m_DebugEnemyCatalog, stages);
@@ -1082,7 +1082,7 @@ bool GameDebugController::LoadRunPreset(bool startRun)
         m_DebugRunSetup = std::move(next.run);
         m_DebugStageOverride.reset();
         m_DebugRunPresetMessage = std::string("読み込みました：") + m_DebugRunPresetSelected + "（ラン開始で適用）";
-        // Do not call Open(): it would overwrite the loaded deck with the live run.
+        // Open() は、読み込んだデッキを現在のランで上書きするため呼び出さない。
         m_DebugEditorOpen = true;
         m_DebugSelectRunTab = true;
         GameUi::windowRevisions["debug_mode_editor"] = GameUi::layoutRevision - 1;
@@ -1476,7 +1476,7 @@ void GameDebugController::Draw(Game& game)
             int catalogDrop = -1, deckDrop = -1, dropTarget = -1, removeIndex = -1;
             auto acceptDeckDrop = [&](int target)
             {
-                // Include fast drags whose final move and release arrive in one frame.
+                // 最後の移動とボタン解放が同一フレームに届く高速なドラッグも含める。
                 if (ImGui::IsMouseReleased(0) && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
                 {
                     catalogDrop = m_DebugDeckDragCatalog;
@@ -1593,7 +1593,7 @@ void GameDebugController::Draw(Game& game)
                 ++i;
             }
             ImGui::EndChild();
-            // Apply after drawing: vector mutations would invalidate the current row reference.
+            // 描画後に適用する。ベクターの変更によって現在行の参照が無効になるため。
             auto& deck = m_DebugSetup.deck;
             if (removeIndex >= 0 && removeIndex < static_cast<int>(deck.size()))
                 deck.erase(deck.begin() + removeIndex);

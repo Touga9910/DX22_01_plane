@@ -12,8 +12,8 @@ def main(label):
         evaluation = b.h.read(folder/'runtime/game_mcp/last_result.json')['evaluation']
         b.h.write(folder/'opening_evaluation.json', evaluation)
         assert evaluation['choices'] and not any(c['metrics']['boss_killed'] for c in evaluation['choices'])
-        # Keep a reachable pocket so this checks the rule, not an enclosure
-        # that would merely prevent the player from using the pocket at all.
+        # 到達可能なポケットを残し、ポケットの使用自体を阻む囲いではなく、
+        # 規則を検証できるようにする。
         final = b.shot(folder, process, 1, (4, 26), 6)
         assert final['boss_state']['hp'] > 0 and final['boss_state']['armor'] <= 1
         assert final['scene'] == 'battle' and final['game_state'] == 'aiming_direction'
@@ -28,8 +28,8 @@ def main(label):
             'prediction_matches_live': True, 'one_pocket_effect': True,
         })
         print('Opening pocket: boss survives, pocket strips Armor 2 -> 1, prediction matches.', flush=True)
-        # A neutral can complete the Break after the pocket in the same physical
-        # chain. The next shot must now get the percentage reward, not a kill.
+        # ポケットの後でも、同じ物理的な連鎖中に中立球がブレイクを完成できる。
+        # 次のショットでは、撃破ではなく割合報酬を受け取る必要がある。
         assert final['boss_state']['is_broken']
         b.h.command(folder, process, 'evaluate_boss_shots')
         evaluation = b.h.read(folder/'runtime/game_mcp/last_result.json')['evaluation']

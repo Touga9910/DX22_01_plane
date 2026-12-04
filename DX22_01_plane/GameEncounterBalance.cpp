@@ -1,4 +1,4 @@
-#include "GameEncounterBalance.h"
+﻿#include "GameEncounterBalance.h"
 
 #include "json/json.hpp"
 

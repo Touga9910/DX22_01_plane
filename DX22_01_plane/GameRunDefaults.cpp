@@ -1,4 +1,4 @@
-#include "GameRunDefaults.h"
+﻿#include "GameRunDefaults.h"
 
 /// <summary>
 /// 新しいランで使うプレイヤー状態に初期所持金を設定する。

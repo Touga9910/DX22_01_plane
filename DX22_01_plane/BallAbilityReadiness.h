@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "PlayerBallData.h"
 #include "AnchorStackRules.h"
@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-// Display-only evaluation. Copies shared rules' state before querying a
-// consumption outcome; no resources, targets or shot selection are changed.
+// 表示専用の評価。共有ルールの状態をコピーしてから消費結果を調べるため、
+// リソース、対象、ショットの選択は変更しない。
 namespace BallAbilityReadiness
 {
     struct Context

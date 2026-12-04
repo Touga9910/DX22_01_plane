@@ -1,11 +1,11 @@
-#pragma once
+﻿#pragma once
 
 #include "PocketReturnRules.h"
 #include "Collision.h"
 #include <optional>
 #include <vector>
 
-// Identical deterministic placement for live physics and disposable predictions.
+// 実行時の物理と使い捨ての予測で、同じ決定的な配置を使う.
 namespace BossPocketRules
 {
     using DirectX::SimpleMath::Vector3;
@@ -34,8 +34,8 @@ namespace BossPocketRules
             return true;
     }
 
-    // Spawning honors authored world coordinates, unlike a pocket return anchor.
-    // Local fallback preserves the formation when a custom layout blocks a slot.
+    // ポケット復帰の基準点とは異なり、生成時は作成済みのワールド座標を尊重する.
+    // カスタム配置で枠が塞がれた場合、近傍の代替位置を使って陣形を維持する.
     /// <summary>
     /// 希望する出現地点を優先し、使えない場合は周辺に安全な配置を探す。
     /// </summary>
@@ -63,7 +63,7 @@ namespace BossPocketRules
         const auto safe = [&](const Vector3& p) { return IsSafePosition(p,radius,obstacles,pockets); };
         const auto inward = PocketReturnRules::InwardDirection(entry);
         const Vector3 side(-inward.z, 0, inward.x);
-        // Prefer the same side of the table; fallback search never forces overlap.
+        // テーブルの同じ側を優先し、代替位置の探索でも無理に重ねない.
         for (float distance : {radius + 12.0f, radius + 20.0f, radius + 28.0f})
             for (float offset : {0.0f, 12.0f, -12.0f, 24.0f, -24.0f})
             {

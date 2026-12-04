@@ -62,7 +62,7 @@ class PocketShieldRevision(unittest.TestCase):
 
     def test_fractional_pocket_exposure_does_not_reuse_shield(self):
         incoming, pocket, shield = hp_exposure(2, 3, 2, .5)
-        self.assertEqual(incoming, .5)  # 0 without falling, 1 after falling.
+        self.assertEqual(incoming, .5)  # 落下しなければ 0、落下後は 1。
         self.assertEqual(pocket, 0)
         self.assertEqual(shield, 2)
 

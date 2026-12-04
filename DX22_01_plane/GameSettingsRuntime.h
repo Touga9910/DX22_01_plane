@@ -1,9 +1,9 @@
-#pragma once
+﻿#pragma once
 
 #include "SettingsManager.h"
 
-// Owns application settings and their persistence/display side effects so the
-// Game coordinator does not expose SettingsManager's storage details.
+// Game の統括処理が SettingsManager の格納詳細を公開せずに済むよう、
+// アプリケーション設定と、その永続化・表示に伴う作用を所有する。
 class GameSettingsRuntime final
 {
 public:

@@ -11,7 +11,7 @@ if not exist "%TUNNEL_CLIENT_EXE%" (
     )
 )
 
-rem Run validates the profile and resolves env: or file: authentication itself.
-rem Doctor also checks optional OAuth metadata, which this no-auth server lacks.
+rem Run はプロファイルを検証し、env: または file: の認証情報を自身で解決する。
+rem Doctor は任意の OAuth メタデータも検査するが、この認証なしのサーバーには含まれない。
 "%TUNNEL_CLIENT_EXE%" run --profile dx22-game %*
 exit /b %ERRORLEVEL%

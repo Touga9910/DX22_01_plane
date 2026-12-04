@@ -47,7 +47,7 @@ def trial(label,build,manual=False):
             if terminal:break
         else:
             if not manual:raise AssertionError('No terminal result within 60 shots')
-        # Flush the final phase without touching a normal save or another game.
+        # 通常セーブや別のゲームに触れず、最後のフェーズを書き出す。
         window=b.h.window_for(process)
         if window:ctypes.windll.user32.PostThreadMessageW(window[1],0x0012,0,0)
         assert process.wait(timeout=15)==0

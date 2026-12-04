@@ -127,7 +127,7 @@ public:
         return false;
     }
 
-	// Applies damage that has already passed defense and temporary-shield rules.
+	// 防御と一時シールドのルールを適用済みのダメージを与える。
 	/// <summary>
 	/// 未撃破のボールに計算済みの正のダメージを適用し、HPが尽きたかを返す。
 	/// </summary>

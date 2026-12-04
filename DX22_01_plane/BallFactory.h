@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "SimpleMath.h"
 
@@ -12,21 +12,21 @@ struct BallStatus;
 struct EnemyData;
 struct NuisanceBallData;
 
-// Creates each ball GameObject with the shared status, physics, collider,
-// rendering, collision, and BallComponent composition.
+// 共通の状態、物理、コライダー、描画、衝突、BallComponent の構成で
+// 各ボールの GameObject を生成する。
 class BallFactory final
 {
 public:
-    // Create the player ball.
+    // プレイヤー球を生成する。
     static PlayerBall* CreatePlayer(Game& game);
 
-    // Create a break ball for the specified index.
+    // 指定したインデックスのブレイク球を生成する。
     static BreakBall* CreateBreakBall(Game& game, int index);
 
-    // Create an enemy ball and its attack component.
+    // 敵球とその攻撃コンポーネントを生成する。
     static EnemyBall* CreateEnemy(Game& game, const EnemyData& data);
 
-    // Create a nuisance ball at the supplied position.
+    // 指定した位置に妨害球を生成する。
     static NuisanceBall* CreateNuisanceBall(
         const NuisanceBallData& data,
         const DirectX::SimpleMath::Vector3& position);

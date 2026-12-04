@@ -1,5 +1,5 @@
-// Exercise the production prediction contact adapter, including its private
-// value-only world. The fail-fast adapters below are never used by these tests.
+﻿// 専用の値のみのワールドを含め、製品版の予測用接触アダプターを検証する。
+// 以下の即時失敗するアダプターは、これらのテストから使用されない。
 #include "../BallShotPrediction.cpp"
 
 #include <cassert>
@@ -57,15 +57,15 @@ namespace
         world.starts.resize(3);
         world.ResolvePair(reverse ? 1 : 0, reverse ? 0 : 1);
 
-        // Live BallCollisionComponent dispatches PlayerChainImpact using the
-        // pre-contact defeat state, including when the direct hit is lethal.
+        // 実動作のBallCollisionComponentは、直撃が致死でも接触前の
+        // 撃破状態を使用してPlayerChainImpactを通知する。
         assert(result.balls[1].hp == (std::max)(0, targetHp - 3));
-        assert(result.balls[2].hp == 11); // 3 contact attack + 3*2 Heavy bonus.
+        assert(result.balls[2].hp == 11); // 接触攻撃3 + 重量ボーナス3*2。
         assert(result.chainImpactHits == 1);
         assert(result.heavyFinisherConsumed);
         assert(result.heavyCollisions.stackCount == 0);
         world.ResolvePair(reverse ? 1 : 0, reverse ? 0 : 1);
-        assert(result.balls[2].hp == 11); // Persistent contact cannot retrigger.
+        assert(result.balls[2].hp == 11); // 継続接触では再発動しない。
     }
 
     void CheckGrayChain(bool killedThisShot, bool reverse, int impactAttack)
@@ -332,17 +332,17 @@ namespace
         source.protectionDamageReduction = 1;
         World world{ result };
         world.Damage(target, 3, Vector3::Zero, false);
-        assert(target.hp == 19); // Same defense -> protection order as EnemyBall.
+        assert(target.hp == 19); // EnemyBallと同じ、防御→保護の順序。
         world.Damage(target, 1, Vector3::Zero, false);
-        assert(target.hp == 19); // Protection can absorb the minimum damage.
+        assert(target.hp == 19); // 保護は最小ダメージを吸収できる。
         source.physics.position.x = 100.0f;
         world.Damage(target, 3, Vector3::Zero, false);
-        assert(target.hp == 17); // Moving outside the radius removes protection.
+        assert(target.hp == 17); // 半径の外へ移動すると保護を解除する。
         source.physics.position.x = 0.0f;
         world.Damage(source, 100, Vector3::Zero, false);
-        assert(source.defeated); // A resonator cannot protect itself.
+        assert(source.defeated); // 共鳴体は自分自身を保護できない。
         world.Damage(target, 3, Vector3::Zero, false);
-        assert(target.hp == 15); // Its retained corpse provides no protection.
+        assert(target.hp == 15); // 保持されたその残骸は、保護を提供しない。
     }
 
     void CheckStoppedPierceMinion()
@@ -361,8 +361,8 @@ namespace
         result.balls[1].physics.velocity = Vector3(-1.0f, 0.0f, 0.0f);
         World world{ result };
 
-        // PierceMinion::FixedUpdate destroys the small ball immediately after
-        // friction puts it below the same IsStopped threshold used by runtime.
+        // PierceMinion::FixedUpdateは、摩擦によって実動作と同じIsStoppedの
+        // しきい値を下回った直後に小球を破棄する。
         BallPhysicsRules::EnemyFriction(
             result.balls[0].physics.velocity,
             result.balls[0].physics.status.friction);
@@ -372,10 +372,10 @@ namespace
         assert(result.balls[0].physics.velocity == Vector3::Zero);
         assert(world.Count() == 1);
         ContinuousBallStepper::Step(world);
-        assert(result.balls[1].hp == 20); // No ghost hit or impulse from the minion.
+        assert(result.balls[1].hp == 20); // 子球による幽霊のような命中や衝撃は発生しない。
         assert(result.balls[1].physics.velocity.x == -1.0f);
 
-        // A moving minion, a stopped enemy corpse and a neutral remain physical.
+        // 移動する子球、停止した敵の残骸、中立球は、物理対象のまま残る。
         result.balls[0].active = true;
         result.balls[0].physics.velocity = Vector3(0.2f, 0.0f, 0.0f);
         result.balls[1].defeated = true;
@@ -448,7 +448,7 @@ namespace
         world.starts.resize(2);
         world.ResolvePair(0, 1);
         assert(result.stopShieldGranted == 5 && result.playerAnchorStacks == 1);
-        assert(result.balls[1].anchorStacks == 1); // Common grant follows consumption.
+        assert(result.balls[1].anchorStacks == 1); // 共通の付与は消費の後に行う。
         assert(result.cushionCharges.stackCount == (hasReflection ? 1 : 0));
         assert(result.crossAxisSupportGeneratedThisShot == (hasReflection ? 1 : 0));
     }
@@ -486,13 +486,13 @@ int main()
         auto completion = BossCompletion(remaining,input);
         assert(completion.coreDefeated && completion.battleCleared);
         assert(completion.retiring == 1 && completion.ordinaryRemaining == 1);
-        assert(PostShotEnemyTurnDamage(remaining,completion,0) == 0); // legacy wins on core death
+        assert(PostShotEnemyTurnDamage(remaining,completion,0) == 0); // 旧形式ではコアの死亡で勝利する。
         input.phaseBattle = true;
         input.currentPhase = input.totalPhases = 2;
         completion = BossCompletion(remaining,input);
         assert(completion.coreDefeated && !completion.battleCleared && !completion.pendingPhases);
         assert(completion.retiring == 1 && completion.ordinaryRemaining == 1);
-        assert(PostShotEnemyTurnDamage(remaining,completion,1) == 2); // retired escort excluded
+        assert(PostShotEnemyTurnDamage(remaining,completion,1) == 2); // 退場した取り巻きは除外する。
         assert(PostShotEnemyTurnDamage(remaining,completion,9) == 0);
         auto cleared = remaining;
         cleared[2].defeated = true;
@@ -504,7 +504,7 @@ int main()
         completion = BossCompletion(cleared,input);
         assert(completion.coreDefeated && !completion.battleCleared && completion.pendingPhases);
         assert(completion.ordinaryRemaining == 0 && completion.retiring == 1);
-        assert(PostShotEnemyTurnDamage(cleared,completion,0) == 0); // later phase spawns after this enemy turn
+        assert(PostShotEnemyTurnDamage(cleared,completion,0) == 0); // 後のフェーズは、この敵ターンの後に出現する。
         auto alive = remaining;
         alive[0].hp = 60;
         alive[0].defeated = false;
@@ -512,10 +512,10 @@ int main()
         alive[0].plannedAttackDamage = 2;
         completion = BossCompletion(alive,input);
         assert(!completion.coreDefeated && !completion.battleCleared && completion.retiring == 0);
-        assert(PostShotEnemyTurnDamage(alive,completion,2) == 5); // boss2 + escort2 + ordinary3 - shield2
+        assert(PostShotEnemyTurnDamage(alive,completion,2) == 5); // ボス2 + 取り巻き2 + 通常敵3 - シールド2。
         alive[2].plannedAttackDamage = 0;
         alive[0].hasPlannedAttack = alive[1].hasPlannedAttack = false;
-        assert(PostShotEnemyTurnDamage(alive,completion,0) == 1); // launched attack has minimum damage1
+        assert(PostShotEnemyTurnDamage(alive,completion,0) == 1); // 発射された攻撃の最小ダメージは1。
         alive[2].hasPlannedAttack = false;
         assert(PostShotEnemyTurnDamage(alive,completion,0) == 0);
     }
@@ -525,7 +525,7 @@ int main()
         };
         assert(preview(EnemyActionType::Wait,true,1,false,false,false) == std::make_pair(true,2));
         assert(!preview(EnemyActionType::Wait,true,2,false,false,false).first);
-        assert(!preview(EnemyActionType::Wait,false,1,false,false,false).first); // committed boss-stage Wait
+        assert(!preview(EnemyActionType::Wait,false,1,false,false,false).first); // ボスステージで確定済みの待機。
         assert(!preview(EnemyActionType::Wait,true,1,false,true,false).first); // ChargeStart
         assert(preview(EnemyActionType::Wait,true,1,false,true,true) == std::make_pair(true,4));
         assert(!preview(EnemyActionType::Wait,true,1,true,true,true).first);

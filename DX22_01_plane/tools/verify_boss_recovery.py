@@ -11,7 +11,7 @@ def trial(label,mode):
     layout=dict(player_x=-25.54,player_z=-20,boss_z=20,minion_positions=[(0,-8),(0,4)]) if mode=='interrupt' else {}
     with finish.fixture(label,'recovery_'+mode,'guard',hp=60,break_shots=1,**layout) as (folder,process,state):
         initial_hp=state['player']['current_hp']
-        # Complete the second full Break shot without hitting an enemy.
+        # 敵に当てず、2回目の完全なブレイクショットを終える。
         state=escorts.fire(folder,process,state,1,'fire_shot',direction_x=1,direction_z=0,power=1)
         expected=b.h.read(folder/'shot_01/expected.json')
         assert expected['boss_recovery_strong_attack_announced']
@@ -39,7 +39,7 @@ def trial(label,mode):
             state=escorts.fire(folder,process,state,2,'fire_boss_shot',candidate_id=selected['candidate_id'],state_key=evaluation['state_key'])
         assert hp-state['player']['current_hp']==selected['metrics']['player_hp_loss']+selected['metrics']['expected_enemy_turn_damage']
         raw_path=next((folder/'logs/debug_battle').glob('run_*.json'))
-        # Ongoing debug battles flush the final enemy phase on normal shutdown.
+        # 進行中のデバッグ戦闘は、通常終了時に最後の敵フェーズを書き出す。
         window=b.h.window_for(process)
         ctypes.windll.user32.PostThreadMessageW(window[1],0x0012,0,0)
         assert process.wait(timeout=15)==0

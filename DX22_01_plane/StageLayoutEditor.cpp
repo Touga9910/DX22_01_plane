@@ -305,7 +305,7 @@ StageLayoutEditor::Json StageLayoutEditor::Inspect(const Json& value, const std:
                     closestGap = (std::min)(closestGap, gap);
                     if (gap <= 0) report["errors"].push_back(prefix + "他の敵球と重なっています。");
                     if (gap > 0 && gap <= 8) ++chains;
-                    // Geometric proxy only: same forward ray from the starting position.
+                    // 幾何学的な代用判定のみ。開始位置から同じ前方向のレイを使う。
                     float bDistance = std::hypot(b.position.x, b.position.z);
                     if (playerDistance > 0 && bDistance > 0 && a.position.x * b.position.x + a.position.z * b.position.z > 0 &&
                         std::abs(a.position.x * b.position.z - a.position.z * b.position.x) / (std::max)(playerDistance, bDistance) < (std::min)(r, b.enemyData.status.radius)) ++lines;
@@ -423,7 +423,7 @@ void StageLayoutEditor::Save(const std::filesystem::path& path, const std::vecto
     auto temporary = path; temporary += L".editor.tmp";
     { std::ofstream file(temporary, std::ios::binary | std::ios::trunc); file << output; file.close(); if (!file) throw std::runtime_error("書き込みに失敗しました。"); }
     auto backup = path; backup += L".editor.bak";
-    // ReplaceFile keeps the prior file as a backup and never exposes partial JSON.
+    // ReplaceFileは以前のファイルをバックアップとして保持し、書き込み途中のJSONを公開しない。
     if (!ReplaceFileW(path.c_str(), temporary.c_str(), backup.c_str(), 0, nullptr, nullptr))
         throw std::runtime_error("ステージファイルを更新できませんでした。");
     sourceBytes = output;

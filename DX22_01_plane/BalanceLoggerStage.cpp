@@ -1,4 +1,4 @@
-#include "BalanceLogger.h"
+﻿#include "BalanceLogger.h"
 #include "BalanceLoggerTelemetryJson.h"
 #include <algorithm>
 #include <utility>
@@ -32,9 +32,9 @@ void BalanceLogger::BeginStage(
 			0);
 	}
 
-	// Latest-shot MCP data belongs to the previous battle until the next
-	// battle begins. Clear it here so a restarted battle cannot expose stale
-	// Pierce or physics telemetry before its first shot.
+	// 最新ショットの MCP データは、次の戦闘が始まるまでは前の戦闘に属する.
+	// 再開始した戦闘で最初のショット前に古い貫通や物理の計測情報が.
+	// 公開されないよう、ここで消去する.
 	m_ShotPhysicsTelemetry.Reset();
 	m_PierceAttackTelemetry.Reset();
 	m_LatestShotPhysicsTelemetry = json(nullptr);

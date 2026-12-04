@@ -1,22 +1,22 @@
-#pragma once
+ï»¿#pragma once
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <string_view>
 
-// UŒ‚—ÍE–hŒä—Í‚Ö‰ÁZ‚·‚éó‘ÔŒø‰Ê‚Ìí—Ş‚ğ•\‚·
-// •\¦‚âƒ{[ƒ‹í•Ê‚É‚ÍˆË‘¶‚¹‚¸A“G‚²‚Æ‚Ìó‘ÔŒø‰Ê‚È‚Ç‚©‚ç‹¤’Ê—˜—p
+// æ”»æ’ƒåŠ›ãƒ»é˜²å¾¡åŠ›ã¸åŠ ç®—ã™ã‚‹çŠ¶æ…‹åŠ¹æœã®ç¨®é¡ã‚’è¡¨ã™
+// è¡¨ç¤ºã‚„ãƒœãƒ¼ãƒ«ç¨®åˆ¥ã«ã¯ä¾å­˜ã›ãšã€æ•µã”ã¨ã®çŠ¶æ…‹åŠ¹æœãªã©ã‹ã‚‰å…±é€šåˆ©ç”¨
 enum class StatusEffectType
 {
-	AttackUp,		// UŒ‚—Í‚ğ‘‰Á
-	AttackDown,		// UŒ‚—Í‚ğŒ¸­
-	DefenseUp,		// –hŒä—Í‚ğ‘‰Á
-	DefenseDown,	// –hŒä—Í‚ğŒ¸­
-	Count,			// StatusEffectType‚Ì—v‘f”
+	AttackUp,		// æ”»æ’ƒåŠ›ã‚’å¢—åŠ 
+	AttackDown,		// æ”»æ’ƒåŠ›ã‚’æ¸›å°‘
+	DefenseUp,		// é˜²å¾¡åŠ›ã‚’å¢—åŠ 
+	DefenseDown,	// é˜²å¾¡åŠ›ã‚’æ¸›å°‘
+	Count,			// StatusEffectTypeã®è¦ç´ æ•°
 };
 
-// ÀÛ‚Éˆ—‘ÎÛ‚Æ‚·‚éó‘ÔŒø‰Êí•Ê‚Ìˆê——
+// å®Ÿéš›ã«å‡¦ç†å¯¾è±¡ã¨ã™ã‚‹çŠ¶æ…‹åŠ¹æœç¨®åˆ¥ã®ä¸€è¦§
 inline constexpr std::array<StatusEffectType, 4> AllStatusEffectTypes = {
 	StatusEffectType::AttackUp,
 	StatusEffectType::AttackDown,
@@ -24,10 +24,10 @@ inline constexpr std::array<StatusEffectType, 4> AllStatusEffectTypes = {
 	StatusEffectType::DefenseDown,
 };
 
-// StatusEffectType‚ğ•Û‘¶EJSON—p‚Ì•¶š—ñ‚Ö•ÏŠ·
-// –¢’è‹`‚Ì’l‚ª“n‚³‚ê‚½ê‡‚Í"unknown"‚ğ•Ô‚·
+// StatusEffectTypeã‚’ä¿å­˜ãƒ»JSONç”¨ã®æ–‡å­—åˆ—ã¸å¤‰æ›
+// æœªå®šç¾©ã®å€¤ãŒæ¸¡ã•ã‚ŒãŸå ´åˆã¯"unknown"ã‚’è¿”ã™
 /// <summary>
-/// ó‘ÔŒø‰Ê‚Ìí•Ê‚ğ•Û‘¶—p‚Ì•¶š—ñ‚É•ÏŠ·‚·‚éB
+/// çŠ¶æ…‹åŠ¹æœã®ç¨®åˆ¥ã‚’ä¿å­˜ç”¨ã®æ–‡å­—åˆ—ã«å¤‰æ›ã™ã‚‹ã€‚
 /// </summary>
 inline constexpr const char* ToString(StatusEffectType type)
 {
@@ -41,10 +41,10 @@ inline constexpr const char* ToString(StatusEffectType type)
 	}
 }
 
-// •¶š—ñ‚©‚çStatusEffectType‚ğ•œŒ³
-// ‘Î‰‚·‚é•¶š—ñ‚ğæ“¾‚Å‚«‚½ê‡‚Íresult‚Öİ’è‚µ‚Ätrue‚ğ•Ô‚µA–¢‘Î‰‚Ìê‡‚Ífalse‚ğ•Ô‚·
+// æ–‡å­—åˆ—ã‹ã‚‰StatusEffectTypeã‚’å¾©å…ƒ
+// å¯¾å¿œã™ã‚‹æ–‡å­—åˆ—ã‚’å–å¾—ã§ããŸå ´åˆã¯resultã¸è¨­å®šã—ã¦trueã‚’è¿”ã—ã€æœªå¯¾å¿œã®å ´åˆã¯falseã‚’è¿”ã™
 /// <summary>
-/// •Û‘¶—p‚Ì•¶š—ñ‚É‘Î‰‚·‚éó‘ÔŒø‰Ê‚Ìí•Ê‚ª‚ ‚ê‚Îæ“¾‚·‚éB
+/// ä¿å­˜ç”¨ã®æ–‡å­—åˆ—ã«å¯¾å¿œã™ã‚‹çŠ¶æ…‹åŠ¹æœã®ç¨®åˆ¥ãŒã‚ã‚Œã°å–å¾—ã™ã‚‹ã€‚
 /// </summary>
 inline bool TryParseStatusEffectType(std::string_view value, StatusEffectType& result)
 {
@@ -59,39 +59,39 @@ inline bool TryParseStatusEffectType(std::string_view value, StatusEffectType& r
 	return false;
 }
 
-// UŒ‚—Í‚Ö‰e‹¿‚·‚éó‘ÔŒø‰Ê‚Ìê‡‚Ítrue‚ğ•Ô‚·
+// æ”»æ’ƒåŠ›ã¸å½±éŸ¿ã™ã‚‹çŠ¶æ…‹åŠ¹æœã®å ´åˆã¯trueã‚’è¿”ã™
 /// <summary>
-/// ó‘ÔŒø‰Ê‚ªUŒ‚—Í‚ğ•Ï‰»‚³‚¹‚é‚à‚Ì‚©‚ğ”»’è‚·‚éB
+/// çŠ¶æ…‹åŠ¹æœãŒæ”»æ’ƒåŠ›ã‚’å¤‰åŒ–ã•ã›ã‚‹ã‚‚ã®ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 /// </summary>
 inline constexpr bool IsAttackStatusEffect(StatusEffectType type)
 {
 	return type == StatusEffectType::AttackUp || type == StatusEffectType::AttackDown;
 }
 
-// ”\—Í’l‚ğã¸‚³‚¹‚éó‘ÔŒø‰Ê‚Ìê‡‚Ítrue‚ğ•Ô‚·
+// èƒ½åŠ›å€¤ã‚’ä¸Šæ˜‡ã•ã›ã‚‹çŠ¶æ…‹åŠ¹æœã®å ´åˆã¯trueã‚’è¿”ã™
 /// <summary>
-/// ó‘ÔŒø‰Ê‚ªUŒ‚—Í‚Ü‚½‚Í–hŒä—Í‚ğã‚°‚é‚à‚Ì‚©‚ğ”»’è‚·‚éB
+/// çŠ¶æ…‹åŠ¹æœãŒæ”»æ’ƒåŠ›ã¾ãŸã¯é˜²å¾¡åŠ›ã‚’ä¸Šã’ã‚‹ã‚‚ã®ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 /// </summary>
 inline constexpr bool IsPositiveStatusEffect(StatusEffectType type)
 {
 	return type == StatusEffectType::AttackUp || type == StatusEffectType::DefenseUp;
 }
 
-// ó‘ÔŒø‰Êí•Ê‚²‚Æ‚ÌŒø‰Ê—Ê‚ğ‚Ü‚Æ‚ß‚Ä•Û
-// Œø‰Ê—Ê0‚ÍA‚»‚Ìó‘ÔŒø‰Ê‚ª•t—^‚³‚ê‚Ä‚¢‚È‚¢‚±‚Æ‚ğ•\‚·
+// çŠ¶æ…‹åŠ¹æœç¨®åˆ¥ã”ã¨ã®åŠ¹æœé‡ã‚’ã¾ã¨ã‚ã¦ä¿æŒ
+// åŠ¹æœé‡0ã¯ã€ãã®çŠ¶æ…‹åŠ¹æœãŒä»˜ä¸ã•ã‚Œã¦ã„ãªã„ã“ã¨ã‚’è¡¨ã™
 class StatusEffectCollection
 {
 public:
-	static constexpr int MaxMagnitude = 999;	// 1í—Ş‚Ìó‘ÔŒø‰Ê‚ª•Û‚Å‚«‚éÅ‘åŒø‰Ê—Ê
+	static constexpr int MaxMagnitude = 999;	// 1ç¨®é¡ã®çŠ¶æ…‹åŠ¹æœãŒä¿æŒã§ãã‚‹æœ€å¤§åŠ¹æœé‡
 
 	// -------------------------
-	// ó‘ÔŒø‰Ê‚Ì•ÏX
+	// çŠ¶æ…‹åŠ¹æœã®å¤‰æ›´
 	// -------------------------
 
-	// w’è‚µ‚½ó‘ÔŒø‰Ê‚ÌŒø‰Ê—Ê‚ğ0`MaxMagnitude‚Ì”ÍˆÍ‚Åİ’è
-	// type‚ª”z—ñ”ÍˆÍŠO‚Ìê‡‚Í‰½‚à•ÏX‚µ‚È‚¢
+	// æŒ‡å®šã—ãŸçŠ¶æ…‹åŠ¹æœã®åŠ¹æœé‡ã‚’0ï½MaxMagnitudeã®ç¯„å›²ã§è¨­å®š
+	// typeãŒé…åˆ—ç¯„å›²å¤–ã®å ´åˆã¯ä½•ã‚‚å¤‰æ›´ã—ãªã„
 	/// <summary>
-	/// w’è‚µ‚½ó‘ÔŒø‰Ê‚Ì‹­‚³‚ğ‹–—e”ÍˆÍ“à‚Éû‚ß‚Ä•Û‘¶‚·‚éB
+	/// æŒ‡å®šã—ãŸçŠ¶æ…‹åŠ¹æœã®å¼·ã•ã‚’è¨±å®¹ç¯„å›²å†…ã«åã‚ã¦ä¿å­˜ã™ã‚‹ã€‚
 	/// </summary>
 	void Set(StatusEffectType type, int magnitude)
 	{
@@ -101,22 +101,22 @@ public:
 	}
 
 	/// <summary>
-	/// w’è‚µ‚½í—Ş‚Ìó‘ÔŒø‰Ê‚ğ‰ğœ‚·‚éB
+	/// æŒ‡å®šã—ãŸç¨®é¡ã®çŠ¶æ…‹åŠ¹æœã‚’è§£é™¤ã™ã‚‹ã€‚
 	/// </summary>
-	void Remove(StatusEffectType type) { Set(type, 0); }	// w’è‚µ‚½ó‘ÔŒø‰Ê‚ğ‰ğœ
+	void Remove(StatusEffectType type) { Set(type, 0); }	// æŒ‡å®šã—ãŸçŠ¶æ…‹åŠ¹æœã‚’è§£é™¤
 	/// <summary>
-	/// “o˜^‚³‚ê‚Ä‚¢‚é‚·‚×‚Ä‚Ìó‘ÔŒø‰Ê‚ğ‰ğœ‚·‚éB
+	/// ç™»éŒ²ã•ã‚Œã¦ã„ã‚‹ã™ã¹ã¦ã®çŠ¶æ…‹åŠ¹æœã‚’è§£é™¤ã™ã‚‹ã€‚
 	/// </summary>
-	void Clear() { m_Magnitudes.fill(0); }					// ‚·‚×‚Ä‚Ìó‘ÔŒø‰Ê‚ğ‰ğœ
+	void Clear() { m_Magnitudes.fill(0); }					// ã™ã¹ã¦ã®çŠ¶æ…‹åŠ¹æœã‚’è§£é™¤
 
 	// -------------------------
-	// ó‘ÔŒø‰Ê‚Ìæ“¾
+	// çŠ¶æ…‹åŠ¹æœã®å–å¾—
 	// -------------------------
 
-	// w’è‚µ‚½ó‘ÔŒø‰Ê‚ÌŒø‰Ê—Ê‚ğ•Ô‚·
-	// type‚ª”z—ñ”ÍˆÍŠO‚Ìê‡‚Í0‚ğ•Ô‚·
+	// æŒ‡å®šã—ãŸçŠ¶æ…‹åŠ¹æœã®åŠ¹æœé‡ã‚’è¿”ã™
+	// typeãŒé…åˆ—ç¯„å›²å¤–ã®å ´åˆã¯0ã‚’è¿”ã™
 	/// <summary>
-	/// w’è‚µ‚½ó‘ÔŒø‰Ê‚Ì‹­‚³‚ğ•Ô‚·B
+	/// æŒ‡å®šã—ãŸçŠ¶æ…‹åŠ¹æœã®å¼·ã•ã‚’è¿”ã™ã€‚
 	/// </summary>
 	int GetMagnitude(StatusEffectType type) const
 	{
@@ -125,13 +125,13 @@ public:
 	}
 
 	/// <summary>
-	/// w’è‚µ‚½ó‘ÔŒø‰Ê‚ª—LŒø‚©‚ğ”»’è‚·‚éB
+	/// æŒ‡å®šã—ãŸçŠ¶æ…‹åŠ¹æœãŒæœ‰åŠ¹ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
-	bool Has(StatusEffectType type) const { return GetMagnitude(type) > 0; }	// w’è‚µ‚½ó‘ÔŒø‰Ê‚ª—LŒø‚È‚çtrue‚ğ•Ô‚·
+	bool Has(StatusEffectType type) const { return GetMagnitude(type) > 0; }	// æŒ‡å®šã—ãŸçŠ¶æ…‹åŠ¹æœãŒæœ‰åŠ¹ãªã‚‰trueã‚’è¿”ã™
 
-	// AttackUp‚©‚çAttackDown‚ğ·‚µˆø‚¢‚½UŒ‚—Í•â³’l‚ğ•Ô‚·
+	// AttackUpã‹ã‚‰AttackDownã‚’å·®ã—å¼•ã„ãŸæ”»æ’ƒåŠ›è£œæ­£å€¤ã‚’è¿”ã™
 	/// <summary>
-	/// UŒ‚—Íã¸‚ÆUŒ‚—Í’á‰º‚©‚çUŒ‚—Í•â³’l‚ğ‹‚ß‚éB
+	/// æ”»æ’ƒåŠ›ä¸Šæ˜‡ã¨æ”»æ’ƒåŠ›ä½ä¸‹ã‹ã‚‰æ”»æ’ƒåŠ›è£œæ­£å€¤ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	int GetAttackModifier() const
 	{
@@ -139,9 +139,9 @@ public:
 			GetMagnitude(StatusEffectType::AttackDown);
 	}
 
-	// DefenseUp‚©‚çDefenseDown‚ğ·‚µˆø‚¢‚½–hŒä—Í•â³’l‚ğ•Ô‚·
+	// DefenseUpã‹ã‚‰DefenseDownã‚’å·®ã—å¼•ã„ãŸé˜²å¾¡åŠ›è£œæ­£å€¤ã‚’è¿”ã™
 	/// <summary>
-	/// –hŒä—Íã¸‚Æ–hŒä—Í’á‰º‚©‚ç–hŒä—Í•â³’l‚ğ‹‚ß‚éB
+	/// é˜²å¾¡åŠ›ä¸Šæ˜‡ã¨é˜²å¾¡åŠ›ä½ä¸‹ã‹ã‚‰é˜²å¾¡åŠ›è£œæ­£å€¤ã‚’æ±‚ã‚ã‚‹ã€‚
 	/// </summary>
 	int GetDefenseModifier() const
 	{
@@ -149,9 +149,9 @@ public:
 			GetMagnitude(StatusEffectType::DefenseDown);
 	}
 
-	// Œø‰Ê—Ê‚ª1ˆÈã‚Ìó‘ÔŒø‰Ê‚ª‰½í—Ş‚ ‚é‚©•Ô‚·
+	// åŠ¹æœé‡ãŒ1ä»¥ä¸Šã®çŠ¶æ…‹åŠ¹æœãŒä½•ç¨®é¡ã‚ã‚‹ã‹è¿”ã™
 	/// <summary>
-	/// Œ»İ—LŒø‚Èó‘ÔŒø‰Ê‚Ìí—Ş”‚ğ•Ô‚·B
+	/// ç¾åœ¨æœ‰åŠ¹ãªçŠ¶æ…‹åŠ¹æœã®ç¨®é¡æ•°ã‚’è¿”ã™ã€‚
 	/// </summary>
 	int GetActiveCount() const
 	{
@@ -161,14 +161,14 @@ public:
 	}
 
 	/// <summary>
-	/// —LŒø‚Èó‘ÔŒø‰Ê‚ªˆê‚Â‚à‚È‚¢‚©‚ğ”»’è‚·‚éB
+	/// æœ‰åŠ¹ãªçŠ¶æ…‹åŠ¹æœãŒä¸€ã¤ã‚‚ãªã„ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
 	/// </summary>
-	bool Empty() const { return GetActiveCount() == 0; }	// —LŒø‚Èó‘ÔŒø‰Ê‚ª1‚Â‚à‚È‚¯‚ê‚Îtrue‚ğ•Ô‚·
+	bool Empty() const { return GetActiveCount() == 0; }	// æœ‰åŠ¹ãªçŠ¶æ…‹åŠ¹æœãŒ1ã¤ã‚‚ãªã‘ã‚Œã°trueã‚’è¿”ã™
 
 private:
 	// -------------------------
-	// ƒƒ“ƒo[•Ï”
+	// ãƒ¡ãƒ³ãƒãƒ¼å¤‰æ•°
 	// -------------------------
 
-	std::array<int, static_cast<std::size_t>(StatusEffectType::Count)> m_Magnitudes{};	// ó‘ÔŒø‰Êí•Ê‚²‚Æ‚ÌŒ»İŒø‰Ê—Ê
+	std::array<int, static_cast<std::size_t>(StatusEffectType::Count)> m_Magnitudes{};	// çŠ¶æ…‹åŠ¹æœç¨®åˆ¥ã”ã¨ã®ç¾åœ¨åŠ¹æœé‡
 };

@@ -18,7 +18,7 @@ int main()
         assert(!cancelled.Active() && !cancelled.IsPreviewing() && cancelled.Alpha() == 0);
         assert(!cancelled.CancelPreview() && !cancelled.Advance(.1));
         int sceneChanges = 0;
-        // Cancellation preserves the timing and never cancels a real transition.
+        // キャンセルしてもタイミングを保持し、実際の遷移は取り消さない.
         assert(cancelled.Request([&] { ++sceneChanges; }));
         assert(!cancelled.CancelPreview());
         cancelled.Advance(.1); assert(std::abs(cancelled.Alpha() - .5f) < .001f);
@@ -32,7 +32,7 @@ int main()
     int customCommits = 0;
     custom.Request([&] { ++customCommits; });
     custom.Advance(.1); assert(std::abs(custom.Alpha() - .5f) < .001f);
-    custom.Configure({0,0,0}); // Active transitions retain their starting timing.
+    custom.Configure({0,0,0}); // 進行中の遷移は、開始時のタイミングを保持する.
     custom.Advance(.1); assert(custom.GetPhase() == SceneTransition::Phase::Black);
     custom.Advance(.1); custom.Advance(.1); assert(customCommits == 0 && custom.Alpha() == 1);
     custom.Advance(.1); assert(customCommits == 1 && custom.Alpha() == 1);
@@ -57,7 +57,7 @@ int main()
     assert(preview.RequestPreview({0,0,0}));
     for (int i = 0; i < 3; ++i) preview.Advance(0);
     assert(!preview.Active() && preview.Alpha() == 0);
-    assert(preview.RequestPreview({.2f,.3f,.4f})); // Can replay after completion.
+    assert(preview.RequestPreview({.2f,.3f,.4f})); // 完了後に再生し直せる.
     preview.Reset();
     SceneTransition transition;
     assert(!transition.Active() && transition.Alpha() == 0 && !transition.Advance(.016));
@@ -71,7 +71,7 @@ int main()
         assert(transition.Alpha() >= alpha && transition.Alpha() <= 1 && commits == 0);
         alpha = transition.Alpha();
     }
-    // Hold a fully black screen before destroying the old scene or fading in.
+    // 古いシーンを破棄したりフェードインしたりする前に、完全な黒画面を保持する.
     assert(transition.Alpha() == 1 && commits == 0);
     for (int i = 0; i < 4; ++i)
     {

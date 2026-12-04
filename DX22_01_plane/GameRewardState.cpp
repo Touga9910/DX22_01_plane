@@ -1,4 +1,4 @@
-#include "GameRewardState.h"
+﻿#include "GameRewardState.h"
 
 #include <utility>
 
@@ -181,12 +181,12 @@ void GameRewardState::MarkChosen(
 	int rewardBallIndex,
 	std::string message)
 {
-	// A committed external choice can replace the selected reward and its target.
+	// 確定した外部の選択によって、選択済み報酬とその対象を置き換えられる.
 	m_ConfirmationRequested = false;
 	m_SelectedRewardIndex = rewardIndex;
 	m_SelectedRewardBallIndex = rewardBallIndex;
 	m_Message = std::move(message);
-    // Buying a ball must preserve a bonus already received earlier.
+    // 球を購入しても、それ以前に受領したボーナスは保持しなければならない.
     if (rewardIndex != 0) m_Chosen = true;
     if (rewardIndex == 0)
     {

@@ -19,7 +19,7 @@ def choose(evaluation, condition):
         for choice in choices:
             bonuses[choice['offer_index']].add(choice['score_breakdown']['stop_shield'])
         assert all(len(values)==1 for values in bonuses.values()), 'Cannot infer exact reranking for aim-dependent shields'
-        # Constant shift within an offer keeps its best candidate in this pool.
+        # 候補内で一定量ずらしても、この集合内で最良の候補は維持される。
         return max(choices, key=lambda c:(c['score']-c['score_breakdown']['stop_shield'],
                                         -c['offer_index'], -int(c['candidate_id'].split(':')[-1])))
     if condition == 'restrict_guard':

@@ -1,6 +1,6 @@
 #include "common.hlsl"
 
-// This input exactly matches Shader.cpp's VERTEX_3D input layout.
+// この入力は Shader.cpp の VERTEX_3D 入力レイアウトと完全に一致する。
 struct BILLIARD_VS_IN
 {
     float3 pos : POSITION0;
@@ -9,8 +9,8 @@ struct BILLIARD_VS_IN
     float2 tex : TEXCOORD0;
 };
 
-// Same base lighting as litTextureVS.hlsl, with world geometry supplied
-// to the pixel shader for reflections. No camera-facing geometry or rotation.
+// litTextureVS.hlsl と同じ基本照明を使用し、反射の計算に必要なワールド空間の形状情報を
+// ピクセルシェーダーへ渡す。カメラに正対する形状や回転は使用しない。
 struct BILLIARD_PS_IN
 {
     float4 pos : SV_POSITION;

@@ -119,7 +119,7 @@ std::vector<DebugRunPresetComparisonRow> CompareDebugRunPresets(
         const auto key = "deck/" + std::to_string(i);
         const auto label = "デッキ #" + std::to_string(i + 1);
         row(key, label, a ? ballName(*a) : "なし（追加）", b ? ballName(*b) : "なし（削除）");
-        // Same ball type: expose every changed saved performance/upgrade parameter.
+        // 同じ球種について、保存済みの性能・強化パラメーターの変更点を全て表示する。
         if (a && b && a->definitionId == b->definitionId)
         {
             const auto left = ballJson(*a).flatten(), right = ballJson(*b).flatten();

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "TableGeometry.h"
 
@@ -6,12 +6,12 @@
 #include <cmath>
 #include <limits>
 
-// �|�P�b�g�֓������{�[�����t�B�[���h���֖߂��ۂ̈ʒu�v�Z���܂Ƃ߂�
+// ポケットへ入ったボールをフィールド内へ戻す際の位置計算をまとめる
 namespace PocketReturnRules
 {
-    // entryPosition����XZ���ʏ�ōł��߂��|�P�b�g���S���W��Ԃ�
+    // entryPositionからXZ平面上で最も近いポケット中心座標を返す
     /// <summary>
-    /// �����ʒu��XZ���ʏ�ōł��߂��|�P�b�g�̒��S��T���B
+    /// 落球位置にXZ平面上で最も近いポケットの中心を探す。
     /// </summary>
     inline DirectX::SimpleMath::Vector3 ClosestPocketCenter(
         const DirectX::SimpleMath::Vector3& entryPosition)
@@ -33,10 +33,10 @@ namespace PocketReturnRules
         return closest;
     }
 
-    // �Ŋ��̃|�P�b�g���S����e�[�u��������������XZ�����̒P�ʃx�N�g����Ԃ�
-    // ���������߂��Ȃ��ꍇ��-Z������Ԃ�
+    // 最寄りのポケット中心からテーブル中央側を向くXZ方向の単位ベクトルを返す
+    // 長さを求められない場合は-Z方向を返す
     /// <summary>
-    /// �Ŋ��̃|�P�b�g����Ֆʒ����֌����������̒P�ʃx�N�g�������߂�B
+    /// 最寄りのポケットから盤面中央へ向かう水平の単位ベクトルを求める。
     /// </summary>
     inline DirectX::SimpleMath::Vector3 InwardDirection(
         const DirectX::SimpleMath::Vector3& entryPosition)
@@ -55,10 +55,10 @@ namespace PocketReturnRules
             -pocketCenter.z / length);
     }
 
-    // �Ŋ��|�P�b�g���S����e�[�u��������inwardDistance�����ړ��������A���W��Ԃ�
-    // inwardDistance�����̏ꍇ��0�Ƃ��Ĉ����AY���W��FIELD_HEIGHT���g�p����
+    // 最寄りポケット中心からテーブル内側へinwardDistanceだけ移動した復帰座標を返す
+    // inwardDistanceが負の場合は0として扱い、Y座標はFIELD_HEIGHTを使用する
     /// <summary>
-    /// �|�P�b�g���S����w�苗�����������ɐi�߂��ʒu���A������̕��A���ɂ���B
+    /// ポケット中心から指定距離だけ内側に進めた位置を、落球後の復帰候補にする。
     /// </summary>
     inline DirectX::SimpleMath::Vector3 ReturnAnchor(
         const DirectX::SimpleMath::Vector3& entryPosition,

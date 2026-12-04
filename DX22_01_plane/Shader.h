@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include	<wrl/client.h>
 #include	<string>
 #include	<d3d11.h>
@@ -6,11 +6,11 @@
 using Microsoft::WRL::ComPtr;
 
 //-----------------------------------------------------------------------------
-// Shader wrapper
+// シェーダーのラッパー
 //-----------------------------------------------------------------------------
 class Shader{
 public:
-	// Keep the original ABI for existing render components and incremental builds.
+	// 既存の描画コンポーネントと増分ビルドのために、元のABIを維持する。
 	void Create(std::string vs, std::string ps);
 	bool CreateChecked(const std::string& vs, const std::string& ps);
 	void SetGPU();

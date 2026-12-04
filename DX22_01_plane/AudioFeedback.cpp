@@ -1,4 +1,4 @@
-#include "AudioFeedback.h"
+﻿#include "AudioFeedback.h"
 
 #include "GameEvent.h"
 #include "AxisFinisherPresentation.h"
@@ -226,7 +226,7 @@ void AudioFeedback::OnShotFired(const ShotFiredEvent&, float launchSpeed)
 	m_LastCollisionEpisodeId = 0;
 	m_DefeatsThisShot = 0;
 	m_PlayerPocketPlayed = false;
-	// Legacy reset-only callers have no launch fact. Do not invent a strike.
+	// リセットだけを行う旧来の呼び出し元には発射の事実がない。打撃を捏造しない.
 	const float speed = CombatAudioRules::SanitizeSpeed(launchSpeed);
 	if (speed > 0.0f)
 	{
@@ -341,7 +341,7 @@ void AudioFeedback::OnPocketFeedback(const PocketFeedbackEvent& event)
 		}
 		++m_DefeatsThisShot;
 	}
-	// Physical fall only. Do not request an additional hurt/block cue here.
+	// 物理的な落下だけを扱う。ここで追加の被ダメージ音や防御音を要求しない.
 	Request({ CombatSeCategory::PocketDrop,
 		event.finisher ? CollisionPresentationRules::Strength::Strong
 			: CollisionPresentationRules::Strength::Medium,
@@ -674,8 +674,8 @@ void AudioFeedback::Request(const PlayRequest& request)
 		slot = FindAvailableVoice(request.category);
 		if (slot == nullptr && request.preserveImportantEvent)
 		{
-			// A new shot may resolve before the previous clip's tail ends.
-			// Reuse only this category, without allocating another voice.
+			// 前のクリップの余韻が終わる前に、新しいショットが決着することがある.
+			// 別のボイスを確保せず、この分類のものだけを再利用する.
 			for (VoiceSlot& candidate : m_Voices)
 			{
 				if (candidate.category == request.category && candidate.active &&

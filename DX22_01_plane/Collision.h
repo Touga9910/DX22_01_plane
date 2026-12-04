@@ -1,5 +1,5 @@
-//================================
-// Õ“Ë”»’è‚Ég‚¤Œ^‚ÆŠÖ”‚ÌéŒ¾iƒo[ƒWƒ‡ƒ“1.0j
+ï»¿//================================
+// è¡çªåˆ¤å®šã«ä½¿ã†å‹ã¨é–¢æ•°ã®å®£è¨€ï¼ˆãƒãƒ¼ã‚¸ãƒ§ãƒ³1.0ï¼‰
 //================================
 #pragma once
 
@@ -7,58 +7,58 @@
 
 namespace Collision
 {
-	// ƒ‰ƒCƒ“i–³ŒÀ‚Ì’·‚³‚Ìüj
+	// ãƒ©ã‚¤ãƒ³ï¼ˆç„¡é™ã®é•·ã•ã®ç·šï¼‰
 	struct Line {
-		DirectX::SimpleMath::Vector3 point; // ’Ê‰ß’n“_
-		DirectX::SimpleMath::Vector3 vec; // ü‚Ì•ûŒüƒxƒNƒgƒ‹
+		DirectX::SimpleMath::Vector3 point; // é€šéåœ°ç‚¹
+		DirectX::SimpleMath::Vector3 vec; // ç·šã®æ–¹å‘ãƒ™ã‚¯ãƒˆãƒ«
 	};
 
-	// ƒvƒŒ[ƒ“(–³ŒÀ‚ÌL‚³‚Ì•½–Ê)
+	// ãƒ—ãƒ¬ãƒ¼ãƒ³(ç„¡é™ã®åºƒã•ã®å¹³é¢)
 	struct Plane {
-		DirectX::SimpleMath::Vector3 point; // •½–Êã‚Ì1“_
-		DirectX::SimpleMath::Vector3 normal; // •½–Ê‚Ì–@üƒxƒNƒgƒ‹
+		DirectX::SimpleMath::Vector3 point; // å¹³é¢ä¸Šã®1ç‚¹
+		DirectX::SimpleMath::Vector3 normal; // å¹³é¢ã®æ³•ç·šãƒ™ã‚¯ãƒˆãƒ«
 	};
 
-	// ƒZƒOƒƒ“ƒgi—LŒÀ‚Ì’·‚³‚Ìü•ªj
+	// ã‚»ã‚°ãƒ¡ãƒ³ãƒˆï¼ˆæœ‰é™ã®é•·ã•ã®ç·šåˆ†ï¼‰
 	struct Segment {
-		DirectX::SimpleMath::Vector3 start; // n“_
-		DirectX::SimpleMath::Vector3 end; // I“_
+		DirectX::SimpleMath::Vector3 start; // å§‹ç‚¹
+		DirectX::SimpleMath::Vector3 end; // çµ‚ç‚¹
 	};
 
-	// OŠpŒ`ƒ|ƒŠƒSƒ“i—LŒÀ‚ÌL‚³‚Ì•½–Êj
+	// ä¸‰è§’å½¢ãƒãƒªã‚´ãƒ³ï¼ˆæœ‰é™ã®åºƒã•ã®å¹³é¢ï¼‰
 	struct Polygon {
-		const DirectX::SimpleMath::Vector3 p0; //’¸“_0
-		const DirectX::SimpleMath::Vector3 p1; //’¸“_1
-		const DirectX::SimpleMath::Vector3 p2; //’¸“_2
+		const DirectX::SimpleMath::Vector3 p0; //é ‚ç‚¹0
+		const DirectX::SimpleMath::Vector3 p1; //é ‚ç‚¹1
+		const DirectX::SimpleMath::Vector3 p2; //é ‚ç‚¹2
 	};
 
-	// ‹…‘Ì
+	// çƒä½“
 	struct Sphere {
-		DirectX::SimpleMath::Vector3 center; //’†S
-		float radius; // ”¼Œa
+		DirectX::SimpleMath::Vector3 center; //ä¸­å¿ƒ
+		float radius; // åŠå¾„
 	};
 
-	// ²•½s‹«ŠEƒ{ƒbƒNƒX‚Ì’è‹`
+	// è»¸å¹³è¡Œå¢ƒç•Œãƒœãƒƒã‚¯ã‚¹ã®å®šç¾©
 	struct AABB {
 		DirectX::SimpleMath::Vector3 min;
 		DirectX::SimpleMath::Vector3 max;
 	};
 
-	//“–‚½‚è”»’è
-	bool CheckHit(const Line& line, const Plane& plane); //ü(–³ŒÀ‚Ì’·‚³)‚Æ•½–Ê(–³ŒÀ‚Ì‘å‚«‚³)
-	bool CheckHit(const Segment& segment, const Plane& plane); //ü•ª‚Æ•½–Ê(–³ŒÀ‚Ì‘å‚«‚³)
-	bool CheckHit(const Line& line, const Polygon& polygon); //ü(–³ŒÀ‚Ì’·‚³)‚Æƒ|ƒŠƒSƒ“
-	bool CheckHit(const Line& line, const Polygon& polygon, DirectX::SimpleMath::Vector3& contact); //“¯ã
-	bool CheckHit(const Segment& segment, const Polygon& polygon); //ü•ª‚Æƒ|ƒŠƒSƒ“
-	bool CheckHit(const Segment& segment, const Polygon& polygon, DirectX::SimpleMath::Vector3& contact); //“¯ã
-	bool CheckHit(const Sphere& sphere, const Plane& plane); //‹…‘Ì‚Æ•½–Ê(–³ŒÀ‚Ì‘å‚«‚³)
-	bool CheckHit(const Sphere& sphere, const Polygon& polygon); //‹…‘Ì‚Æƒ|ƒŠƒSƒ“
-	bool CheckHit(const Sphere& sphere, const Polygon& polygon, DirectX::SimpleMath::Vector3& contact); //“¯ã
-	bool CheckHit(Sphere sphere1, Sphere sphere2); //‹…‘Ì‚Æ‹…‘Ì
-	bool CheckHit(Sphere sphere1, Sphere sphere2, DirectX::SimpleMath::Vector3& contact); //“¯ã
-	bool CheckHit(AABB p1, AABB p2); // AABB‚ÆAABB
+	//å½“ãŸã‚Šåˆ¤å®š
+	bool CheckHit(const Line& line, const Plane& plane); //ç·š(ç„¡é™ã®é•·ã•)ã¨å¹³é¢(ç„¡é™ã®å¤§ãã•)
+	bool CheckHit(const Segment& segment, const Plane& plane); //ç·šåˆ†ã¨å¹³é¢(ç„¡é™ã®å¤§ãã•)
+	bool CheckHit(const Line& line, const Polygon& polygon); //ç·š(ç„¡é™ã®é•·ã•)ã¨ãƒãƒªã‚´ãƒ³
+	bool CheckHit(const Line& line, const Polygon& polygon, DirectX::SimpleMath::Vector3& contact); //åŒä¸Š
+	bool CheckHit(const Segment& segment, const Polygon& polygon); //ç·šåˆ†ã¨ãƒãƒªã‚´ãƒ³
+	bool CheckHit(const Segment& segment, const Polygon& polygon, DirectX::SimpleMath::Vector3& contact); //åŒä¸Š
+	bool CheckHit(const Sphere& sphere, const Plane& plane); //çƒä½“ã¨å¹³é¢(ç„¡é™ã®å¤§ãã•)
+	bool CheckHit(const Sphere& sphere, const Polygon& polygon); //çƒä½“ã¨ãƒãƒªã‚´ãƒ³
+	bool CheckHit(const Sphere& sphere, const Polygon& polygon, DirectX::SimpleMath::Vector3& contact); //åŒä¸Š
+	bool CheckHit(Sphere sphere1, Sphere sphere2); //çƒä½“ã¨çƒä½“
+	bool CheckHit(Sphere sphere1, Sphere sphere2, DirectX::SimpleMath::Vector3& contact); //åŒä¸Š
+	bool CheckHit(AABB p1, AABB p2); // AABBã¨AABB
 
-	//“àÏEŠOÏ
+	//å†…ç©ãƒ»å¤–ç©
 	float Dot(const DirectX::SimpleMath::Vector3& v1, const DirectX::SimpleMath::Vector3& v2);
 	DirectX::SimpleMath::Vector3 Cross(const DirectX::SimpleMath::Vector3& v1, const DirectX::SimpleMath::Vector3& v2);
 
@@ -74,7 +74,7 @@ namespace Collision
 	DirectX::SimpleMath::Vector3 ClosestPointOnTriangle(const DirectX::SimpleMath::Vector3& point, const Polygon& polygon);
 	DirectX::SimpleMath::Vector3 GetNormal(const Polygon& polygon);
 
-	//‹…‘Ì‚ğ“–‚½‚Á‚½Œã‚Ì’n“_‚É“®‚©‚·
+	//çƒä½“ã‚’å½“ãŸã£ãŸå¾Œã®åœ°ç‚¹ã«å‹•ã‹ã™
 	DirectX::SimpleMath::Vector3 moveSphere(const Segment& capsule, const float& radius, const Polygon& polygon, const DirectX::SimpleMath::Vector3& contact, float& distance);
 	DirectX::SimpleMath::Vector3 moveSphere(const Sphere& sphere, const Polygon& polygon, const DirectX::SimpleMath::Vector3& contact);
 

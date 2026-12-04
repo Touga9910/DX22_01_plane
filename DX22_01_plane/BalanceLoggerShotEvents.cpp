@@ -22,8 +22,8 @@ ShotEventSummary SummarizeShotEvents(const json& pendingShot)
 	int reflectionValidCount = 0;
 	int reflectionGeneratingCount = 0;
 	int reflectionConsumingCount = 0;
-	// Start grants occur before BeginShot, so they are carried by the context
-	// instead of also being copied into shot_events.
+	// 開始時の付与は BeginShot より前に起きるため、コンテキストで引き継ぎ、
+	// shot_events へ重複してコピーしない。
 	const int reflectionStacksGeneratedOnStart = (std::max)(
 		0, pendingShot["shot_context"].value(
 			"reflection_stacks_generated_on_start", 0));
@@ -72,7 +72,7 @@ ShotEventSummary SummarizeShotEvents(const json& pendingShot)
 		const json details = event.value("details", json::object());
 		if (eventType == "support_cross_axis_generated")
 		{
-			// amount is the actual grant. The global event mirror is not read here.
+			// amount は実際の付与量。ここでは全体イベントの複製を読み取らない。
 			const int granted = (std::max)(0, details.value("amount", 0));
 			const std::string targetAxis = details.value(
 				"target_axis", std::string());

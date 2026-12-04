@@ -1,7 +1,7 @@
-#pragma once
+﻿#pragma once
 
-// One battle's internal progression state. ClearReward and GameOver are
-// intentionally outside this state machine.
+// 一回の戦闘の内部進行状態。ClearReward と GameOver は意図的に
+// この状態機械の対象外にしている.
 enum class BattleState
 {
     Inactive,
@@ -23,9 +23,9 @@ enum class BattleResult
     Defeat,
 };
 
-// An enemy's action is decided before the player shoots and remains fixed
-// until the following enemy phase.  Wait also represents an action that was
-// cancelled after its budget had already been committed.
+// 敵の行動はプレイヤーのショット前に決まり、次の敵フェーズまで
+// 固定される。Wait は、予算を確定済みだった行動が.
+// 取り消された場合も表す.
 enum class EnemyActionType
 {
     Wait,
@@ -40,8 +40,8 @@ enum class EnemyChargeState
     Charging,
 };
 
-// Immutable combat intent captured before HP and defeat cleanup change it.
-// Telemetry consumes this fact; it must not query a defeated enemy's live attack.
+// HP 変化や撃破時の後始末より前に取得する、不変の戦闘意図.
+// 計測にはこの事実を使い、撃破済みの敵の現在の攻撃を問い合わせてはならない.
 struct EnemyDefeatSnapshot
 {
     EnemyActionType plannedAction = EnemyActionType::Wait;
@@ -53,8 +53,8 @@ struct EnemyDefeatSnapshot
     bool stunned = false;
 };
 
-// The damage caller supplies only the gameplay axis.  EnemyBall therefore
-// never needs to know which concrete player/minion component caused it.
+// ダメージの呼び出し側はゲームプレイ上の軸だけを渡す。そのため EnemyBall は、.
+// 原因となったプレイヤーや子球の具体的なコンポーネントを知る必要がない.
 enum class EnemyDamageKind
 {
     Other,

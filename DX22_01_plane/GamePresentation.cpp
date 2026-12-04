@@ -41,8 +41,8 @@ std::unique_ptr<GamePresentation> GamePresentation::Create()
 /// </summary>
 void GamePresentation::Initialize(Game& game)
 {
-	// Upload every combat HUD icon once after the renderer is available. Draw
-	// calls only reuse the cached shader-resource views.
+	// 描画器が使えるようになった後、全ての戦闘 HUD アイコンを一度だけ転送する。
+	// 描画呼び出しでは、キャッシュしたシェーダーリソースビューだけを再利用する。
 	CombatOverlayDrawing::LoadIcons();
 	m_PreviousBattleState = static_cast<int>(game.GetBattleState());
 #if defined(_DEBUG)
@@ -86,8 +86,8 @@ void GamePresentation::Update(Game& game, float deltaSeconds)
 			feedback.targetFollowLifetime > 0.0f &&
 			feedback.targetKey != 0)
 		{
-			// targetKey is only compared with keys produced by the current enemy
-			// list. It is never converted back into a pointer and dereferenced.
+			// targetKey は現在の敵一覧から作ったキーとの比較にだけ使う。
+			// ポインターへ戻して間接参照することはない。
 			const auto target = std::find_if(
 				liveEnemies.begin(),
 				liveEnemies.end(),
@@ -184,7 +184,7 @@ void GamePresentation::Update(Game& game, float deltaSeconds)
 /// </summary>
 void GamePresentation::Draw(Game& game)
 {
-    // Reward artwork owns the screen, including the explanation of its choices.
+    // 選択肢の説明も含め、報酬の画像が画面全体を担当する。
     if (game.IsClearRewardActive()) return;
 #if !defined(_DEBUG)
 	if (game.GetCurrentSceneType() == SceneType::Title)
@@ -254,8 +254,8 @@ void GamePresentation::Draw(Game& game)
 		}
 		return;
 	}
-    // Service screens already explain their own controls. The legacy shooting
-    // hints overlap their money display; an explicitly opened guide still draws.
+    // サービス画面は操作方法を自身で説明する。従来のショット操作のヒントは
+    // 所持金表示と重なるが、明示的に開いたガイドは引き続き描画する。
     if (game.GetCurrentSceneType() == SceneType::Shop ||
         game.GetCurrentSceneType() == SceneType::RestSite)
     {
@@ -375,8 +375,8 @@ void GamePresentation::DrawPierceTraces(Game& game)
                 4.0f * scale);
         }
     }
-    // Preview only the extra high-stock branches, from the exact launch
-    // starts/directions shared by execution and prediction. No target snapping.
+    // 実行と予測で共有する正確な発射開始位置と方向から、高ストック時の
+    // 追加分岐だけをプレビューする。対象への吸着は行わない。
     const auto* selected = game.IsShotPreparationInputEnabled() &&
         (game.GetBattleState() == BattleState::AimingDirection || game.GetBattleState() == BattleState::AimingPower)
         ? game.GetBallOffer(game.GetSelectedBallOfferIndex()) : nullptr;

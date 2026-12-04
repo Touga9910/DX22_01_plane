@@ -58,9 +58,9 @@ struct EnemySpawnData
     // JSONでは省略可能。省略時はenemy_normalを使用する。
     std::string enemyId = "enemy_normal";
     EnemyData enemyData;
-    // 0 means to use the phase battle's default interval.
+    // 0の場合はフェーズ戦の既定の間隔を使う。
     int attackInterval = 0;
-    // Positive values keep phase reinforcements in the same relative layout.
+    // 正の値の場合は、フェーズ増援の相対配置を同じままに保つ。
     int spawnGroup = 0;
 };
 
@@ -103,9 +103,9 @@ struct StageData
     StageType stageType = StageType::Normal;
     int difficulty = 1;
     int par = 4;
-    bool preserveLayout = false; // Authored stages bypass automatic dense arrangement.
+    bool preserveLayout = false; // 作成済みステージでは、自動の密集配置を行わない。
     bool hasBreakBallLayout = false;
-    bool prototypeOnly = false; // Excluded from normal roguelike selection.
+    bool prototypeOnly = false; // 通常のローグライクの選択対象から除外する。
     CombatMode combatMode = CombatMode::Legacy;
 
     std::vector<EnemySpawnData> enemies;

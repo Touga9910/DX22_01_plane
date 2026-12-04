@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 
 #include "PierceAttackTelemetry.h"
 #include "ShotPhysicsTelemetry.h"
 #include "json/json_fwd.hpp"
 
-// Internal JSON projections shared by shot finalization and stage/run results.
+// ショットの確定処理とステージ・ランの結果で共有する内部 JSON 変換。
 namespace BalanceLogDetail
 {
 

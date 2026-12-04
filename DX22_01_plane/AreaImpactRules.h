@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "SimpleMath.h"
 
@@ -6,7 +6,7 @@
 #include <cmath>
 #include <cstddef>
 
-// Value-only area rules, shared by the live arena and disposable prediction.
+// 実際の盤面と使い捨ての予測で共有する、値だけを扱う範囲効果のルール。
 namespace AreaImpactRules
 {
     using DirectX::SimpleMath::Vector3;
@@ -34,8 +34,8 @@ namespace AreaImpactRules
     inline constexpr float MaximumAddedSpeed = 1.2f;
     inline constexpr float MaximumPlanarSpeed = 4.0f;
 
-    // Zero applied damage never pushes. A lethal hit may push the newly gray
-    // ball; the caller marks the impulse as player-driven for physical relays.
+    // 適用ダメージがゼロなら押し出さない。致死攻撃では灰色になった直後の球を
+    // 押し出せる。物理的な連鎖のため、呼び出し側が衝撃をプレイヤー由来として記録する。
     inline Vector3 OutwardVelocity(const Vector3& center, const Vector3& position,
         const Vector3& velocity, int appliedDamage, std::size_t stableEnemyOrder)
     {

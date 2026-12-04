@@ -1,5 +1,5 @@
-// Links the production UI and ImGui. Only GPU textures / ball detail artwork
-// are boundary stubs; clicks, popups, models, and returned intents are real.
+// 製品版UIとImGuiをリンクする。GPUテクスチャと球の詳細画像だけを
+// 境界スタブとし、クリック、ポップアップ、モデル、返される意図は実物を使う.
 #include "../LoungeServicePresentation.h"
 #include "../PlayerBallData.h"
 #include "../PlayerBallText.h"
@@ -134,7 +134,7 @@ void GameSceneCommands::LeaveRestSite() { applied.emplace_back(6,-1); }
 void GameRuntime::DestroyObject(GameObject*) {}
 void StartFrame()
 {
-    // The production DX11 backend allows dynamic sizes/glyphs in ImGui 1.92.
+    // 製品版DX11バックエンドは、ImGui 1.92の動的なサイズとグリフに対応する.
     ImGui::NewFrame();
 }
 /// <summary>
@@ -149,7 +149,7 @@ Intent Frame(float x=-100,float y=-100,bool down=false,int button=0)
     const auto intent=atRest?DrawRest(rest,state):useLegacyShopPresentation?DrawShop(shop,state):
         DrawShop(shop,state,shopBallCatalogIndices,pendingCatalogIndex);
     ImGui::Render();
-    // Texture upload is the GPU boundary stub; actual glyph geometry is real.
+    // テクスチャ転送はGPU境界のスタブとし、実際のグリフ形状は実物を使う.
     for (auto* texture:ImGui::GetPlatformIO().Textures)
     {
         if(texture->Status==ImTextureStatus_WantCreate || texture->Status==ImTextureStatus_WantUpdates)
@@ -212,7 +212,7 @@ namespace
                 const ImGuiID previousItem=GImGui->LastItemData.ID;
                 const ImVec2 origin{17,19},size{side,side*1.3f};
                 RelicSymbolPresentation::Draw(draw,relic.type,origin,size,muted);
-                assert(GImGui->LastItemData.ID==previousItem); // artwork adds no input item
+                assert(GImGui->LastItemData.ID==previousItem); // 画像は入力項目を追加しない.
                 assert(draw->VtxBuffer.Size>first);
                 std::vector<std::pair<int,int>> fingerprint;
                 for(int i=first;i<draw->VtxBuffer.Size;++i)
@@ -266,7 +266,7 @@ namespace
                 assert(countWarning(slot,false,true)>0);
                 assert(countWarning(slot,true,true)>0);
             }
-            // The exact price boundary removes the warning without hiding stock.
+            // 価格と所持金が一致する境界で、在庫を隠さず警告を消す.
             shop.money=shop.ballPrice;
             Frame(); Frame();
             for(int slot=0;slot<3;++slot) assert(countWarning(slot,false,false)==0);
@@ -286,8 +286,8 @@ namespace
         const bool previousAtRest=atRest;
         const ImVec2 previousDisplay=ImGui::GetIO().DisplaySize;
         atRest=true;
-        // Settings currently offer 1280/1600/1920. The smaller cases retain
-        // the existing 0.6-scale UI coverage and stress a narrow viewport.
+        // 現在の設定候補は1280/1600/1920。小さいケースでは既存の
+        // 0.6倍UIの確認範囲を維持し、狭いビューポートで負荷をかける.
         for (const ImVec2 screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080),
             ImVec2(1003.2f,564.6f),ImVec2(540,480)})
         {
@@ -387,13 +387,13 @@ namespace
         assert(Click(1300,350,1).action==-1&&!state.modalOpen);
         assert(Click(830,350).action==-1&&!state.modalOpen);
 
-        // A replacement between pointer down/up must never open the new item's popup.
+        // 押下から解放までの間に置き換わっても、新しい項目のポップアップを開いてはならない.
         Frame(370,350); Frame(370,350,true);
         shop.balls[0]=&balls[3];
         shopBallCatalogIndices[0]=13;
         assert(Frame(370,350).action==-1&&!state.modalOpen);
 
-        // A replacement during confirmation must require a new choice.
+        // 確認中に置き換わった場合は、再選択を必要とする.
         Click(370,350);
         assert(state.modalOpen&&pendingCatalogIndex==13);
         shop.balls[0]=&balls[4];
@@ -508,7 +508,7 @@ namespace
         SceneFrame(scene);
         io.AddKeyEvent(guiKey,true);
         SceneFrame(scene,key,button);
-        // Holding the opening key must never accept the newly opened modal.
+        // 開くキーを押し続けても、新しく開いたモーダルを承認してはならない.
         SceneFrame(scene);
         io.AddKeyEvent(guiKey,false);
         SceneFrame(scene);
@@ -523,7 +523,7 @@ namespace
         SceneFrame(scene,0,0,x,y);
         SceneFrame(scene,0,0,x,y,true);
         SceneFrame(scene,0,0,x,y);
-        SceneFrame(scene); // apply the confirmed UI intent exactly once
+        SceneFrame(scene); // 確定したUIの意図を正確に一度だけ適用する.
     }
     void ScenePopupKey(Scene& scene,const char* name,const char* label,bool gamepad=false)
     {
@@ -572,7 +572,7 @@ namespace
         assert(applied.empty()&&RemoveConfirmation());
         io.AddKeyEvent(ImGuiKey_Enter,true);
         SceneFrame(scene,VK_RETURN);
-        // Replace the confirmed instance before the scene applies the intent.
+        // シーンが意図を適用する前に、確定したインスタンスを置き換える.
         PlayerBallData replacement=balls[2];
         replacement.instanceId=999;
         shop.deck[2]=&replacement;
@@ -586,7 +586,7 @@ namespace
         assert(applied.empty()&&RemoveConfirmation());
         io.AddKeyEvent(ImGuiKey_Enter,true);
         SceneFrame(scene,VK_RETURN);
-        // Move that instance before the scene applies the next intent.
+        // シーンが次の意図を適用する前に、そのインスタンスを移動する.
         std::swap(shop.deck[2],shop.deck[3]);
         io.AddKeyEvent(ImGuiKey_Enter,false);
         SceneFrame(scene);
@@ -663,7 +663,7 @@ namespace
         SceneFrame(scene,0,0,x,y);
         SceneFrame(scene,0,0,x,y,true);
         SceneFrame(scene,0,0,x,y);
-        // Between confirmation and the next Update, another buyer took that catalog item.
+        // 確定から次のUpdateまでの間に、別の購入者がそのカタログ商品を取得した.
         shop.balls[1]=&balls[3];
         shopBallCatalogIndices[1]=13;
         SceneFrame(scene);
@@ -736,9 +736,9 @@ int main()
             const float roleWidth=io.FontDefault->CalcTextSizeA(20,FLT_MAX,0,PlayerBallText::GetOfferRoles(id)).x;
             const float conditionWidth=io.FontDefault->CalcTextSizeA(20,FLT_MAX,0,condition.c_str()).x;
             widest=(std::max)({widest,roleWidth,conditionWidth});
-            assert(roleWidth<=260 && conditionWidth<=260); // one unshrunk line in the production shop plate
+            assert(roleWidth<=260 && conditionWidth<=260); // 製品版ショップのプレートで、縮小しない1行表示.
             shop.balls={&offer,&offer,&offer};
-            Frame();Frame(); // production Canvas and hit items, with real Japanese glyphs
+            Frame();Frame(); // 実際の日本語グリフを使った、製品版のCanvasと当たり判定項目.
         }
         PlayerBallData anchor; anchor.definitionId="player_anchor_finisher"; anchor.status.anchorFinisherAoeThreshold=4;
         assert(PlayerBallText::GetOfferCondition(anchor).find("/4+")!=std::string::npos);
@@ -758,7 +758,7 @@ int main()
     intent=Popup("購入の確認###lounge_purchase",false); assert(intent.action==-1&&!state.modalOpen);
     Click(370,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0&&intent.index==0);
     useLegacyShopPresentation=false;
-    // A purchase does not prevent choosing another stocked slot.
+    // 購入後も、別の在庫枠を選択できる.
     shop.money-=shop.ballPrice;
     Click(830,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0&&intent.index==1);
     Click(1300,620); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==2&&intent.index==2);
@@ -779,7 +779,7 @@ int main()
     atRest=true; state={}; rest.hp=28; rest.maxHp=45; rest.canHeal=true; rest.availableBenefit=true;
     rest.healAmount=12; rest.healPercent=25; rest.deck=shop.deck;
     Frame(); Frame();
-    intent=Click(1400,860); assert(intent.action==-1); // cannot discard available rest bonus
+    intent=Click(1400,860); assert(intent.action==-1); // 取得可能な休憩ボーナスは捨てられない.
     intent=Click(500,685); assert(intent.action==0&&!state.modalOpen);
     rest.used=true;
     intent=Click(500,685); assert(intent.action==-1&&!state.modalOpen);

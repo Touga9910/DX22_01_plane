@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include <string>
 #include <vector>
@@ -11,8 +11,8 @@ struct NormalPlayProgressRange final
 	std::vector<std::string> normalStageIds;
 };
 
-// Owns the progress-based combat conditions formally used by normal play.
-// Validation variants remain separate so existing A/B runs stay reproducible.
+// 通常プレイで正式に使う、進行度に応じた戦闘条件を管理する.
+// 既存のA/B比較ランの再現性を保つため、検証用の派生設定は分離しておく.
 class NormalPlayBalance final
 {
 public:

@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include	<limits>
 #include	<vector>
@@ -8,7 +8,7 @@
 using Microsoft::WRL::ComPtr;
 
 //-----------------------------------------------------------------------------
-//IndexBufferƒNƒ‰ƒX
+//IndexBufferã‚¯ãƒ©ã‚¹
 //-----------------------------------------------------------------------------
 class IndexBuffer {
 
@@ -16,44 +16,44 @@ class IndexBuffer {
 
 public:
 	/// <summary>
-	/// Šù‘¶‚ÌƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ğ‰ğ•ú‚µAw’è‚³‚ê‚½ƒCƒ“ƒfƒbƒNƒX‚©‚çì‚è’¼‚·B
+	/// æ—¢å­˜ã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ã‚’è§£æ”¾ã—ã€æŒ‡å®šã•ã‚ŒãŸã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‹ã‚‰ä½œã‚Šç›´ã™ã€‚
 	/// </summary>
 	void Create(const std::vector<unsigned int>& indices)
 	{
-		// Šù‘¶‚Ìƒoƒbƒtƒ@‚ª‚ ‚éê‡‚Í‰ğ•úiÄ¶¬‚É‘Î‰j
+		// æ—¢å­˜ã®ãƒãƒƒãƒ•ã‚¡ãŒã‚ã‚‹å ´åˆã¯è§£æ”¾ï¼ˆå†ç”Ÿæˆã«å¯¾å¿œï¼‰
 		m_IndexBuffer.Reset();
 
-		// ƒfƒoƒCƒXæ“¾
+		// ãƒ‡ãƒã‚¤ã‚¹å–å¾—
 		ID3D11Device* device = Renderer::GetDevice();
-		assert(device); //device‚ª‘¶İ‚·‚é‚±‚Æ‚ğŠm”F
+		assert(device); //deviceãŒå­˜åœ¨ã™ã‚‹ã“ã¨ã‚’ç¢ºèª
 		
-		// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@¶¬iRenderer.cpp‚©‚çˆÚ“]j
+		// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ç”Ÿæˆï¼ˆRenderer.cppã‹ã‚‰ç§»è»¢ï¼‰
 		D3D11_BUFFER_DESC bd = {};
-		bd.Usage = D3D11_USAGE_DEFAULT;								// ƒoƒbƒtƒ@g—p•û
+		bd.Usage = D3D11_USAGE_DEFAULT;								// ãƒãƒƒãƒ•ã‚¡ä½¿ç”¨æ–¹
 		assert(indices.size() <= (std::numeric_limits<UINT>::max)() / sizeof(unsigned int));
-		bd.ByteWidth = static_cast<UINT>(sizeof(unsigned int) * indices.size());				// ƒoƒbƒtƒ@‚Ì‘å‚«
-		bd.BindFlags = D3D11_BIND_INDEX_BUFFER;						// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@
-		bd.CPUAccessFlags = 0;										// CPUƒAƒNƒZƒX•s—v
+		bd.ByteWidth = static_cast<UINT>(sizeof(unsigned int) * indices.size());				// ãƒãƒƒãƒ•ã‚¡ã®å¤§ã
+		bd.BindFlags = D3D11_BIND_INDEX_BUFFER;						// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡
+		bd.CPUAccessFlags = 0;										// CPUã‚¢ã‚¯ã‚»ã‚¹ä¸è¦
 
 		D3D11_SUBRESOURCE_DATA InitData = {};
 		InitData.pSysMem = indices.data();
 
 		HRESULT hr = device->CreateBuffer(&bd, &InitData, m_IndexBuffer.GetAddressOf());
 
-		// Œ‹‰Ê‚ğŠm”F
+		// çµæœã‚’ç¢ºèª
 		assert(SUCCEEDED(hr));
 		
 	}
 
 	/// <summary>
-	/// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ğ32ƒrƒbƒg•„†‚È‚µ®”Œ`®‚Å“ü—ÍƒAƒZƒ“ƒuƒ‰[‚Éİ’è‚·‚éB
+	/// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ã‚’32ãƒ“ãƒƒãƒˆç¬¦å·ãªã—æ•´æ•°å½¢å¼ã§å…¥åŠ›ã‚¢ã‚»ãƒ³ãƒ–ãƒ©ãƒ¼ã«è¨­å®šã™ã‚‹ã€‚
 	/// </summary>
 	void SetGPU()
 	{
-		// ƒfƒoƒCƒXƒRƒ“ƒeƒLƒXƒgæ“¾
+		// ãƒ‡ãƒã‚¤ã‚¹ã‚³ãƒ³ãƒ†ã‚­ã‚¹ãƒˆå–å¾—
 		ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();
 
-		// ƒCƒ“ƒfƒbƒNƒXƒoƒbƒtƒ@‚ğƒZƒbƒg
+		// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒãƒƒãƒ•ã‚¡ã‚’ã‚»ãƒƒãƒˆ
 		devicecontext->IASetIndexBuffer(m_IndexBuffer.Get(), DXGI_FORMAT_R32_UINT, 0);
 	}
 };

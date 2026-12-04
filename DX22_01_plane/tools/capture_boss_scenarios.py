@@ -14,7 +14,7 @@ def unit(a):
 def point(n,d,scale): return n[0]+d[0]*scale,n[1]+d[1]*scale
 
 def final_save(folder):
-    # Derived from a generated, isolated checkpoint. User save files are never read.
+    # 生成した隔離チェックポイントから派生させる。ユーザーのセーブは読み込まない。
     source=h.read(b.ROOT/'basic_v1/anchor/saves/run_save.json')
     payload=source['payload']
     for instance_id in (4,5):
@@ -25,7 +25,7 @@ def final_save(folder):
     payload['run_statistics'].update(area_progress=15,reached_floor=15)
     payload['resume_scene']='battle'
     payload['run_map']=dict(version=1,seed=payload['random']['route_selection_seed'],start_area=15,area_count=0,path=[0],active_node_id=1,legacy_entry_type=-1)
-    # An explicit high-attack fixture tests state transitions/victory, not balance.
+    # 明示的に攻撃力を高くしたテストデータで、バランスではなく状態遷移と勝利を検証する。
     for name in ('draw_pile','discard_pile','offered_balls'):
         for ball in payload['deck'][name]: ball['status']['attack']=12
     raw=json.dumps(payload,sort_keys=True,ensure_ascii=False,separators=(',',':')).encode()
@@ -37,7 +37,7 @@ def final_save(folder):
                     '--fixture-checksum', str(folder/'saves/run_save.json')],check=True)
 
 def travel_power(distance):
-    # Anchor movement on empty space, same per-tick friction and 11-tick stop rule.
+    # 何もない空間でのアンカーの移動。毎ティックの摩擦と11ティックの停止規則は同じ。
     def travelled(power):
         pos=0; count=0; v=power
         for _ in range(1000):
@@ -74,7 +74,7 @@ def run(args):
                 boss=s['boss_state']; p=vec(s['player']); target=vec(s['enemies'][0])
                 if boss['is_broken']:
                     observed_break=True
-                    # The first cycle deliberately lets both guaranteed shots expire.
+                    # 最初の周期では、保証された両方のショットを意図的に使い切らず失効させる。
                     if not observed_end: direction=(0,-1); power=0.3
                     else: direction=sub(target,p); power=4
                 else:
@@ -86,7 +86,7 @@ def run(args):
                         contact=point(n,desired,-(ball['radius']+s['player']['radius']))
                         direction=sub(contact,p)
                         u=unit(direction)
-                        # Incoming ray must reach the near hemisphere of the contact circle.
+                        # 入射する光線は接触円の手前側の半円に届く必要がある。
                         good=u[0]*desired[0]+u[1]*desired[1]>0.25
                         setup=point(n,desired,-12)
                         choices.append((not good,math.hypot(*sub(setup,p)),direction,setup))

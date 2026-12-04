@@ -51,7 +51,7 @@ class EnemyTurnPredictionTests(unittest.TestCase):
                 target = state["enemies"][0]
                 target.update(stunned=stunned, combat_active=True, attack=7,
                               can_attack_this_turn=not stunned)
-                # Public preview is separate from the still-uncommitted Wait.
+                # 公開予測は、まだ確定していない Wait とは別に扱う。
                 target["tactics"] = {
                     "next_action_prediction": {
                         "action": "wait" if stunned else "normal_attack",

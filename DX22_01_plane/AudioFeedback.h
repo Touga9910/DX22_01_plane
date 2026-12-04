@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CombatAudioRules.h"
 
@@ -56,8 +56,8 @@ struct AudioFeedbackDiagnostics final
 	double maximumRequestMilliseconds = 0.0;
 };
 
-// A small battle-presentation audio component. It owns one XAudio2 graph and
-// a bounded set of reusable SourceVoices; gameplay code only submits facts.
+// 戦闘演出用の小さな音声コンポーネント。一つの XAudio2 グラフと、.
+// 再利用可能な SourceVoices の上限付き集合を所有し、ゲーム処理は事実だけを渡す.
 class AudioFeedback final
 {
 public:

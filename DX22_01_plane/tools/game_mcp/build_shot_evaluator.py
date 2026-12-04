@@ -24,7 +24,7 @@ DEFAULT_WEIGHTS = {
     "bank_damage_gain": 0.5, "pocket_control": 1.0,
     "safety": 2.0, "stable_stop": 0.5, "precision": 1.0,
     "protection_release": 1.25, "uncertainty": 1.0,
-    # P1-only benefits: these are damage-equivalent scores, not real damage.
+    # P1のみの利点。これらはダメージ換算のスコアであり、実際のダメージではない。
     "resource_delta_value": 1.0, "finisher_value": 1.0,
     "next_shot_setup_value": 1.0, "waste_penalty": 1.0,
     "anchor_target_focus": 1.0, "anchor_followup_position": 1.0,
@@ -127,8 +127,8 @@ def ray_contact(start, direction, center, radius):
 
 
 def pocket_capture_distance(center, direction, pocket, enemy_radius, aim_margin=0.0):
-    # Match BallPhysicsRules::PocketHit's sum of radii, rather than a fixed
-    # angle tolerance (which accepted distant rays that missed the pocket).
+    # 固定の許容角度ではなく、BallPhysicsRules::PocketHitと同じ半径の和を使う。
+    # 固定角度では、遠方でポケットから外れるレイも受け入れてしまっていた。
     trigger = max(0, enemy_radius + float(pocket.get("radius", 3)) - aim_margin)
     return ray_contact(center, direction, pos(pocket["position"]), trigger)
 
@@ -207,7 +207,7 @@ def area_damage(raw, enemy):
 
 
 def candidate_paths(state, target, stats, shot_type, wall_index, shot_goal, pocket_index):
-    # Reuse the finite-wall mirror geometry; import at call time to avoid cycles.
+    # 有限長の壁に対する鏡像の幾何計算を再利用する。循環参照を避けるため、呼び出し時にインポートする。
     from shot_planner import _plan_bank_shot
     start, center = pos(state["player"]["position"]), pos(target["position"])
     radius = float(stats.get("radius", 2.4)) + float(target.get("radius", 2.4))
@@ -247,8 +247,8 @@ def candidate_paths(state, target, stats, shot_type, wall_index, shot_goal, pock
                        "wall": bank["contact_point"], "wall_index": i}
 
 
-# P1: the following helpers only read P0's game-state snapshot.  They never
-# mutate the state, simulate game physics or affect the player's preview line.
+# P1：以下の補助関数はP0のゲーム状態スナップショットを読み取るだけであり、
+# 状態の変更、ゲーム物理のシミュレーション、プレイヤーの予測線への影響は生じない。
 _HEAVY_BALLS = {"player_heavy", "player_chain_impact", "player_collision_boost", "player_lightweight"}
 _PIERCE_BALLS = {"player_pierce", "player_refractive_pierce",
                  "player_pierce_finisher", "player_minion_finisher"}
@@ -331,8 +331,8 @@ def _reflection_contact_state(state, ball, stats, reflected):
     definition = ball.get('definition_id', '')
     reflection = _resource_state(state).get('reflection', {})
     reflection = reflection if isinstance(reflection, dict) else {}
-    # A preview starts a new shot. BeginPlayerShot promotes pending setup and
-    # discards the old active value; it does not add both values together.
+    # 予測は新しいショットを開始する。BeginPlayerShotは保留中の準備状態を有効化し、
+    # 以前の有効値を破棄する。両方の値を加算することはない。
     pending = reflection.get('pending_setup_bonus', state.get('table', {}).get('reflection_setup_pending', 0))
     return reflection_contact_resources(_reflection_count(state), reflected=reflected,
         bounce_category=ball.get('category') == 'bounce' or definition in _BOUNCE_BALLS,
@@ -344,7 +344,7 @@ def _reflection_contact_state(state, ball, stats, reflected):
 
 
 def _trace_vector(value):
-    # P0 traces may expose {x,y,z} or arrays [x,y,z].
+    # P0の軌跡は{x,y,z}形式または配列[x,y,z]で公開される場合がある。
     if isinstance(value, dict):
         return _number(value.get("x")), _number(value.get("z"))
     if isinstance(value, (list, tuple)) and len(value) >= 3:
@@ -374,7 +374,7 @@ def _minion_expectation(state, count_consumed, finisher, enemies, launch_radius=
         direction = unit(launch["direction"])
         if length(direction) < 0.5:
             continue
-        # 5 is the fixed minion launch speed; simulate only a conservative ray.
+        # 5はミニオンの固定発射速度。控えめな推定のレイだけをシミュレーションする。
         radius = launch_radius * launch["radius_scale"]
         reach = stopping_distance(5.0, {"friction": 0.02})
         wall = wall_contact(origin, direction, walls, radius)
@@ -406,7 +406,7 @@ def _effective_minion_stack_consume(state, stack_count, consume_limit, finisher)
 
 
 def _future_discount(current_hp, max_hp, incoming_damage):
-    # Setup only matters if the player is likely to survive this enemy turn.
+    # 準備が意味を持つのは、プレイヤーがこの敵ターンを生き延びる見込みがある場合だけ。
     hp = max(1.0, current_hp)
     survivability = max(0.0, min(1.0, (hp - incoming_damage) / hp))
     health = max(0.25, min(1.0, current_hp / max_hp * 1.5))
@@ -430,7 +430,7 @@ def _pushed_enemy_trajectory(enemies, target, direction, speed, walls,
     velocity = max(0.0, _number(speed))
     heading = unit(direction)
     enemy_rules = {"friction": _number(target.get("friction", 0.02), 0.02)}
-    # On each segment, the closest contact wins (wall, ball, or stop).
+    # 各区間では、最も近い接触（壁、球、停止）を採用する。
     for _ in range(max_wall_bounces + 1):
         if velocity <= 0.05 or length(heading) < 0.5:
             break
@@ -458,8 +458,8 @@ def _pushed_enemy_trajectory(enemies, target, direction, speed, walls,
         velocity *= max(0.0, min(1.0, _number(target.get("restitution", 0.8), 0.8)))
         wall_point, normal = wall[1], wall[2]
         heading = unit(sub(heading, mul(normal, 2.0 * dot(heading, normal))))
-        # Advance a tiny amount from the wall to prevent immediately finding
-        # the same surface again. The shift is not a credited displacement.
+        # 同じ面をすぐに再検出しないよう、壁からわずかに進める。
+        # この位置のずれは、評価対象の移動距離には含めない。
         moving = add(wall_point, mul(heading, 0.002))
         rebounds += 1
     return {"travel": travel, "wall_bounces": rebounds,
@@ -522,14 +522,14 @@ def _anchor_target_policy(state, ball, enemies, target, damage_by_id,
     marked.sort(key=lambda e: (-marks[e["target_id"]], e["target_id"]))
     best = marked[0]
     target_marks = marks.get(target["target_id"], 0)
-    # Truly reachable marks are preferred, not marks reached through a risky,
-    # low-quality shot; score_candidate already rejects impossible paths.
+    # 危険で質の低いショットで届く印より、実際に到達できる印を優先する。
+    # 到達不可能な経路は、score_candidateですでに除外している。
     aim_quality = max(0.0, min(1.0, quality))
     focus = (min(2.4, 0.90 + min(10, target_marks) * 0.15)
              * max(0.25, aim_quality)
              * (0.8 if path["mode"] == "bank" else 1.0)) if target_marks else 0.0
-    # Only add positional value when the best marked enemy is hard to hit now,
-    # and the current chosen shot is hitting a different living enemy.
+    # 最も印の多い敵を今は狙いにくく、現在選択中のショットが別の生存中の敵に
+    # 当たる場合に限り、位置取りの価値を加算する。
     if target["target_id"] == best["target_id"]:
         return focus, 0.0, {"preferred_marked_target_id": best["target_id"],
                             "target_existing_anchor_stacks": target_marks}
@@ -545,9 +545,9 @@ def _anchor_target_policy(state, ball, enemies, target, damage_by_id,
     if not reachable_now and reachable_next:
         before = length(sub(pos(best["position"]), start))
         after = length(sub(pos(best["position"]), stop))
-        # Reachability is the priority, not minimizing distance alone.
+        # 距離の短縮だけでなく、到達可能性を優先する。
         followup = (0.45 + 0.65 * min(1.0, max(0.0, before - after) / 20.0))
-        # Avoid valuing a one-turn setup as highly as a confirmed kill.
+        # 1ターンかけた準備を、確定した撃破と同じほど高く評価しない。
         followup *= 0.7
     return focus, followup, {
         "preferred_marked_target_id": best["target_id"],
@@ -589,8 +589,8 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
 
     if ball.get("category") == "heavy" or definition in _HEAVY_BALLS or stats.get("heavyDistanceStacks", False):
         divisor = max(0.1, _number(sy.get("heavy_stack_distance_per_stack", 40), 40))
-        # Heavy gains stacks from accumulated movement, including rebounds.
-        # The estimate stops on enemy contact and never goes beyond 3 walls.
+        # 重量球は、反射を含む累積移動によってスタックを得る。
+        # 推定は敵への接触で止め、壁への接触は3回までとする。
         travel = max(0.0, pushed_motion["travel"])
         living_distances=pushed_motion.get('living_enemy_distances')
         distances = (living_distances if isinstance(living_distances, dict)
@@ -695,15 +695,15 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
     if definition == "player_bounce" and reflection_hit:
         consumed = reflection_transition['wall_consumed']
         facts["reflection_stacks_consumed_estimate"] = consumed
-        # Actual bonus damage was already applied to damage_by_id.
+        # 実際の追加ダメージは、すでにdamage_by_idへ適用されている。
         if consumed: reasons.append("共有反射スタックを消費して強化命中する")
 
     if definition == "player_ricochet_finisher" and reflection_transition['pinball_activated']:
         consume = reflection_transition['pinball_consumed']
         facts["pinball_activation_estimate"] = 1
         facts["reflection_stacks_consumed_estimate"] = consume
-        # A wall hit alone has NO reward. Only a contact occurring after
-        # a predicted wall rebound provides extra future pinball value.
+        # 壁に当たっただけでは報酬はない。予測された壁反射の後に起こる接触だけが、
+        # 将来のピンボール効果の追加価値を生む。
         possible = pushed_motion["post_wall_contacts"]
         facts["pinball_wall_bounces_estimate"] = pushed_motion["wall_bounces"]
         facts["pinball_post_wall_contacts_estimate"] = possible
@@ -743,14 +743,14 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
         consumed = min(anchor_targets.get(target_id, 0), _whole(stats.get("anchorEnemyConsumeLimit", 5), 5))
         facts["anchor_enemy_stacks_consumed_estimate"] = consumed
         facts["shield_gain_estimate"] = predicted_shield
-        # Shield was already applied to incoming_damage and hence survival.
+        # シールドはすでにincoming_damageに適用され、生存判定にも反映されている。
         if consumed and predicted_shield:
             reasons.append("敵印を消費してシールドを獲得する")
 
     if definition == "player_anchor_finisher":
         consumed = anchor_targets.get(target_id, 0)
         facts["anchor_enemy_stacks_consumed_estimate"] = consumed
-        # The direct and AoE bonuses were already included in damage_by_id.
+        # 直接攻撃と範囲攻撃のボーナスは、すでにdamage_by_idに含まれている。
         if consumed: reasons.append("アンカー印を全回収して追加・範囲ダメージを狙う")
 
     if definition == "player_origin_anchor":
@@ -758,7 +758,7 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
                 _present_ball(state, {"player_anchor", "player_origin_anchor"}) else 0)) * future
         reasons.append("始点復帰で次ショットの位置を維持する")
 
-    # All long-term value is bounded by the same unit as immediate damage.
+    # 長期的な価値はすべて、即時ダメージと同じ単位で上限を設ける。
     return ({
         "resource_delta_value": min(4.0, max(0.0, resource_gain)),
         "finisher_value": min(5.0, max(0.0, finisher)),
@@ -776,8 +776,8 @@ def bound_offense_rewards(breakdown, distinct_kills=0.):
     keys = ('kills', 'prevented_attack', 'chain_collisions', 'bank_damage_gain',
             'pierce_followups', 'pocket_control', 'finisher_value')
     raw = sum(max(0., breakdown.get(k,0.)) for k in keys)
-    # Distinct removals shorten the remaining fight. Repeated contacts with
-    # one body cannot earn this allowance; speculative kills are discounted.
+    # 別々の敵を排除すると、残りの戦闘が短くなる。同じ個体への繰り返しの接触では
+    # この加点を得られず、推測に基づく撃破は割り引いて評価する。
     distinct_bonus=min(4.,2.*max(0.,distinct_kills-1.))
     budget = min(6.+distinct_bonus, .5*max(0.,breakdown.get('damage',0.))+distinct_bonus)
     breakdown['offense_overlap_adjustment'] = round(-max(0.,raw-budget),4)
@@ -802,7 +802,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         to_wall = unit(sub(path["wall"], start))
         distance = length(sub(path["wall"], start))
         if first_contact(start, to_wall, distance, enemies, radius):
-            return None  # A supposed bank path cannot hit an enemy before the wall.
+            return None  # バンク経路として扱うには、壁より先に敵へ当たってはならない。
         obstacle = first_contact(start, to_wall, distance, bodies, radius)
         if obstacle and obstacle[1].get("defeated"):
             retained_blocker = obstacle[1]["target_id"]
@@ -868,16 +868,16 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     shared_reflection = _reflection_count(state)
     bank_reflection = path["mode"] == "bank"
     reflection_transition = _reflection_contact_state(state, ball, stats, bank_reflection)
-    # Bank bonuses require a real shared stack. Their damage is direct damage,
-    # not a separate finisher bonus, avoiding double-counting.
+    # バンクのボーナスには、実在する共有スタックが必要。ダメージは直接ダメージとして扱い、
+    # 独立したフィニッシャーのボーナスにしないことで、二重計上を防ぐ。
     bounce_empowered = reflection_transition['wall_consumed'] > 0
     precision = definition == "player_standard" and relic_owned(state, Relic.StandardBallScope) and path["mode"] == "direct" and power <= 4
     bonus = int(precision) + int(definition == "player_heavy" and relic_owned(state, Relic.HeavyBallCore))
     if definition == "player_bounce" and relic_owned(state, Relic.BounceBallSpring) and path["mode"] == "bank":
         bonus += 1
         bank_gain += 1
-    # Anchor finisher's direct bonus shares a single damage application and
-    # therefore pays target defense once, not twice.
+    # アンカーフィニッシャーの直接ボーナスは、1回のダメージ適用を共有するため、
+    # 対象の防御が適用されるのは2回ではなく1回だけ。
     first_anchor_stacks = (_anchor_stacks_by_target(state).get(target["target_id"], 0)
                            if definition == "player_anchor_finisher" else 0)
     anchor_damage_bonus = first_anchor_stacks * (2 + min(
@@ -895,8 +895,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         for n,a in enumerate(bodies) for b in bodies[n+1:])
     ordinary_area_board=all(board_ability(e).get('type','none') in ('none','') for e in enemies)
     reliable_first_area=robust_primary_contact and stationary_opening and separated_opening and ordinary_area_board
-    # Initial AoE damage is separate from its unsimulated outward impulse.
-    # Only five effective Heavy stacks widen the nearest-target limit to three.
+    # 最初の範囲ダメージは、シミュレーション対象外の外向きの衝撃とは分けて扱う。
+    # 有効な重量スタックが5つある場合に限り、近い対象の上限を3体へ広げる。
     chain_impact_hits = 0
     heavy_consumed = 0
     heavy_area_damage = 0.
@@ -945,24 +945,24 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     push_speed = 2 * player_mass / (player_mass + enemy_mass) * normal_speed * restitution * float(stats.get("knockbackTransfer", 1))
     outgoing = sub(incoming, mul(normal, 2 * enemy_mass / (player_mass + enemy_mass) * normal_speed * restitution))
     if stats.get("anchor"):
-        # The game transfers the impulse first, then stops the anchor at contact.
+        # ゲームでは先に衝撃を伝え、その後、接触地点でアンカーを停止させる。
         outgoing = (0.0, 0.0)
     if reflection_transition['cue_stops']:
-        # Successful pinball activation stops the cue ball; do not count
-        # an ordinary-ball residual hit after activation.
+        # ピンボールの発動に成功すると手球が止まるため、発動後に通常球として
+        # 残る衝突を計上しない。
         outgoing = (0.0, 0.0)
     hit_ids = {target["target_id"]}
     pierced_ids = ({target["target_id"]}
                    if stats.get("pierce") and int(stats.get("pierceMaxUses", 1)) > 0 else set())
 
     if stats.get("pierce") and int(stats.get("pierceMaxUses", 1)) > 0:
-        # Each pierced contact consumes one use. After the last use one final
-        # ordinary impact is possible, then stop the straight-line estimate.
+        # 貫通接触のたびに使用回数を1回消費する。最後の使用後は通常の衝突が
+        # もう1回だけ起こり得るため、そこで直線の推定を止める。
         retention = max(0, min(1, float(stats.get("pierceSpeedRetention", 0.75))))
         speed *= retention
         if stats.get("refractAfterPierce"):
-            # Follow the line-of-centres direction the struck enemy would take
-            # in an ordinary impact, while leaving that enemy stationary.
+            # 当たった敵を静止させたまま、通常の衝突でその敵が進むはずの
+            # 両球の中心を結ぶ方向に沿って追跡する。
             direction = normal
         cursor = add(contact, mul(direction, 0.001))
         last_contact = contact
@@ -974,7 +974,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             next_hit = first_contact(cursor, direction, reach, enemies, radius, hit_ids)
             physical_hit = first_contact(cursor, direction, reach, bodies, radius, hit_ids)
             if physical_hit and physical_hit[1].get("defeated"):
-                break  # Retained bodies do not grant a pierce pass-through.
+                break  # 盤面に残った個体は、貫通による通過を認めない。
             if not next_hit:
                 break
             distance, other = next_hit
@@ -998,14 +998,14 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             if use < int(stats.get("pierceMaxUses", 1)) - 1:
                 speed *= retention
             else:
-                speed *= 0.5  # Conservative residual after the final ordinary impact.
+                speed *= 0.5  # 最後の通常衝突後に残る動きを控えめに推定する。
             cursor = add(last_contact, mul(direction, 0.001))
         outgoing = mul(direction, speed)
         pre_risk = max(pre_risk, path_risk(contact, last_contact, radius, pockets))
         contact = last_contact
     else:
-        # Estimate one pushed enemy collision, using actual mass/transfer and
-        # the shot ball's impactAttack for both targets. Never credit an unlimited cascade.
+        # 実際の質量と伝達率を使い、押された敵による衝突を1回だけ推定する。
+        # 両方の対象にショット球のimpactAttackを使い、無制限の連鎖は加点しない。
         target_stats = {"friction": target.get("friction", 0.02)}
         push_reach = stopping_distance(push_speed, target_stats)
         pushed_distance = push_reach
@@ -1028,7 +1028,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         predicted_target_position = add(center, mul(normal, pushed_distance))
         secondary = first_contact(center, normal, push_reach, bodies, float(target.get("radius", 2.4)), hit_ids)
         if secondary and not secondary[1].get("defeated"):
-            # Estimate only free movement until the next enemy collision.
+            # 次の敵との衝突までの自由な移動だけを推定する。
             pushed_distance = min(pushed_distance, secondary[0])
             distance, other = secondary
             impact = add(center, mul(normal, distance))
@@ -1043,7 +1043,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             human_error = profile.get("human_error", {})
             margin = float(human_error.get("aim_radius_ratio", 0)) * float(target.get("radius", 2.4)) * (1 + distance / max(1, radius + float(target.get("radius", 2.4))))
             capture = pocket_capture_distance(center, normal, pocket, float(target.get("radius", 2.4)), margin)
-            # Lower allowed power must still reach this target's capture circle.
+            # 許容される最低威力でも、この対象の捕捉円に届く必要がある。
             low_speed = power * max(0, 1 - float(human_error.get("power_ratio", 0)))
             low_speed = remaining_speed(low_speed, travelled - hit_distance, stats)
             if path["mode"] == "bank":
@@ -1054,8 +1054,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             if capture is None or capture > robust_reach:
                 return None
             if secondary and secondary[0] < capture:
-                return None  # Another enemy blocks this simple pocket estimate.
-            pocket_damage = hp[target["target_id"]]  # Every enemy pocket is a defeat.
+                return None  # 別の敵が、この単純な入球推定の経路を遮っている。
+            pocket_damage = hp[target["target_id"]]  # 敵の入球はすべて撃破として扱う。
             key = target["target_id"]
             damage_by_id[key] = min(hp[key], damage_by_id[key] + pocket_damage)
             if robust_primary_contact:
@@ -1069,7 +1069,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     initial_post_limit = min(post_distance, first_post_wall[0]) if first_post_wall else post_distance
     residual_hit = first_contact(contact, post_direction, initial_post_limit, bodies, radius, hit_ids) if post_speed > 0 else None
     if first_post_wall and first_post_wall[0] < post_distance:
-        # Bound the stop estimate to one rebound; do not extrapolate through walls.
+        # 停止位置の推定は反射1回までに制限し、壁を通り抜ける外挿は行わない。
         distance, wall_point, wall_normal, _ = first_post_wall
         pre_risk = max(pre_risk, path_risk(contact, wall_point, radius, pockets))
         post_speed = remaining_speed(post_speed, distance, stats) * restitution
@@ -1088,15 +1088,15 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         if followup and not followup[1].get("defeated"):
             distance, other = followup
             source = add(contact, mul(unit(outgoing), distance)) if residual_hit else add(post_origin, mul(post_direction, distance))
-            # Only one further contact is credited, discounted for moving targets.
+            # 追加の接触は1回だけを評価し、移動中の対象については割り引く。
             before = damage_by_id[other["target_id"]]
             damage(other, attack + (contacts if relic_owned(state, Relic.CollisionAttackUp) else 0), source)
             damage_by_id[other["target_id"]] = before + (damage_by_id[other["target_id"]] - before) * 0.6
             followup_hits = 1
             contacts += 0.6
-    # P1: first anchor-marked target can be consumed immediately on contact.
-    # This bounded estimate only covers the first guaranteed contact, not
-    # arbitrary later collisions or position changes.
+    # P1：アンカーの印が付いた最初の対象は、接触時に即座に消費できる。
+    # この上限付き推定は、保証される最初の接触だけを対象とし、
+    # その後の任意の衝突や位置の変化は扱わない。
     before_anchor_aoe = dict(damage_by_id)
     if definition == "player_anchor_finisher":
         stacks = _anchor_stacks_by_target(state).get(target["target_id"], 0)
@@ -1104,7 +1104,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             sy = _resource_state(state)
             multiplier = 2 + min(2, _whole(sy.get("player_anchor_stacks")) // 5)
             finisher_bonus = stacks * multiplier
-            # Direct target bonus was already included in the first collision.
+            # 直接対象へのボーナスは、最初の衝突にすでに含まれている。
             threshold = _whole(stats.get("anchorFinisherAoeThreshold", 5), 5)
             aoe_radius = _number(stats.get("anchorFinisherAoeRadius", 8), 8)
             if stacks >= threshold and aoe_radius > 0:
@@ -1145,8 +1145,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         launch_projection = bool(retained_blocker) or definition in LAUNCH_PHYSICS_BALLS
         bank_bonus_consumed = not launch_projection and path['mode']=='bank' and relic_owned(state,Relic.BankShot)
         if launch_projection:
-            # The geometric target lies behind a corpse. Start before that
-            # obstacle instead of inventing a first contact with the target.
+            # 幾何学上の対象が倒された敵の背後にある。対象への最初の接触を仮定せず、
+            # その障害物の手前から始める。
             damage_by_id = {key:0. for key in hp}
             reliable_damage.clear()
             contacts = 0
@@ -1202,8 +1202,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
                     if event.get('living_enemy_pair'):
                         raw = max(0, _number(stats.get('impactAttack',1))) + bonus_collision
                     else:
-                        # BallCollisionComponent::GetAttack returns zero for
-                        # corpses, even if their pre-defeat attack was nonzero.
+                        # BallCollisionComponent::GetAttackは、撃破前の攻撃力が0でなくても、
+                        # 倒された敵に対しては0を返す。
                         raw = 0.
                     damage(foe,raw,other_position)
                 if event.get('living_enemy_pair'):
@@ -1251,7 +1251,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         controlled = projected_pockets & geometric_controlled
         clearance = chain_projection.get('minimum_player_pocket_clearance')
         near_risk = .25 * max(0., 1 - clearance / max(.1, radius * .5)) if clearance is not None else 0.
-        # A negative discrete projection cannot erase an incoming-path warning.
+        # 離散的な予測値が負でも、接近経路の警告を消してはならない。
         risk = min(1., max(float("player" in chain_projection["pocketed"]), .25 * geometric_risk, near_risk))
         stop = chain_projection["positions"].get("player", stop)
         pushed_distance = chain_projection.get("distances", {}).get(target["target_id"], 0.)
@@ -1262,29 +1262,29 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     spawned_actor_approximation=(definition=='player_minion_finisher' and bool(sy.get('pierce_traces'))
         and _effective_minion_stack_consume(state,_whole(sy.get('pierce_stacks')),15,True)>0)
     if spawned_actor_approximation:
-        # Spawned balls can change the cue/target trajectory before impact.
-        # Keep their useful damage estimate, but do not remove an attacker
-        # with certainty while those physical actors are absent from the world.
+        # 生成された球は、衝突前に手球や対象の軌道を変える可能性がある。
+        # 有効なダメージ推定は残すが、それらの物理オブジェクトがワールドに存在しない間は、
+        # 攻撃者を確実に排除できるとは扱わない。
         reliable_damage.clear()
         controlled.clear()
     if area_motion_approximation:
-        # The coupled world has no outward AoE impulse. Keep the initial hit
-        # and stationary first-contact area damage, but promise no later pocket
-        # or secondary-contact removal on that incomplete trajectory.
+        # 連動ワールドには、範囲攻撃による外向きの衝撃がない。最初の命中と、
+        # 静止状態での初回接触の範囲ダメージは残すが、その不完全な軌道による後の入球や
+        # 二次接触での排除は保証しない。
         controlled.clear()
         reliable_damage = {key: value for key, value in reliable_damage.items()
                            if key == target['target_id'] or key in initial_area_damage}
     if retained_blocker:
         reliable_damage.clear()
         controlled.clear()
-    # Moving-target chains remain useful damage estimates, but do not promise
-    # that a particular attacker is removed. Credit direct contacts or a
-    # geometrically validated pocket to that exact target only.
+    # 移動中の対象への連鎖はダメージ推定には使えるが、特定の攻撃者の排除は保証しない。
+    # その対象への直接接触、または幾何学的に検証された入球だけを、
+    # その対象の排除として評価する。
     killed = {key for key in nominal_killed if key in controlled or reliable_damage.get(key, 0) >= hp[key] - 1e-6}
     chain_only_kills = nominal_killed - killed if chain_projection else set()
     chain_confidence = (.8 if chain_projection.get('complete') else .35) if chain_projection else 0.
     if area_motion_approximation:
-        chain_confidence = 0.  # Unmodelled impulses cannot certify attack prevention.
+        chain_confidence = 0.  # モデル化されていない衝撃では、攻撃の阻止を保証できない。
     chain_only_prevention = sum(attack_damage(e, float(stats.get("defense", 0))) for e in enemies if e["target_id"] in chain_only_kills)
     prevented_by_target = {}
     prevention_reasons = {}
@@ -1442,8 +1442,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         shield_capacity = _whole(stats.get("stopShieldCapacity"))
         if consumed > 0 and shield_per_stack > 0:
             predicted_shield = consumed * shield_per_stack
-        # Apply the current shot's shield cap; previous-turn shield never carries.
-        existing_shield = 0  # Previous-turn shields expire before the next shot.
+        # 現在のショットのシールド上限を適用する。前ターンのシールドは持ち越さない。
+        existing_shield = 0  # 前ターンのシールドは、次のショットの前に失効する。
         predicted_shield = max(
             0, min(predicted_shield, shield_capacity - existing_shield)
         )
@@ -1461,7 +1461,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     net_loss = incoming_damage + pocket_hp_loss - repair
     conservative_net_loss = conservative_incoming + pocket_hp_loss - repair
     urgency = 1 + max(0, 0.5 - current_hp / max_hp) * 4
-    stable = 0.0  # Stopping is already priced through safety and useful follow-up reachability.
+    stable = 0.0  # 停止の価値は、安全性と次に有効な対象へ届く可能性を通じてすでに評価している。
     uncertainty = 0.0
     if path["kind"] in ("offset", "chain_contact"):
         uncertainty += 0.15
@@ -1474,8 +1474,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     future_setup = future_setup_raw
     danger_priority = 0.0
     if tactical and ai_profile == "survival_v2":
-        # Future board setup remains useful, but cannot outrank a reliable
-        # immediate hit by scaling only with the number of protected allies.
+        # 将来の盤面準備には価値があるが、守られた味方の数だけに比例して、
+        # 確実な即時の命中より高く評価してはならない。
         future_cap = 0.75 + 0.5 * sum(damage_by_id.values()) + 1.5 * len(killed)
         future_setup = min(future_setup_raw, future_cap)
         hp_ratio = current_hp / max_hp
@@ -1495,8 +1495,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
                 + affected * 0.20
             ) * urgency
 
-    # Enemy-only travel prediction: up to 3 rebounds. Effects remain
-    # estimates; they do not create guaranteed damage or kills.
+    # 敵だけの移動を予測し、反射は3回までとする。効果は推定にとどまり、
+    # ダメージや撃破を保証するものではない。
     pushed_motion = ({"travel": pushed_distance, "wall_bounces": 0,
                       "post_wall_contacts": 0})
     if chain_projection:
@@ -1509,7 +1509,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         pushed_motion = _pushed_enemy_trajectory(
             enemies, target, normal, push_speed, walls, max_wall_bounces=3)
 
-    # Score P1 effects separately from confirmed immediate damage.
+    # P1の効果は、確定した即時ダメージとは分けて評価する。
     contact_ids = set(hit_ids)
     if followup_hits and not chain_projection:
         contact_ids.add(other["target_id"])
@@ -1518,9 +1518,9 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         contact_ids, pierce_followups, pushed_distance, chain_collisions,
         incoming_damage, bank_reflection, predicted_shield, pushed_motion,
         pierced_ids=pierced_ids)
-    # Anchor targets with existing marks are preferred. If no direct path to
-    # the most marked target exists, reward finishing this shot at a position
-    # that makes a direct next-turn approach possible.
+    # すでに印の付いたアンカー対象を優先する。最も印の多い対象への直進経路がない場合は、
+    # 次のターンに直接近づける位置でこのショットを終えることを
+    # 加点する。
     followup_stop = (start if definition == "player_origin_anchor" else stop)
     anchor_focus, anchor_followup, anchor_facts = _anchor_target_policy(
         state, ball, enemies, target, damage_by_id, followup_stop, start,
@@ -1549,13 +1549,13 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             if ai_profile == "survival_v2" else 1.0
         ) if tactical else 0.0,
     }
-    # Area damage is already counted in 'damage'; it is not an actual
-    # enemy-enemy collision and should not earn chain collision points.
+    # 範囲ダメージはすでに'damage'に含まれている。実際の敵同士の衝突ではないため、
+    # 連鎖衝突の点数は与えない。
     metrics.update(special_metrics)
     metrics["anchor_target_focus"] = anchor_focus
     metrics["anchor_followup_position"] = anchor_followup
-    # A future resource/position option is not a second immediate hit. Bound
-    # its total value to progress made now, while retaining a small setup option.
+    # 将来の資源や位置取りの選択肢は、2回目の即時命中ではない。
+    # 小さな準備の選択肢は残しつつ、総価値を現在の進展に応じて制限する。
     future_keys = ("resource_delta_value", "next_shot_setup_value", "anchor_followup_position")
     future_total = sum(max(0, metrics.get(key, 0)) for key in future_keys)
     future_cap = 3.
@@ -1574,15 +1574,15 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             "uncertainty": 1.40,
             "safety": float(weights.get("safety", 2.0)) * 1.20,
         })
-    # HP is needed for every later encounter. Do not let an archetype's raw
-    # collision weight price several HP below a redundant contact bonus.
+    # HPは以後のすべての戦闘に必要。アーキタイプの生の衝突重みによって、
+    # 複数のHPの価値が重複した接触ボーナスを下回らないようにする。
     weights['safety'] = max(4., float(weights.get('safety',2.)))
     breakdown = {key: round(value * float(weights.get(key, 0)), 4) for key, value in metrics.items()}
     offense_budget = bound_offense_rewards(breakdown,metrics['kills'])
     breakdown["power_cost"] = round(-0.12 * power, 4)
     if retained_blocker:
-        # Keep a fallback when retained bodies obstruct every simple path,
-        # but do not reward damage behind a body as a guaranteed direct hit.
+        # 盤面に残った個体がすべての単純経路を遮る場合にも代替手段を残すが、
+        # その個体の背後へのダメージを、確定した直接命中として評価しない。
         breakdown["retained_body_obstruction"] = -round(max(0, breakdown.get("damage", 0)) + 4, 4)
     breakdown["lethal_risk"] = -150.0 if conservative_net_loss >= current_hp else 0.0
     decision_reasons = []
@@ -1713,8 +1713,8 @@ def _coupled_rescore(state, ball, stats, candidate, profile):
     origin = pos(state["player"]["position"])
     direction = unit(sub(path["aim"], origin))
     side = (-direction[1], direction[0])
-    # Include simultaneous aim/power errors; axial endpoints alone miss
-    # collision-order changes at the corners of the allowed error rectangle.
+    # 照準と威力の誤差が同時に生じる場合も含める。各軸の端点だけでは、
+    # 許容誤差の矩形の角で起こる衝突順序の変化を見落とす。
     fractions=(-1.,-.5,0.,.5,1.) if ball.get('definition_id') in {'player_heavy','player_guard'} else (-1.,0.,1.)
     for power_offset in tuple(f*power_error for f in fractions) if power_error else (0.,):
         for offset in tuple(f*aim_error for f in fractions) if aim_error else (0.,):
@@ -1761,8 +1761,8 @@ def _coupled_rescore(state, ball, stats, candidate, profile):
     nominal["metrics"] = {k: round(sum(w * s["metrics"].get(k, 0) for w, s in zip(weights, samples)), 4) for k in metric_keys}
     nominal["expected_incoming_damage"] = round(average("expected_incoming_damage"), 3)
     nominal["expected_net_hp_loss"] = round(net, 3)
-    # Every reported HP component must refer to the same weighted scenarios.
-    # v9 left pocket/shield fields nominal while incoming damage was averaged.
+    # 報告するHPの各要素は、すべて同じ重み付きシナリオに基づく必要がある。
+    # v9では、被ダメージを平均した一方、入球とシールドの項目を公称値のままにしていた。
     for key in ('self_pocket_risk', 'expected_self_pocket_hp_loss', 'expected_shield_after_pocket',
                 'expected_repair', 'conservative_incoming_damage', 'conservative_net_hp_loss'):
         nominal[key] = round(average(key), 3)
@@ -1801,7 +1801,7 @@ def evaluate_build_shots(state: dict[str, Any], profile: dict[str, Any], *,
     lo, hi = float(limits.get("min", 3)), float(limits.get("max", 7))
     safe_precision_power = 4.0 / (1 + float(profile.get("human_error", {}).get("power_ratio", 0)))
     if fixed_power is not None:
-        powers = [float(fixed_power)]  # Respect an explicit manual power.
+        powers = [float(fixed_power)]  # 明示的に手動指定された威力を尊重する。
     elif ball.get("definition_id") == "player_heavy":
         powers = sorted({lo,(lo+hi)/2,hi})
     else:
@@ -1818,8 +1818,8 @@ def evaluate_build_shots(state: dict[str, Any], profile: dict[str, Any], *,
                 scored = score_candidate(state, ball, target, stats, path, power, profile)
                 if scored is not None:
                     candidates.append(scored)
-    # Resource value and distinct kills are already in the bounded score.
-    # Do not prune useful setup routes with a second categorical kill penalty.
+    # 資源の価値と別々の敵の撃破は、上限付きスコアにすでに含まれている。
+    # 撃破に対する別の分類的なペナルティで、有効な準備経路を除外しない。
     candidates.sort(key=lambda c: (-c["score"], c["power"], c["target_id"]))
     if candidates and profile.get("coupled_chain_prediction", True):
         shortlist = []
@@ -1832,8 +1832,8 @@ def evaluate_build_shots(state: dict[str, Any], profile: dict[str, Any], *,
             if best not in shortlist: shortlist.append(best)
         setup=max(candidates,key=lambda c:sum(c['score_breakdown'].get(k,0) for k in ('resource_delta_value','next_shot_setup_value','anchor_followup_position')))
         if setup not in shortlist:shortlist.append(setup)
-        # Keep a route for every reachable target/type, including fallback
-        # bank shots. A global score beam must not turn reachability into a lie.
+        # 代替のバンクショットも含め、到達可能な対象と球種の組ごとに経路を残す。
+        # 全体スコアによる候補絞り込みで、到達可能性が事実と異なる結果になってはならない。
         seen_routes = set()
         for best in candidates:
             route = best["target_id"], best["shot_type"]
@@ -1848,8 +1848,8 @@ def evaluate_build_shots(state: dict[str, Any], profile: dict[str, Any], *,
 
 
 def _offer_evaluation_key(ball):
-    # Instance identity affects execution, not physics or scoring. Keep the
-    # cache local to one state/profile evaluation and rebind identities below.
+    # インスタンス識別情報は実行に影響するが、物理や評価には影響しない。
+    # キャッシュを1つの状態とプロファイルの評価内に限定し、以下で識別情報を再設定する。
     return (ball.get('definition_id'), ball.get('upgrade_level',0), ball.get('category'),
             json.dumps(ball.get('status',{}),sort_keys=True))
 
@@ -1890,15 +1890,15 @@ def build_joint_shot_context(state, profile):
             choices.append(candidates[0])
     choices.sort(key=lambda c: c["score"], reverse=True)
     shot_policy = str(profile.get("mcp_shot_policy", "standard"))
-    # All shot policies compare physical/special-effect value in the same
-    # bounded score. Preserve diagnostics for old logs without a hidden reorder.
+    # すべてのショット方針で、物理と特殊効果の価値を同じ上限付きスコアで比較する。
+    # 隠れた並べ替えを行わず、旧ログ向けの診断情報を維持する。
     lethal_preference_used = False
     generators = {"player_heavy", "player_lightweight", "player_pierce",
                   "player_refractive_pierce", "player_pierce_finisher",
                   "player_minion_finisher", "player_cushion_charge",
                   "player_anchor", "player_origin_anchor"}
-    # Trust the same bounded score for every ball. The former post-sort kill
-    # override erased small but real owned-resource/position advantages.
+    # どの球でも同じ上限付きスコアを採用する。以前の並べ替え後の撃破優先処理は、
+    # 小さくても実在する、保有資源や位置取りの利点を消してしまっていた。
     selected = choices[0] if choices else None
     alternatives = []
     if selected:

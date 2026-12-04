@@ -39,7 +39,7 @@ def normal_impact(v1, v2, m1, m2, restitution, transfer1=1., transfer2=1.):
 
 
 def trigger_time(p, v, radius, limit):
-    # Pocket triggers fire even when already overlapping and moving outwards.
+    # すでに重なっていて外向きに移動中でも、ポケットの発動判定は実行される。
     if dot(p, p) <= (radius + .0001) ** 2:
         return 0.
     return contact_time(p, v, radius + .0001, limit)
@@ -89,16 +89,16 @@ def project(state, stats, cue_position, cue_velocity, target_id, target_velocity
     next_tick, stopped_ticks, player_stop_count = 0., 0, 0
     for iteration in range(max_iterations):
         if from_launch and elapsed >= next_tick - 1e-9:
-            # Confirm the tick that has actually finished BEFORE applying the
-            # next tick's friction. Counting after braking can retire a cue
-            # one tick early when braking first crosses the stop threshold.
+            # 次のティックの摩擦を適用する前に、実際に完了したティックを確定する。
+            # 減速後に数えると、減速によって初めて停止しきい値を下回る際に、
+            # 手球を 1 ティック早く終了させる可能性がある。
             if next_tick > 0:
                 stopped_ticks = stopped_ticks+1 if all(not b['active'] or dot(b['v'],b['v'])<.03 for b in bodies) else 0
                 if stopped_ticks > 10:
                     complete = True
                     break
-            # PlayerFriction/EnemyFriction run once BEFORE a fixed tick, not
-            # once per collision substep. A just-fired player skips tick 0.
+            # PlayerFriction/EnemyFriction は、各衝突サブステップではなく、固定ティックの前に
+            # 1 回だけ実行する。発射直後のプレイヤー球はティック 0 を省略する。
             for b in bodies:
                 if not b['active']: continue
                 speed = norm(b['v'])
@@ -184,8 +184,8 @@ def project(state, stats, cue_position, cue_velocity, target_id, target_velocity
             a["p"] = add(a["p"], mul(normal, .002))
             if a["id"] == "player": walls_hit += 1
         elif kind == "pocket":
-            # Game::HandleEnemyPocket removes living enemies AND corpses.
-            # Ordinary collision defeats remain physical until pocketed.
+            # Game::HandleEnemyPocket は、生存中の敵と撃破済みの球の両方を削除する。
+            # 通常の衝突で撃破された球は、ポケットへ落ちるまで物理的に残る。
             pocketed.add(a["id"])
             if a['id'] == 'player': player_pocket_time = elapsed
             a["dead"] = True
@@ -213,7 +213,7 @@ def project(state, stats, cue_position, cue_velocity, target_id, target_velocity
                 a["v"] = add(a["v"], mul(normal, va - ua))
                 b["v"] = add(b["v"], mul(normal, vb - ub))
                 if player_contact and stats.get("anchor"): cue["v"] = (0., 0.)
-                # Shared legacy low-restitution contacts are projected apart.
+                # 共通の旧来処理では、反発係数の小さい接触物体を互いに離れる位置へ補正する。
                 closing = dot(sub(a["v"], b["v"]), normal)
                 if closing > 0:
                     a["v"] = sub(a["v"], mul(normal, closing * b["mass"] / (a["mass"] + b["mass"])))

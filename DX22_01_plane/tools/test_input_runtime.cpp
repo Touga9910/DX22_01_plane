@@ -1,4 +1,4 @@
-#include "input.h"
+﻿#include "input.h"
 #include "Application.h"
 #include "test_checks.h"
 #include <algorithm>
@@ -33,7 +33,7 @@ namespace
     BOOL CursorToClient(HWND, POINT*) { return TRUE; }
 }
 
-// Reproduce uninitialized heap state deterministically, without real input.
+// 実際の入力を使わず、未初期化のヒープ状態を決定的に再現する。
 void* operator new(std::size_t size)
 {
     void* result = std::malloc((std::max)(size, std::size_t{1}));
@@ -108,8 +108,8 @@ int main(int argc, char** argv)
         keyboardAvailable = true;
         Input::Update();
         assert(Input::GetKeyTrigger(VK_A));
-        // A failed keyboard/mouse poll must not fire a charged shot by
-        // manufacturing the left-button release used by PlayerBallAim.
+        // キーボード・マウスの取得失敗時に、PlayerBallAimが使用する左ボタンの
+        // 解放を捏造して、溜めショットを発射してはならない。
         keyboard[VK_LBUTTON] = 0x80;
         Input::Update();
         assert(Input::GetKeyPress(VK_LBUTTON));

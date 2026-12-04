@@ -1,6 +1,6 @@
-// Offscreen preview of the production lounge UI. This does NOT start DX11.
-// ImGui triangles and PNG sprites are rasterized on the CPU; ball artwork is
-// supplied through the image boundary instead of DirectX's texture loader.
+// 製品版ラウンジUIのオフスクリーンプレビュー。DX11は起動しない.
+// ImGuiの三角形とPNGスプライトはCPUでラスタライズする。球の画像は
+// DirectXのテクスチャ読み込みではなく、画像の受け渡し境界から供給する.
 #include "../LoungeServicePresentation.h"
 #include "../IllustratedUi.h"
 #include "../BallCardPresentation.h"

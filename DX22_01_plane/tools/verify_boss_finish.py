@@ -33,8 +33,8 @@ def fixture(label,case,build,hp=12,broken=True,break_shots=2,player_x=0,player_z
         dict(id=minion['id'],hp=3,max_hp=3,status=minion['status'],x=x,z=z)
         for x,z in (minion_positions if minion_positions is not None else [(60,-26)])]
     if build=='pierce':
-        # Spend the authored three pierce uses on a front line, then physically
-        # push the core. Do not disable Pierce or change its balance values.
+        # 設定された3回の貫通を前列で使い、その後は物理的に
+        # コアを押す。貫通を無効にしたり、バランス値を変更したりしない。
         preset['player_z']=-24
         preset['enemies']=preset['enemies'][:1]+[
             dict(id=minion['id'],hp=3,max_hp=3,status=minion['status'],x=0,z=z) for z in (-12,0,12)]

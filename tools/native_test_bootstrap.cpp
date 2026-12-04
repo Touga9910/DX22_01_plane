@@ -1,4 +1,4 @@
-// A failed console regression must report to its log, never wait for a modal.
+// コンソール回帰テストの失敗はログへ報告し、モーダルの応答を待たない.
 #include <Windows.h>
 #include <crtdbg.h>
 #include <cstdlib>

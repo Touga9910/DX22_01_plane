@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -52,7 +52,7 @@ namespace RewardFieldLayout
                 inside&=Inside(quad,{center.x+x*width*scale*.5f,center.y+y*height*scale*.5f});
             if(inside)low=scale;else high=scale;
         }
-        low*=0.98f; // retain a little breathing room inside the projected cloth
+        low*=0.98f; // 投影されたラシャの内側に少し余白を残す
         return {center.x-width*low*.5f,center.y-height*low*.5f,width*low,height*low,low>0.001f};
     }
 }

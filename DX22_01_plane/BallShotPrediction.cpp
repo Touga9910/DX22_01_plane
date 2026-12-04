@@ -65,8 +65,8 @@ namespace
             auto* owner = component->GetGameObject();
             auto* collision = owner->GetComponent<BallCollisionComponent>();
             if (!collision) continue;
-            // Binding normally happens in the real world's fixed update. Reading a
-            // snapshot must not repair/change component state; initialization binds it.
+            // 通常、結び付けは実ワールドの固定更新で行う。スナップショットの読み取り時に
+            // コンポーネントの状態を修復・変更せず、初期化時に結び付ける。
             Ball ball;
             ball.physics.id = reinterpret_cast<std::uintptr_t>(component);
             ball.physics.position = component->GetPosition();
@@ -93,9 +93,9 @@ namespace
             }
             if (const auto* enemy = owner->GetComponent<EnemyBall>())
             {
-                // Match the runtime solver: defeated balls remain active
-                // colliders, but do not participate in enemy-only abilities
-                // such as pierce bypass and its forced exit motion.
+                // 実行時のソルバーに合わせる。撃破された球は有効な
+                // コライダーとして残るが、貫通による通り抜けや強制退出動作といった
+                // 敵専用の能力には関与しない。
                 ball.physics.enemy = enemy->CanParticipateInCombat();
                 ball.physics.boss = enemy->IsArmorBoss();
                 ball.bossState = enemy->GetBossState();
@@ -249,8 +249,8 @@ namespace
         void RecordPreviewReflection(const Ball& ball, const Ball* other = nullptr)
         {
             if (ball.physics.id != playerId) return;
-            // Only the first blocking contact supplies the short object-ball guide.
-            // Later contacts (including enemies reached after a wall) stay hidden.
+            // 最初の進行を遮る接触だけが、的球の短いガイドを供給する。
+            // それ以降の接触（壁反射後に到達する敵も含む）は表示しない。
             if (result.reflectionPathIndices.empty() && other)
             {
                 auto& guide = result.initialContactGuide;
@@ -492,7 +492,7 @@ namespace
                 HandleDefeatAnchors(target);
                 target.physics.enemy = false;
             }
-            // EnemyBall::TakeDamage intentionally preserves velocity after lethal contact.
+            // EnemyBall::TakeDamage は意図的に致死接触後も速度を保持する。
         }
 
 		/// <summary>
@@ -561,8 +561,8 @@ namespace
 			}
 		}
 
-		// Count only enemy components, matching the live world's EnemyBall list;
-		// player/minion insertion must not alter a coincident center's direction.
+		// 実ワールドの EnemyBall 一覧に合わせ、敵コンポーネントだけを数える。
+		// プレイヤーや子球の挿入によって、中心が重なる場合の方向を変えてはならない。
 		std::size_t StableEnemyOrder(std::size_t ballIndex) const
 		{
 			std::size_t order = 0;
@@ -622,8 +622,8 @@ namespace
 			const bool aWasDefeated = a.defeated, bWasDefeated = b.defeated;
             if (BallPhysicsRules::Pair(a.physics, b.physics) && !gameOver)
             {
-                // Count a physical ball response once, never the solver's repeated
-                // overlap corrections or a straight-through piercing contact.
+                // 球の物理応答は一回だけ数え、ソルバーによる繰り返しの重なり補正や
+                // そのまま通り抜ける貫通接触は数えない。
                 if (a.physics.pierceUses == aPierceUses && b.physics.pierceUses == bPierceUses)
                 {
                     RecordPreviewReflection(a, &b);
@@ -664,9 +664,9 @@ namespace
                         if (boss.defeated)
                         {
                             HandleDefeatAnchors(boss);
-                            // HitBreakBall retains the corpse as a physical
-                            // sphere, but runtime no longer treats it as a
-                            // pierce/forced-exit enemy target.
+                            // HitBreakBall は撃破後の球を物理的な球体として保持するが、
+                            // 実行時には貫通や強制退出の対象となる敵として
+                            // 扱わなくなる。
                             boss.physics.enemy = false;
                         }
                         result.damage += before - boss.hp;
@@ -913,8 +913,8 @@ namespace
 					AdvanceCollisionStage(a, b.physics.id);
 					AdvanceCollisionStage(b, a.physics.id);
 				}
-                // Damage can clear physics.enemy when the direct hit kills.
-                // The live contact adapter uses the pre-contact target state.
+                // 直撃で倒した場合、ダメージ処理により physics.enemy が解除されることがある。
+                // 実行時の接触アダプターは接触前の対象の状態を使う。
                 if (playerEnemy && a.physics.player)
 					ChainImpact(a, b.physics.position, b.physics.id, damage.second, bWasDefeated);
 				else if (playerEnemy && b.physics.player)
@@ -952,8 +952,8 @@ namespace
             for (std::size_t i = 0; i < result.balls.size(); ++i)
             {
                 auto& ball = result.balls[i];
-                // PierceMinion::FixedUpdate removes stopped small balls after
-                // friction, before the runtime's shared collision step.
+                // PierceMinion::FixedUpdate は摩擦処理後、実行時の共通衝突ステップの前に、
+                // 停止した小球を削除する。
                 if (ball.active && ball.physics.minion &&
                     ball.physics.velocity.LengthSquared() < 0.03f)
                 {
@@ -1252,8 +1252,8 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
         if (step.limitReached) break;
         if (world.gameOver || stoppedTicks >= 11)
         {
-            // BattleController::CompleteShot normalizes residual sub-threshold
-            // motion before exposing the next aiming state.
+            // BattleController::CompleteShot は、次の照準状態を公開する前に
+            // しきい値未満で残っている動きを正規化する。
             if (!world.gameOver)
                 for (auto& ball : result.balls)
                 {

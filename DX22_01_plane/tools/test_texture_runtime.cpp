@@ -1,11 +1,11 @@
-#include "Renderer.h"
+﻿#include "Renderer.h"
 #include "Texture.h"
 #include <cassert>
 #include <fstream>
 #include <iostream>
 #include <vector>
 
-// Give the production Texture implementation a window-independent D3D device.
+// 製品版のTexture実装に、ウィンドウに依存しないD3Dデバイスを与える。
 ID3D11Device* Renderer::m_pDevice{};
 ID3D11DeviceContext* Renderer::m_pDeviceContext{};
 HRESULT Renderer::Init()
@@ -24,7 +24,7 @@ static std::vector<unsigned char> Image(unsigned char width)
 {
     std::vector<unsigned char> data(18 + width * 4, 255);
     std::fill(data.begin(), data.begin() + 18, 0);
-    data[2] = 2; // Uncompressed true-color TGA.
+    data[2] = 2; // 無圧縮のフルカラーTGA。
     data[12] = width;
     data[14] = 1;
     data[16] = 32;
@@ -55,7 +55,7 @@ int main()
     assert(!texture.LoadFromFemory(corrupt, -1));
     assert(!texture.LoadFromFemory(corrupt, sizeof(corrupt)));
     assert(!texture.LoadFromFemory(first.data(), static_cast<int>(first.size())));
-    texture.SetGPU(); // Missing renderer is safe.
+    texture.SetGPU(); // 描画側がなくても安全。
     assert(SUCCEEDED(Renderer::Init()));
     {
         assert(texture.LoadFromFemory(first.data(), static_cast<int>(first.size())));
@@ -69,7 +69,7 @@ int main()
         assert(texture.Load("texture-fixture.tga"));
         auto newView = BoundView(texture, 2);
         assert(newView.Get() != oldView.Get());
-        // After unbinding, only this test may own the replaced resource view.
+        // 結び付けを解除した後、置き換えられたリソースビューを所有できるのはこのテストだけ。
         oldView->AddRef();
         assert(oldView->Release() == 1);
         assert(texture.LoadFromFemory(first.data(), static_cast<int>(first.size())));

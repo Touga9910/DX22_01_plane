@@ -1,21 +1,21 @@
-#pragma once
+ï»¿#pragma once
 #include	<vector>
 #include	"renderer.h"
 
 class Mesh {
 protected:
-	std::vector<VERTEX_3D>		m_vertices;		// ’¸“_À•WŒQ
-	std::vector<unsigned int>	m_indices;		// ƒCƒ“ƒfƒbƒNƒXƒf[ƒ^ŒQ
+	std::vector<VERTEX_3D>		m_vertices;		// é ‚ç‚¹åº§æ¨™ç¾¤
+	std::vector<unsigned int>	m_indices;		// ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ãƒ‡ãƒ¼ã‚¿ç¾¤
 public:
 	/// <summary>
-	/// ƒƒbƒVƒ…‚Ì’¸“_ƒf[ƒ^‚ğ“Ç‚İæ‚èê—p‚ÌQÆ‚Å•Ô‚·B
+	/// ãƒ¡ãƒƒã‚·ãƒ¥ã®é ‚ç‚¹ãƒ‡ãƒ¼ã‚¿ã‚’èª­ã¿å–ã‚Šå°‚ç”¨ã®å‚ç…§ã§è¿”ã™ã€‚
 	/// </summary>
 	const std::vector<VERTEX_3D>& GetVertices() {
 		return m_vertices;
 	}
 
 	/// <summary>
-	/// ƒƒbƒVƒ…‚ÌƒCƒ“ƒfƒbƒNƒX‚ğ“Ç‚İæ‚èê—p‚ÌQÆ‚Å•Ô‚·B
+	/// ãƒ¡ãƒƒã‚·ãƒ¥ã®ã‚¤ãƒ³ãƒ‡ãƒƒã‚¯ã‚¹ã‚’èª­ã¿å–ã‚Šå°‚ç”¨ã®å‚ç…§ã§è¿”ã™ã€‚
 	/// </summary>
 	const std::vector<unsigned int>& GetIndices() {
 		return m_indices;

@@ -51,8 +51,8 @@ def merge(base: dict, update: dict) -> dict:
 
 
 def junction(destination: Path, source: Path) -> None:
-    # Both paths are fixed, resolved descendants of the repository, never shell
-    # substitutions. Junction creation does not mutate or copy source resources.
+    # 両パスはリポジトリ配下に固定され、解決済みであり、シェルの
+    # 置換処理ではない。ジャンクションの作成で元のリソースを変更・コピーしない。
     destination = destination.resolve()
     source = source.resolve(strict=True)
     destination.relative_to(REPO)
@@ -68,8 +68,8 @@ def preset(stage: dict, build: str) -> dict:
     data = read(PROJECT / "assets/data/player_status.json")
     definition = next(ball for ball in data["balls"] if ball["id"] == "player_" + build)
     status = merge(data["status"], definition["status"])
-    # Save model 7 requires these explicit fields even when authored defaults
-    # omit their zero-valued entries.
+    # セーブモデル7では、作成時の既定値でゼロの項目が省略されていても、
+    # これらのフィールドを明示する必要がある。
     status.setdefault("shotShield", 0)
     status.setdefault("enemyCollisionShield", 0)
     upgrades = []
@@ -139,10 +139,10 @@ def compare(expected: dict, actual: dict, minion_count: int = 0) -> dict:
         assert expected[name] == actual[name], (name, expected[name], actual[name])
     for name in ("heavy_stacks", "heavy_stacks_gained_this_turn", "heavy_stack_distance_per_stack"):
         assert expected[name] == actual[name], (name, expected[name], actual[name])
-    # Prediction ends at physics stop; the live verification is overwritten
-    # after GameShotEnd calls EndPlayerShot and clears its shot-only boost flag.
-    # Keep that timing difference explicit, and strictly compare persistent
-    # stacks, generation/consumption and the prescribed post-shot reset values.
+    # 予測は物理停止時に終了する。実動作の検証結果は、GameShotEndが
+    # EndPlayerShotを呼んでショット専用の強化フラグを消去した後に上書きされる。
+    # このタイミングの差を明示し、永続スタック、
+    # 生成・消費、および規定のショット後リセット値を厳密に比較する。
     ended_cushions = copy.deepcopy(expected["cushions"])
     for name in ("active_setup_bonus", "empowered_hits_remaining", "pinball_target_id",
                  "pinball_collision_count", "pinball_collisions_per_stage"):
@@ -178,7 +178,7 @@ def compare(expected: dict, actual: dict, minion_count: int = 0) -> dict:
             returned.append(key)
         for name in ("position", "velocity"):
             if player_returned:
-                continue  # Random post-shot respawn is outside the physics prediction.
+                continue  # ショット後のランダムな再出現は物理予測の対象外。
             for left, right in zip(first[name], second[name], strict=True):
                 error = abs(left - right)
                 maximum_error = max(maximum_error, error)

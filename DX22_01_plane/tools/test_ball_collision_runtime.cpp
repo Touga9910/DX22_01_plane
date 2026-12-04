@@ -1,6 +1,6 @@
-// Run the production collision adapter, EnemyBall damage/defeat transition,
-// BallComponent, and object/component ownership without creating a GPU device.
-// Rendering, logging, and Game's event routing are boundary adapters below.
+﻿// 製品版の衝突アダプター、EnemyBallのダメージ・撃破遷移、
+// BallComponentとオブジェクト・コンポーネントの所有権を、GPUデバイスを作らず実行する。
+// 描画、記録、Gameのイベント振り分けは、以下の境界アダプターで扱う。
 #include "../BallCollisionComponent.h"
 #include "../BallComponent.h"
 #include "../BallFactory.h"
@@ -199,7 +199,7 @@ namespace
         {
             moving->TakeDamage(100);
             assert(moving->IsDefeated()&&!moving->CanParticipateInCombat());
-            // The value remains in BallComponent; the live adapter must filter it.
+            // 値はBallComponentに残るため、実動作側のアダプターで除外する必要がある。
             assert(moving->GetBall()->GetAttack()==7);
         }
         moving->GetBall()->GetMutableVelocity()=Vector3(1,0,0);
@@ -215,7 +215,7 @@ namespace
         assert(stationary->GetBall()->GetVelocity().x>0.0f);
         assert(physicalContacts==1);
         assert(shot.enemyEnemyContacts==(defeated?0:1));
-        // A persistent overlap must not apply another attack or count a contact.
+        // 重なりが続いても、追加攻撃や接触の計上を行ってはならない。
         first->ResolveBallPair(*second);
         assert(stationary->GetHP()==(defeated?20:19));
         assert(physicalContacts==1);
@@ -270,7 +270,7 @@ namespace
         assert(liveEnemySynergyContacts==(newlyDefeated?1:0));
         assert(shot.enemyEnemyContacts==(newlyDefeated?1:0));
 
-        // A second physical contact after another push in this shot is inert.
+        // このショット中に再度押された後の2回目の物理接触では、何も起こらない。
         auto& later=*AddEnemy(Vector3(24,0,0));
         relay.GetBall()->SetPosition(Vector3(20,0,0));
         Drive(relay,4.0f);
@@ -289,7 +289,7 @@ namespace
         else enemy->TakeDamage(100);
         assert(enemy->IsDefeated());
         assert(defeatNotifications==1 && defeatRewardMoney==7);
-        // Pocketing an already defeated gray ball must not pay a second time.
+        // 撃破済みの灰色球をポケットへ入れても、再度報酬を支払ってはならない。
         enemy->Defeat();
         enemy->TakeDamage(100);
         enemy->RemoveFromFieldAfterPocket();
@@ -319,7 +319,7 @@ namespace
         assert(observedDefeatSnapshot.plannedDamageMultiplier==
             (action==EnemyActionType::ChargeAttack ? 2.5f : 1.0f));
         assert(observedDefeatSnapshot.charging==(action==EnemyActionType::ChargeAttack));
-        // The telemetry fix must not revive attacks on the actual gray ball.
+        // 計測情報の修正によって、実際の灰色球への攻撃を復活させてはならない。
         assert(observedDefeatAction==EnemyActionType::Wait);
         assert(observedDefeatAttack==0 && !observedDefeatCharging);
         std::cout<<"Defeat snapshot: action="<<ToString(observedDefeatSnapshot.plannedAction)

@@ -141,7 +141,7 @@ class BuildShotTests(unittest.TestCase):
         s = state(ball("anchor"), [enemy(0, 0, 15)])
         c = evaluate_build_shots(s, self.profile("anchor"), shot_type="direct")[0]
         self.assertEqual(c["power"], 3)
-        self.assertEqual(c["metrics"]["stable_stop"], 0)  # stopping is priced by safety/reachability
+        self.assertEqual(c["metrics"]["stable_stop"], 0)  # 停止の価値は安全性と到達可能性で評価する
         self.assertIn("z", c["estimated_stop_position"])
         self.assertLess(c["estimated_stop_position"]["z"], 15)
         self.assertEqual(c["followup_hits"], 0)
@@ -169,8 +169,8 @@ class BuildShotTests(unittest.TestCase):
         self.assertEqual(c["expected_incoming_damage"], 0)
 
     def test_joint_choices_use_layout_instead_of_fixed_ball_priority(self):
-        # Reliable multi-target finishes should win through damage/survival,
-        # rather than the old +7 bonus for three HP of piercing damage.
+        # 複数の敵を確実に倒すショットは、ダメージと生存の評価によって優位になるべきであり、
+        # 貫通ダメージ 3 HP に対する従来の +7 ボーナスによって優位にするものではない。
         s = state(ball("standard", attack=1), [enemy(0, 0, 15, hp=1), enemy(1, 0, 30, hp=1), enemy(2, 0, 45, hp=1)])
         pierce = ball("pierce")
         pierce.update(index=1, instance_id=2, selected=False)

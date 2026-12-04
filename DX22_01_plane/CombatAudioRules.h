@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "CollisionPresentationRules.h"
 #include "ShotPowerRules.h"
@@ -60,9 +60,9 @@ public:
 
 	static constexpr std::array<CombatSeTuning,
 		static_cast<std::size_t>(CombatSeCategory::Count)> Tuning = {{
-		// cooldown, base, min, max, weak pitch, medium pitch, strong pitch,
-		// category voices, priority
-		// The same recorded ball material stays recognizable across collision strengths.
+		// クールダウン、基準値、最小値、最大値、弱・中・強の音程、.
+		// 分類ごとのボイス数、優先度
+		// 衝突の強弱にかかわらず、同じ録音の球の材質を聞き分けられるように保つ.
 		{ 0.025f, 0.72f, 0.24f, 0.90f, 1.01f, 1.00f, 0.99f, 4, 60 },
 		{ 0.040f, 0.54f, 0.18f, 0.72f, 1.01f, 1.00f, 0.99f, 3, 45 },
 		{ 0.060f, 0.92f, 0.72f, 1.00f, 1.02f, 1.00f, 0.98f, 3, 90 },
@@ -115,8 +115,8 @@ public:
 			CollisionPresentationRules::MaximumPresentationSpeed;
 	}
 
-	// Shot velocity uses the actual 1..8 launch range, rather than the wider
-	// collision-speed range. Presentation alone changes; launch physics does not.
+	// ショット速度には、広い衝突速度範囲ではなく、実際の発射範囲 1..8 を使う.
+	// 演出だけが変わり、発射時の物理挙動は変わらない.
 	static float ShotStrengthRatio(float speed)
 	{
 		return std::clamp((SanitizeSpeed(speed) - ShotPowerRules::Minimum) /

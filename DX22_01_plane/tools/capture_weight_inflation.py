@@ -62,7 +62,7 @@ def make_preset(case: dict) -> dict:
         preset["enemy_validation"] = {
             "enabled": False,
             "hp_multiplier": 1.0,
-            # Disabled validation still validates its dormant count field.
+            # 検証が無効でも、休止中の個数フィールドは検証する。
             "enemy_count": 6,
             "layout_pattern": "dense",
         }

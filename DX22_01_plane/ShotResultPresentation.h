@@ -1,11 +1,11 @@
-#pragma once
+﻿#pragma once
 
 #include <array>
 #include <string>
 #include <utility>
 #include <vector>
 
-// Presentation consumes applied facts. It never estimates kills from damage.
+// 表示処理は適用済みの事実を使い、ダメージから撃破数を推測することはない。
 namespace ShotResultPresentation
 {
     struct AxisOutcome

@@ -92,7 +92,7 @@ void AddDeckTargets(Option& option, const PlayerDeck& deck)
 	{
 		const auto* ball = deck.GetRewardTarget(index);
 		if (ball == nullptr || (option.effect == Effect::Upgrade && !ball->CanUpgrade())) continue;
-		// Charging for an identical, unupgraded ball cannot improve the deck.
+		// 同一の未強化球に対価を払っても、デッキは改善されない。
 		if (replacement && ball->upgradeLevel == 0 && ball->definitionId == replacement->definitionId) continue;
 		std::string label = BallLabel(*ball);
 		std::string detail = option.effect == Effect::Upgrade
@@ -147,7 +147,7 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 	if (!definition) return {};
 	Offer offer{ definition->id, definition->title, {} };
 	auto random = Random(map, node, 17);
-	(void)random(); // Keep catalog offers stable relative to the previous event draw.
+	(void)random(); // 前回のイベント抽選に対して、カタログの提示内容を安定させる。
 	if (eventId == "polishing_table")
 	{
 		offer.options.push_back(MakeOption(status, Effect::Upgrade, Utf8(u8"球を磨く"),
@@ -213,8 +213,8 @@ Offer Build(const RunMap& map, const RunMapNode& node, const PlayerRunStatus& st
 {
 	auto offer = BuildRaw(map, node, status, deck, polishActions, eventId);
 	if (offer.id.empty()) return offer;
-	// A small, one-use fallback only appears when all six normal events are
-	// unusable. It cannot be repeated by polishing or by reopening the result.
+	// 通常の6イベントがすべて利用できない場合に限り、ささやかな一度きりの代替を表示する。
+	// 研磨や結果画面の再表示によって繰り返し利用することはできない。
 	if (!HasAction(offer) && !AnyAction(map, node, status, deck, polishActions))
 	{
 		const int heal = (std::max)(0, (std::min)(3, status.maxHp - status.currentHp));
@@ -252,7 +252,7 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 	if (!option.choice.enabled || (targets.empty() && targetIndex != -1) ||
 		(!targets.empty() && std::none_of(targets.begin(), targets.end(), [targetIndex](const auto& target)
 			{ return target.index == targetIndex; }))) return false;
-	// Validate against the current status, rather than trusting a UI snapshot.
+	// UIのスナップショットを信用せず、現在の状態を基に検証する。
 	if (status.currentHp <= option.hpCost || status.money < option.moneyCost) return false;
 
 	RunEventResult applied;
@@ -322,8 +322,8 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 		break;
 	}
 	}
-	// Ball actions must succeed before charging. The validated offer includes
-	// the same current resources and targets used by the mutation above.
+	// 球への操作が成功してから代金を徴収する。検証済みの提示内容には、
+	// 上記の変更で使うものと同じ、現在の資源と対象が含まれる。
 	status.currentHp -= option.hpCost;
 	if (option.moneyCost > 0) run.SpendMoney(option.moneyCost);
 	if (application.moneyAward > 0) run.AddMoney(application.moneyAward);

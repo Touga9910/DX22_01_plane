@@ -58,8 +58,8 @@ def main(args):
         while time.monotonic()<deadline:
             s=h.read(folder/'runtime/game_mcp/game_state.json')
             phase=s.get('game_state')
-            # The bridge may be between truncation and rewrite. An empty read
-            # is not a transition out of BallsMoving.
+            # ブリッジが切り詰めと再書き込みの間にある場合がある。空の読み取りは
+            # BallsMovingからの遷移を意味しない。
             if not phase:
                 time.sleep(0.02);continue
             if previous=='balls_moving' and phase!='balls_moving':

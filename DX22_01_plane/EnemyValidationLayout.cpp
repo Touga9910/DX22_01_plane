@@ -1,4 +1,4 @@
-#include "EnemyValidationLayout.h"
+﻿#include "EnemyValidationLayout.h"
 
 #include "TableConfig.h"
 #include "TableGeometry.h"

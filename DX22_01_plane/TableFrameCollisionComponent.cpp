@@ -30,7 +30,7 @@ TableFrameCollisionComponent::BuildLocalWalls()
     const float sideRearWallZ = fieldHalfDepth + sideMouth;
     constexpr float y = 0.0f;
 
-    // Cushion noses. Side-pocket mouths are wider than corner mouths.
+    // クッションの先端。サイドポケットの口はコーナーポケットの口より広い。
     AddWall(
         walls,
         Vector3(-fieldHalfWidth + cornerMouth, y, fieldHalfDepth),
@@ -57,9 +57,9 @@ TableFrameCollisionComponent::BuildLocalWalls()
         Vector3(fieldHalfWidth, y, -fieldHalfDepth + cornerMouth),
         Vector3(fieldHalfWidth, y, fieldHalfDepth - cornerMouth));
 
-    // Rear cushions close every pocket throat on the outside of the table.
-    // A correctly aimed ball reaches the pocket trigger first; a near miss is
-    // caught here instead of escaping through the old open rail geometry.
+    // 後方のクッションで、すべてのポケット通路のテーブル外側を閉じる。
+    // 正しく狙った球は先にポケット判定へ到達し、わずかに外れた球はここで受け止める。
+    // これにより、従来の開いたレール形状を通り抜けて台外へ逃げることを防ぐ。
     AddWall(walls,
         Vector3(-cornerRearWallX, y, cornerRearWallZ),
         Vector3(-fieldHalfWidth + cornerMouth, y, cornerRearWallZ));

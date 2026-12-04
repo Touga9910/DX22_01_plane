@@ -8,9 +8,9 @@
 int main()
 {
     using namespace BossEncounterRules;
-    assert(!EncounterCleared(false,false)); // ordinary battle / empty loading board
-    assert(!EncounterCleared(true,true));   // live core: keep escorts
-    assert(EncounterCleared(true,false));   // dead core or core removed by pocket
+    assert(!EncounterCleared(false,false)); // 通常戦闘／読み込み中の空の盤面.
+    assert(!EncounterCleared(true,true));   // 生存中のコアは、取り巻きを維持する.
+    assert(EncounterCleared(true,false));   // 死亡したコア、またはポケットで除去されたコア.
     using DirectX::SimpleMath::Vector3;
     std::vector<BossPocketRules::Obstacle> occupied = {{{0,1,0},3},{{0,1,20},6}};
     const std::vector<Collision::Sphere> pockets = {};
@@ -18,7 +18,7 @@ int main()
     {
         const Vector3 desired(slot.x,TableConfig::FIELD_HEIGHT,slot.z);
         const auto placed = BossPocketRules::FindSpawnPosition(desired,MinionRadius,occupied,pockets);
-        assert(placed && *placed==desired); // never reinterpret as a pocket entry
+        assert(placed && *placed==desired); // ポケットへの侵入と解釈し直してはならない.
         occupied.push_back({*placed,MinionRadius});
     }
     const Vector3 blocked(-32,1,-18);
@@ -48,7 +48,7 @@ int main()
     assert(EndEnemyTurn(turn,armor,1)==1 && turn.advanceSummonConsumed);
     armor.BeginShot();
     assert(CompleteShot(turn,armor) && armor.armor==2 && armor.shotsRemaining==0);
-    assert(BossDamage(turn,armor)==0); // last Break shot still cancels that enemy phase
+    assert(BossDamage(turn,armor)==0); // 最後のブレイクショットでも、その敵フェーズを中止する.
     EndEnemyTurn(turn,armor,1);
     assert(BossDamage(turn,armor)==4 && turn.intent==Intent::Strong);
     assert(IncomingDamage(turn,armor,true,2,3)==3);
@@ -61,7 +61,7 @@ int main()
     turn.intent=Intent::Summon; assert(EndEnemyTurn(turn,armor,0)==2);
     turn.intent=Intent::Strong; armor.BeginShot();MinionImpact(armor,60);MinionImpact(armor,56);
     CompleteShot(turn,armor); assert(BossDamage(turn,armor)==0);
-    assert(EndEnemyTurn(turn,armor,0)==0); // interruption cannot summon
+    assert(EndEnemyTurn(turn,armor,0)==0); // 中断時は召喚できない.
     for (int living=0;living<=4;++living)
     {
         BossCombatRules::State a;
@@ -72,8 +72,8 @@ int main()
         assert(a.shotsRemaining==1);
         assert(EndEnemyTurn(t,a,living)==(std::max)(0,2-living));
         assert(t.advanceSummonConsumed && t.summonCycle==0);
-        // Even consuming every supplied ball and starting a new Break cannot
-        // reclaim the prepaid summon before the Summon phase has completed.
+        // 供給された全ての球を消費し、新たなブレイクを始めても、.
+        // 召喚フェーズが終わる前に、前払い済みの召喚を取り戻すことはできない.
         a.BeginShot();CompleteShot(t,a);EndEnemyTurn(t,a,0);
         a.BeginShot();a.HitBreakBall();a.HitBreakBall();CompleteShot(t,a);
         assert(EndEnemyTurn(t,a,0)==0);

@@ -227,8 +227,8 @@ void BattleController::Reset()
 void BattleController::NotifyEnemyDefeated(int rewardMoney)
 {
     ++m_DefeatedEnemyCount;
-    // A pocket removes its EnemyBall before clear rewards are collected.
-    // Keep the earned amount with the battle, not with the remaining objects.
+    // クリア報酬の集計前に、ポケット処理によって EnemyBall は削除される。
+    // 獲得額は残ったオブジェクトではなく、戦闘側で保持する。
     const std::int64_t total = static_cast<std::int64_t>(m_DefeatedEnemyRewardMoney) +
         (std::max)(0, rewardMoney);
     m_DefeatedEnemyRewardMoney = static_cast<int>((std::min)(
@@ -466,8 +466,8 @@ bool BattleController::AreAllEnemiesDefeated() const
         return IsPhaseVictoryForLivingCount(livingEnemyCount);
     }
 
-    // Pocketed enemies disappear from the world. A cumulative defeat proves
-    // this is a cleared battle rather than an empty board during loading.
+    // ポケットに入った敵はワールドから消える。累積撃破数があれば、
+    // 読み込み中の空の盤面ではなく、クリア済みの戦闘だと判断できる。
     return BattleFlowRules::IsLegacyVictory(
         !enemies.empty() || m_DefeatedEnemyCount > 0, livingEnemyCount);
 }
@@ -512,7 +512,7 @@ void BattleController::CompleteShot()
 
     if (IsPhasePrototype())
     {
-        // HP0 enemies remain physical across turns; only pocket contact removes them.
+        // HP0 の敵はターンをまたいで物理的に残り、ポケットへの接触だけで削除される。
         if (m_CurrentPhase < m_TotalPhases && m_TurnsUntilNextPhase > 0)
         {
             --m_TurnsUntilNextPhase;
@@ -520,8 +520,8 @@ void BattleController::CompleteShot()
         if (UsesPhaseAttackTiming()) PlanPhaseTurn();
     }
 
-    // Positions are now stable. Re-evaluate only board-dependent modifiers;
-    // the already committed action type and budget remain untouched.
+    // 位置は安定したので、盤面依存の補正だけを再評価する。
+    // 確定済みの行動種別と予算はそのまま保持する。
     for (EnemyBall* enemy : m_World->GetComponents<EnemyBall>())
     {
         if (enemy != nullptr) enemy->RefreshBoardAbilityState(true);

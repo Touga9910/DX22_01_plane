@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 #include "PlayerDeck.h"
@@ -13,7 +13,7 @@
 #include <random>
 #include <vector>
 
-// Typed boundary between the run-save document and Game's internal owners.
+// ランのセーブ文書と Game 内部の所有者を結ぶ型付きの境界。
 struct GameRunSaveSnapshot
 {
 	RunCombatMode runCombatMode = RunCombatMode::Legacy;
@@ -39,7 +39,7 @@ struct GameRunSaveSnapshot
 	std::mt19937 relicRandomEngine{};
 };
 
-// Restore intent is applied through Game's consistency boundary.
+// 復元の意図は Game の整合性を保つ境界を通じて適用する。
 struct GameRunRestoreRequest
 {
 	GameRunSaveSnapshot snapshot{};

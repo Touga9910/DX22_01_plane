@@ -38,7 +38,7 @@ void Game::NotifyCombatFeedback(
 	});
 }
 
-// Pocket Feedbackを通知する。
+// ポケットのフィードバックを通知する。
 
 /// <summary>
 /// 衝突位置、接近速度、ダメージ、対象などを含む衝突イベントを発行する。
@@ -111,7 +111,7 @@ void Game::NotifyPocketFeedback(
 	});
 }
 
-// Player Damageを通知する。
+// プレイヤーのダメージを通知する。
 
 /// <summary>
 /// 敵のチャージが妨害された位置と理由を求め、関連する予測、ログ、イベントを更新する。
@@ -134,10 +134,10 @@ void Game::NotifyChargeInterrupted(
 	RecordBalanceEvent("enemy_charge_interrupted", {
 		{ "enemy_id", enemy.GetEnemyId() },
 		{ "target_id", targetId },
-		// This callback is emitted only after a currently charging enemy has
-		// been interrupted. The EnemyBall has already cleared its internal
-		// planned action by this point, so reading it here incorrectly reports
-		// Wait and classifies an immediate prevented Charge as a future benefit.
+		// このコールバックは、チャージ中の敵が中断された後にのみ発行される。
+		// この時点で EnemyBall は内部の予定行動を既に解除しているため、
+		// ここで読み取ると誤って Wait と報告され、直ちに防いだ
+		// チャージが将来の利益として分類されてしまう。
 		{ "planned_action", ToString(EnemyActionType::ChargeAttack) },
 		{ "prevented_attack_damage",
 			static_cast<int>(std::ceil(
@@ -188,7 +188,7 @@ void Game::NotifyAxisResourceChanged(
 	});
 }
 
-// Game Eventを公開する。
+// ゲームのイベントを公開する。
 
 /// <summary>
 /// 戦闘イベントの種類に応じて、統計、バランスログ、音声と画面演出を更新する。
@@ -338,7 +338,7 @@ void Game::PublishGameEvent(const GameEvent& event)
 				const std::size_t axis = static_cast<std::size_t>(value.axis);
 				if (axis < m_BattleState->presentationAbilityHits.size())
 				{
-					// Launch count/tier metadata is not an applied hit or kill.
+					// 発射数や段階のメタデータは、実際に当たった攻撃や撃破ではない。
 					if (value.action == AxisAbilityAction::HeavyFinisherImpact ||
 						value.action == AxisAbilityAction::AnchorFinisherArea)
 					{

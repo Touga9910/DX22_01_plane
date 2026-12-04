@@ -14,7 +14,7 @@ for x in [177,557,937]:
  body+=f'<rect x="{x+5}" y="242" width="330" height="287" rx="10" fill="#000" opacity=".25"/><rect x="{x}" y="235" width="330" height="287" rx="10" fill="url(#paper)" stroke="#80673e" stroke-width="3"/>'
  body+=f'<path d="M{x+180} 440h135v65h-135l-13-32z" fill="#f3e5bd" stroke="#80673e" stroke-width="2"/>'
 save('reward_background',1448,1086,body)
-# Objects and their separate wooden labels. All text remains dynamic in C++.
+# オブジェクトと、それぞれ独立した木製ラベル。すべての文字はC++側で動的に描画する。
 anvil='<ellipse cx="108" cy="106" rx="88" ry="13" fill="#000" opacity=".28"/><path d="M20 24h154l-15 20h-39v23l24 24v14H65V91l20-24V44H49z" fill="#444449" stroke="#151619" stroke-width="4"/><path d="M20 24l27-13h140l-13 13z" fill="#a7a5a1"/><path d="M85 45h35v22l24 24H65l20-24z" fill="#66656a"/>'
 save('reward_upgrade',470,127,anvil+plate(200,18,260,94))
 coins=''

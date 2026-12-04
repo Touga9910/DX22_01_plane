@@ -29,8 +29,8 @@ def main():
         player_path = folder / 'assets/data/player_status.json'
         player = harness.read(player_path)
         if case.startswith('upgraded_'):
-            # Same physical parameters as upgrade level 2. This fixture tests the
-            # solver, not the shop/upgrade UI, so the deck's upgrade label stays 0.
+            # 強化レベル2と同じ物理パラメーター。このテストはショップや強化UIではなく
+            # ソルバーを検証するため、デッキの強化表示は0のままにする。
             for definition in player['balls']:
                 if definition['id'] == f'player_{ball}':
                     for upgrade in definition['upgrades']:

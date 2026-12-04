@@ -17,8 +17,8 @@ class Relic(IntEnum):
     BallMerchant = 11
 
 
-# Acquisition and shot evaluation share the current catalog identities. The
-# five plain-ball effects deliberately do not apply to their axis finishers.
+# 取得判断とショット評価で、現行カタログの識別子を共有する。通常球向けの
+# 5 つの効果は、対応する軸のフィニッシャーには意図的に適用しない。
 RELIC_DEFINITIONS = {
     Relic.AllBallAttackUp: ("Power Core", "攻撃コア", None, "all_player_balls_attack_plus_1"),
     Relic.CollisionAttackUp: ("Impact Accelerator", "衝撃加速装置", None, "valid_ball_contacts_build_shot_attack"),
@@ -73,9 +73,9 @@ def future_combat_opportunities(state):
         node = nodes[key]
         children = [bounds(child) for child in node.get("next_node_ids", [])]
         combat = int(node.get("destination") in {"battle", "midboss", "boss", "final_boss"})
-        # Armor bosses also call EnemyBall::CompleteDefeatTransition and award
-        # the bounty. A terminal final boss then enters Result without a paid
-        # reward/shop, so that last award cannot finance this run's build.
+        # 装甲ボスも EnemyBall::CompleteDefeatTransition を呼び、賞金を与える。
+        # 最後のボスでは、その後は有料報酬やショップを経ずに Result へ進むため、
+        # 最後の賞金をこのランのビルド構築資金として使うことはできない。
         spendable = combat and not (node.get("destination") == "final_boss" and not children)
         value = (combat + min((child[0] for child in children), default=0),
                  combat + max((child[1] for child in children), default=0),
@@ -127,8 +127,8 @@ def relic_acquisition_context(state, canonical_name, purchase_cost):
                                                       if future["maximum_for_build_spending"] is not None else None),
                       terminal_money_converts_to_meta_currency=False,
                       break_even_battles=(max(0, purchase_cost) + 4) // 5)
-        # Reuse the former neutral value of 10, bounded by up to four known
-        # combat opportunities. Even the path minimum assumes future survival.
+        # 従来の中立値 10 を再利用し、既知の戦闘機会を最大 4 回まで見込んで制限する。
+        # 最短経路の場合でも、その先で生存することが前提になる。
         result.update(future_income=future,
                       applicable=future["graph_known"] and future["minimum_for_build_spending"] > 0,
                       standalone_factor=min(1.0, future["minimum_for_build_spending"] / 4.0),
@@ -151,9 +151,9 @@ def relic_acquisition_context(state, canonical_name, purchase_cost):
                            for ball in state.get("catalog_balls", [])
                            if isinstance(ball, dict) and ball.get("unlocked", True) is not False)
         remaining = max(0, money - max(0, purchase_cost))
-        # Current C++ shop balls, including refills, all cost the published 20.
-        # One purchase triggers the refill; a second purchase realizes its
-        # extra choice. Do not assume an unknown refill price or future money.
+        # 現行 C++ 側のショップの球は、補充分も含め、すべて公開価格の 20 となる。
+        # 1 回目の購入で補充が起き、2 回目の購入で追加の選択肢を利用できる。
+        # 不明な補充価格や将来の所持金を仮定しない。
         uniform_price = bool(prices) and min(prices) == max(prices)
         required = 2 * min(prices) if uniform_price else None
         can_use = ("buy_ball" in state.get("available_actions", [])

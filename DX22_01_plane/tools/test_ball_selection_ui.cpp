@@ -1,5 +1,5 @@
-// Production card-selection update, hand presentation, deck and real ImGui.
-// Application lifetime, world actors and GPU card artwork are test boundaries.
+// 製品版のカード選択更新、手札表示、デッキと実際のImGuiを使用する.
+// アプリの生存期間、ワールドの実体とGPUのカード画像をテスト境界とする.
 #include "../Game.h"
 #include "../GameRuntimeState.h"
 #include "../GameBattleState.h"
@@ -49,7 +49,7 @@ namespace
     GameWorld emptyWorld;
 }
 
-// No application initialization, settings, normal save, renderer or live actors.
+// アプリ初期化、設定、通常セーブ、描画処理、生きた実体は使用しない.
 Camera::Camera() = default;
 Camera::~Camera() = default;
 Game::Game()
@@ -89,8 +89,8 @@ const CushionChargeRules::State& Game::GetCushionCharges() const { static Cushio
 bool Input::GetKeyTrigger(int key) { return triggeredKey == key; }
 void PlayerBall::CancelShotPreparationInput() { assert(false); }
 
-// Unrelated pause/reward/automation entry points in the linked production
-// bridge translation units must never be reached by these hand-selection cases.
+// リンクした製品版ブリッジの翻訳単位にある、無関係な一時停止・報酬・自動操作の
+// 入口には、これらの手札選択ケースから到達してはならない.
 bool Game::SaveAndReturnToTitle() { assert(false); return false; }
 bool Game::IsDebugMode() const { assert(false); return false; }
 SceneType Game::GetCurrentSceneType() const { assert(false); return SceneType::Battle; }
@@ -121,7 +121,7 @@ void BalanceAutoPlayer::RemovePendingBall(std::uint64_t) { assert(false); }
 void BalanceAutoPlayer::PrunePendingBalls(const Game&) { assert(false); }
 RunStatisticsTracker& GamePersistenceRuntime::Statistics() { assert(false); return m_Statistics; }
 
-// Simulate which existing HUD list was opened; its contents are not under test.
+// 既存HUDのどの一覧を開いたかを再現する。内容自体はテスト対象外.
 void GamePresentation::Draw(Game&)
 {
     m_DeckListOpen = requestedOverlay == 1;
@@ -152,7 +152,7 @@ namespace BallCardPresentation
     }
 }
 
-// Use the existing Game friend boundary only inside this standalone test.
+// 既存のGameのfriend境界は、この単独テスト内だけで使用する.
 class GameDebugHost
 {
 public:
@@ -220,7 +220,7 @@ int main()
         context.pierce=&pierce;
         ball.definitionId="player_minion_finisher";
         pierce.stackCount=15;
-        assert(!BallAbilityReadiness::Evaluate(ball,context).ready); // stacks alone cannot launch
+        assert(!BallAbilityReadiness::Evaluate(ball,context).ready); // スタックだけでは発射できない.
         pierce.traces.resize(3); pierce.stackCount=0;
         assert(!BallAbilityReadiness::Evaluate(ball,context).ready);
         for(const auto [stacks,count]: {std::pair{1,1},std::pair{4,2},std::pair{7,3},std::pair{14,3},std::pair{15,5}})
@@ -256,7 +256,7 @@ int main()
         assert(BallAbilityReadiness::AnchorAreaAvailable(ball,4,0));
         assert(!BallAbilityReadiness::AnchorAreaAvailable(ball,3,0));
         ball.status.anchorFinisherStackConsume=3;
-        assert(!BallAbilityReadiness::AnchorAreaAvailable(ball,9,0)); // consume limit can prevent AoE
+        assert(!BallAbilityReadiness::AnchorAreaAvailable(ball,9,0)); // 消費上限により範囲攻撃が阻止される場合がある.
 
         AxisAbilityResolvedEvent event;
         event.finisher=true; event.action=AxisAbilityAction::AnchorRecovered; event.amount=5;
@@ -279,8 +279,8 @@ int main()
         assert(AxisFinisherPresentation::Tier(event)==3);
         event.amount=event.consumed=event.affectedCount=event.appliedDamage=0;
         assert(AxisFinisherPresentation::Tier(event)==0);
-        // Exercise the exact production claim/caption pipeline: real launches
-        // arrive after ShotFired resets the shared gate and before other hits.
+        // 製品版と同じ申請・表示文の処理経路を検証する。実際の発射は、.
+        // ShotFiredが共有の制御フラグをリセットした後、他の命中より前に届く.
         for (int launches : {1,2,3,5})
         {
             bool presentedThisShot=false;
@@ -289,7 +289,7 @@ int main()
             event.consumed=launches==5 ? 15 : 1+(launches-1)*3;
             for (int shot=0;shot<2;++shot)
             {
-                presentedThisShot=false; // Production OnShotFired reset.
+                presentedThisShot=false; // 製品版のOnShotFiredによるリセット.
                 int captions=0;
                 for (int index=0;index<launches;++index)
                 {
@@ -311,8 +311,8 @@ int main()
         std::cout<<"Readiness: partial/full heavy, effective launches 0/1/2/3/5, reflection 5/6, enemy marks 3/4/5 and finisher tiers passed.\n";
     }
 
-    // Exercise the production badge and the same ImGui card hit item. The
-    // custom drawing must neither cover name/description regions nor steal a click.
+    // 製品版のバッジと同じImGuiのカード判定項目を検証する.
+    // 独自描画で名前や説明の領域を覆ったり、クリックを奪ったりしてはならない.
     for(const ImVec2 screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080)})
     for(int count:{5,7})
     {
@@ -346,8 +346,8 @@ int main()
         assert(selected.confirmSelection && selected.selectionChanged && selected.selectedOfferIndex==0);
         frame();
     }
-    // The real Japanese font exposed clipping in the old fixed-width, single
-    // line ready panel. Verify all shipped names and the narrow two-line path.
+    // 実際の日本語フォントで、以前の固定幅・1行の準備パネルのはみ出しが判明した.
+    // 収録済みの全名称と、幅が狭い場合の2行表示を検証する.
     for (const ImVec2 screen : {ImVec2(1280,720), ImVec2(1600,900),
         ImVec2(1920,1080), ImVec2(540,480)})
     {
@@ -408,8 +408,8 @@ int main()
         GameDebugHost::Frame(game, 0, close);
         assert(!ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
 
-        // Existing deck, relic and dashboard lists must also keep their reader's
-        // selection. Closing them restores the ordinary numeric shortcut.
+        // 既存のデッキ・レリック・ダッシュボード一覧でも、閲覧者の選択を
+        // 維持する必要がある。閉じると通常の数字ショートカットへ戻る.
         for (int overlay = 1; overlay <= 3; ++overlay)
         {
             requestedOverlay = overlay;
@@ -421,7 +421,7 @@ int main()
             assert(GameDebugHost::State(game).IsSelectionInteractive());
         }
         game.ApplyBalanceAutoBallSelection(3);
-        assert(game.GetSelectedBallOfferIndex() == 3); // explicit backend selection remains valid
+        assert(game.GetSelectedBallOfferIndex() == 3); // バックエンドの明示的な選択は引き続き有効.
         game.ApplyBalanceAutoBallSelection(0);
         requestedOverlay = 0;
         GameDebugHost::Frame(game, '2');

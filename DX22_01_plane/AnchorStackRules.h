@@ -1,18 +1,18 @@
-#pragma once
+﻿#pragma once
 
 #include "SimpleMath.h"
 
 #include <algorithm>
 #include <cmath>
 
-// Value-only rules for adding, converting, and consuming anchor stacks.
+// アンカースタックの追加・変換・消費を値だけで扱うルール.
 namespace AnchorStackRules
 {
-	// Player-owned anchor state shared across enemies.
+	// 敵間で共有する、プレイヤー所有のアンカー状態.
 	struct State
 	{
 		int playerStacks = 0;
-		int conversionProgress = 0; // Shared remainder of the 5:1 conversion.
+		int conversionProgress = 0; // 5:1 の変換で共有する余り.
 		bool returnPositionPending = false;
 		DirectX::SimpleMath::Vector3 returnPosition = DirectX::SimpleMath::Vector3::Zero;
 		int nextAnchorGrantBonus = 0;
@@ -62,8 +62,8 @@ namespace AnchorStackRules
 		int after = 0;
 	};
 
-	// Resolve an anchor grant at collision time. Keeping this value-only makes
-	// the grant independent from a later player pocket/despawn event.
+	// 衝突時にアンカーの付与を確定する。値だけで処理することで、.
+	// 後から起きるプレイヤーのポケット入球・消滅に付与処理が依存しない.
 	/// <summary>
 	/// 衝突で敵に付与するスタックを計算し、付与前後の数と付与量を返す。
 	/// </summary>
@@ -97,8 +97,8 @@ namespace AnchorStackRules
 		int secondGained = 0;
 	};
 
-	// Living-enemy filtering belongs to the collision caller. This rule only
-	// shares the larger current value and never sums the two values.
+	// 生存中の敵の絞り込みは衝突の呼び出し側が担う。このルールは現在値の
+	// 大きい方だけを共有し、二つの値を加算しない.
 	/// <summary>
 	/// 2体の敵のスタックを上限内に収め、高い方の数を両方に適用する。
 	/// </summary>
@@ -130,7 +130,7 @@ namespace AnchorStackRules
 		return consumed;
 	}
 
-	// Consume one enemy's stacks and feed the shared 5:1 conversion gauge.
+	// 一体の敵のスタックを消費し、共有する 5:1 変換ゲージへ加える.
 	struct EnemyConsumeResult
 	{
 		int consumed = 0;

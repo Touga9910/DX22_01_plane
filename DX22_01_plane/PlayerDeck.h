@@ -13,7 +13,7 @@ struct PlayerDeckSnapshot
     std::vector<PlayerBallData> drawPile;
     std::vector<PlayerBallData> discardPile;
     std::vector<PlayerBallData> offeredBalls;
-    // Legacy save migration only. New snapshots always write nullopt.
+    // 旧セーブからの移行専用。新しいスナップショットでは常にnulloptを書き込む。
     std::optional<PlayerBallData> heldBall;
     std::optional<PlayerBallData> currentBall;
     int previousHeldOfferIndex = -1;
@@ -56,7 +56,7 @@ public:
     // ボール提示・選択
     // -------------------------
     bool PrepareOffer(int offerSize = 5);
-    // Second argument is ignored for source compatibility with older controllers.
+    // 旧コントローラーとのソース互換性を保つため、第2引数は無視する。
     bool SelectOffer(int selectedIndex, int legacyHeldIndex = -1);
 
     /// <summary>
@@ -67,11 +67,11 @@ public:
     /// <summary>
     /// 旧形式の候補保持判定に対して、保持なしを表す既定値を返す。
     /// </summary>
-    bool WasHeldOffer(int) const { return false; } // Legacy read API
+    bool WasHeldOffer(int) const { return false; } // 旧形式の読み取りAPI
     /// <summary>
     /// 旧形式の球保持判定に対して、保持球なしを表す既定値を返す。
     /// </summary>
-    bool HasHeldBall() const { return false; } // Legacy read API
+    bool HasHeldBall() const { return false; } // 旧形式の読み取りAPI
 
     // -------------------------
     // 山札・捨て札操作
@@ -135,7 +135,7 @@ public:
     bool RemoveRewardTarget(int index);
     bool ReplaceRewardTarget(int targetIndex, int catalogIndex);
 
-    // Save I/O receives a typed copy instead of privileged field access.
+    // セーブ入出力には、フィールドへの特権アクセスではなく型付きのコピーを渡す。
     PlayerDeckSnapshot CaptureSnapshot() const;
     bool RestoreSnapshot(PlayerDeckSnapshot snapshot);
 

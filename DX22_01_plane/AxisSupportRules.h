@@ -1,12 +1,12 @@
-#pragma once
+﻿#pragma once
 
 #include "CushionChargeRules.h"
 #include "HeavyCollisionRules.h"
 #include "PierceTraceRules.h"
 #include "PlayerBallData.h"
 
-// Shared value-only support grants. A grant uses the common per-shot budget
-// only after its target resource actually increases.
+// 値だけを扱う共通の支援付与処理。対象リソースが実際に増えた
+// 後でのみ、ショットごとの共通予算を消費する。
 namespace AxisSupportRules
 {
     inline constexpr int LimitPerShot = 2;

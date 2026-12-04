@@ -1,11 +1,11 @@
-#pragma once
+﻿#pragma once
 
 #include "BattleTypes.h"
 
 #include <cstdint>
 
-// Read-only battle values for gameplay objects and rendering components.
-// Callers do not need the Game orchestrator or mutable rule state.
+// ゲームオブジェクトと描画コンポーネント用の、読み取り専用の戦闘値.
+// 呼び出し側に Game の統括機能や可変のルール状態は不要.
 class GameBattleView final
 {
 public:

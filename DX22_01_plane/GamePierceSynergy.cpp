@@ -168,7 +168,7 @@ int Game::GetPierceMaximumUses() const
 	return base;
 }
 
-// Pierce Speed Retentionを取得する。
+// 貫通後の速度の保持率を取得する。
 
 /// <summary>
 /// 使用中または選択中の球とレリックから、貫通後に保持する速度の割合を求める。

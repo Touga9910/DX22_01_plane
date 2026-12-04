@@ -23,9 +23,9 @@ struct NuisanceBallData
     StatusEffectCollection debuffs;       // お邪魔ボールによって付与するデバフ
 };
 
-// Position- and impact-dependent enemy ability parameters. Keeping these in
-// enemy data lets authored stages tune the tactical radius and thresholds
-// without spreading balance constants across rule and presentation code.
+// 位置と衝撃に依存する敵能力のパラメーター。敵データに保持することで、
+// ルールや演出のコードに調整定数を分散させず、作成するステージ側で
+// 戦術的な半径としきい値を調整できる。
 struct EnemyBoardAbilityData
 {
     EnemyBoardAbilityType type = EnemyBoardAbilityType::None;

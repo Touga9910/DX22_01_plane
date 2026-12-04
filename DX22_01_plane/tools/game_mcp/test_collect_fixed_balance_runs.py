@@ -298,7 +298,7 @@ class BuildCollectorDecisionTests(unittest.TestCase):
 
     def test_collector_selects_midboss_relic_before_normal_reward(self) -> None:
         state = self.midboss_state()
-        # Even if both are exposed, the midboss reward must be resolved first.
+        # 両方が公開されていても、中ボスの報酬を先に処理する必要がある。
         state["available_actions"].append("choose_reward")
         normal_reward = {
             "scene": "battle", "available_actions": ["choose_reward"],
@@ -378,10 +378,10 @@ class BuildCollectorDecisionTests(unittest.TestCase):
         state = self.terminal_money_event_state()
         self.assertTrue(_known_terminal_event_money_is_unusable(state))
         self.assertEqual(run_event_decision(state, self.profiles, "standard")["effect_id"], "leave")
-        # Free money also carries no run value, without inventing a new effect.
+        # 新しい効果を仮定しない限り、この時点での無料の所持金にもラン内の価値はない。
         state["run_event"]["choices"][0]["hp_cost"] = 0
         self.assertEqual(run_event_decision(state, self.profiles, "standard")["effect_id"], "leave")
-        # Healing is still useful in this terminal path.
+        # この終端経路でも回復は有用。
         state["run_event"]["choices"][0].update(effect_id="heal", amount=3)
         self.assertEqual(run_event_decision(state, self.profiles, "standard")["effect_id"], "heal")
 
@@ -838,7 +838,7 @@ class ComparisonCollectionTests(unittest.TestCase):
     def test_event_acquisition_counts_acquire_and_trade_without_counting_other_effects(self) -> None:
         run, summary = self.heavy_run()
         run["events"] = [
-            # Native schema from heavy seed1001's Guard -> chain impact trade.
+            # 重量ビルドの seed1001 における Guard から連鎖衝撃への交換のネイティブ形式。
             {"event_type": "run_event_choice", "stage_index": 6, "details": {
                 "event": "trade_workshop", "node_id": 43, "choice_index": 1,
                 "effect": "trade", "target_instance_id": 12,
@@ -847,7 +847,7 @@ class ComparisonCollectionTests(unittest.TestCase):
             {"event_type": "run_event_choice", "stage_index": 7, "details": {
                 "effect": "acquire", "acquired_ball_id": "player_pierce",
             }},
-            # Even malformed non-acquisition effects must not count as new balls.
+            # 取得以外の効果は、形式が不正でも新しい球として数えない。
             *[{"event_type": "run_event_choice", "details": {
                 "effect": effect, "acquired_ball_id": "player_heavy",
             }} for effect in ("upgrade", "remove", "leave")],

@@ -1,10 +1,10 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 #include <cstdint>
 
-// Pure presentation rules for damage reactions. These values never feed back
-// into HP, collision, movement, or battle resolution.
+// ダメージ反応の演出専用ルール。これらの値を HP、衝突、移動、.
+// 戦闘の決着処理へ戻すことはない.
 namespace CombatPresentationRules
 {
 	struct HitFlash
@@ -39,8 +39,8 @@ namespace CombatPresentationRules
 	inline constexpr float DamageFeedbackLifetimeSeconds = 0.70f;
 	inline constexpr float DamageTargetFollowSeconds = 0.25f;
 
-	// Maximum background alpha values. The animation fade is multiplied into
-	// these caps by GamePresentation; they never affect combat simulation.
+	// 背景のアルファ値の上限。GamePresentation がアニメーションの
+	// フェードをこの上限に乗算し、戦闘シミュレーションには影響しない.
 	inline constexpr unsigned char NormalDamageBackgroundAlpha = 20; // 8%
 	inline constexpr unsigned char DefeatBackgroundAlpha = 38;       // 15%
 	inline constexpr unsigned char AbilityBackgroundAlpha = 26;      // 10%

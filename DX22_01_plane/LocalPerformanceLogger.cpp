@@ -1,4 +1,4 @@
-#include "LocalPerformanceLogger.h"
+﻿#include "LocalPerformanceLogger.h"
 
 #include "json/json.hpp"
 

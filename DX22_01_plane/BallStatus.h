@@ -20,9 +20,9 @@ struct BallAbilities
 // HPはこの構造体では管理せず、プレイヤーはラン状態、敵は敵データ側で管理
 struct BallStatus
 {
-	int impactAttack = 1;               // Enemy-enemy base damage for both targets this shot
-	int shotShield = 0;                 // Shield granted when this ball is fired
-	int enemyCollisionShield = 0;       // Shield per accepted living enemy-enemy collision
+	int impactAttack = 1;               // このショットで両方の対象に適用する、敵同士の基礎ダメージ
+	int shotShield = 0;                 // この球の発射時に付与するシールド
+	int enemyCollisionShield = 0;       // 生存中の敵同士の有効な衝突一回あたりのシールド
 	int attack = 1;                     // 基本攻撃力
 	// 敵データ互換用の防御力。プレイヤーデータの読み込み・保存では常に0として扱う
 	int defense = 0;

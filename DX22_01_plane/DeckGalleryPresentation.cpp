@@ -490,7 +490,7 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
         const bool exit = Button("##exit_gallery", "戻る", Offset(origin, width - padding - 103 * scale, 30 * scale),
             ImVec2(103 * scale, 35 * scale), scale);
         ImGui::EndDisabled();
-        // Submit an item outside our own disabled blocks to detect a disabled caller.
+        // 呼び出し側の無効状態を検出するため、自分の無効化ブロックの外で項目を登録する。
         ImGui::SetCursorScreenPos(Offset(origin, padding, 20 * scale));
         ImGui::Dummy(ImVec2(1, 1));
         const bool enabled = (ImGui::GetItemFlags() & ImGuiItemFlags_Disabled) == 0;

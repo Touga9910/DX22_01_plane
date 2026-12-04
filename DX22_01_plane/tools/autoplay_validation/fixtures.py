@@ -21,8 +21,8 @@ def _configure_autoplay(data: Path, stop_at_result: bool, seed: int, decision_fr
     validation = read_json(data / "balance_validation.json")
     validation.update({
         "enabled": True, "random_seed": seed, "random_seeds": [seed],
-        # Retain the historical experiment labels so full normalized logs can
-        # be compared with the pre-refactor reference without dropping fields.
+        # 過去の実験ラベルを保持し、正規化済みのログ全体を
+        # フィールドを落とさずにリファクタリング前の基準と比較できるようにする。
         "experiment_id": "autoplay_responsibility_split", "endurance_mode": False,
         "fixed_stage_schedule": False,
         "variants": [{"id": "autoplay_refactor", "adjusted_early_stages": False,

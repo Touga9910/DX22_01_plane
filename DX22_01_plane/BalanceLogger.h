@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "PierceAttackTelemetry.h"
 #include "ShotPhysicsTelemetry.h"
@@ -52,7 +52,7 @@ using BalanceShotEnemySnapshot = ShotPhysicsTelemetry::EnemyDescriptor;
 class BalanceLogger final
 {
 public:
-	// Additive diagnostic contract; omitted versions in old logs use legacy 1.
+	// 追加形式の診断仕様。旧ログで版が省略されている場合は旧版の 1 を使う.
 	static constexpr int EnemyDamageMeasurementSchemaVersion = 2;
 	static BalanceLogger& GetInstance();
 

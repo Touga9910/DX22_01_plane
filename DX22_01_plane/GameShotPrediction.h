@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BallTrajectoryPreview.h"
 
@@ -17,8 +17,8 @@ namespace BallShotPrediction
     struct Result;
 }
 
-// Runs the shared shot predictor against the active game context without
-// exposing the Game orchestrator to the player input component.
+// 有効なゲームコンテキストで共通のショット予測器を実行し、.
+// プレイヤーの入力コンポーネントには Game の統括機能を公開しない.
 class GameShotPrediction final
 {
 public:

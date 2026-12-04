@@ -68,7 +68,7 @@ def make_clip(name, duration, peak, material):
 
 
 def generate(output, source=SOURCE):
-    material = source_samples(source)  # Fail before creating any output for an unknown source.
+    material = source_samples(source)  # 未知の入力元では、出力を作成する前に失敗させる。
     output.mkdir(parents=True, exist_ok=True)
     manifest = dict(created_date='2026-12-03',
         runtime='Shipped PCM WAV; no runtime synthesis or test-tone fallback',

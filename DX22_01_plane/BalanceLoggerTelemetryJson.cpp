@@ -1,4 +1,4 @@
-#include "BalanceLoggerTelemetryJson.h"
+﻿#include "BalanceLoggerTelemetryJson.h"
 #include "json/json.hpp"
 #include <algorithm>
 #include <cmath>

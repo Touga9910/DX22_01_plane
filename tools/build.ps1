@@ -13,7 +13,7 @@ $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer
 $msbuild = @(& $vswhere -latest -products '*' -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe') | Select-Object -First 1
 if (-not $msbuild -or -not (Test-Path -LiteralPath $msbuild)) { throw 'Visual Studio MSBuild was not found.' }
 $target = if ($Rebuild) { 'Rebuild' } else { 'Build' }
-# One output tree per configuration/label; never mix diagnostic and ordinary objects.
+# 設定・ラベルごとに出力ツリーを分け、診断用と通常のオブジェクトを混在させない。
 $diagnosticSuffix = if ($EmbeddedDebugInfo) { 'Z7' } else { '' }
 $buildName = $OutputLabel + $Configuration + $diagnosticSuffix
 $logRoot = Join-Path $repoRoot 'logs\build'

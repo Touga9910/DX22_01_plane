@@ -237,8 +237,8 @@ def run(args):
         for pattern in ('*.py', '*.json'):
             for source in policy_source.glob(pattern):
                 shutil.copy2(source, tool_root/source.name)
-        # server.py resolves its enemy definitions through PROJECT_ROOT.
-        # Keep that fallback under this exact frozen policy project as well.
+        # server.py は PROJECT_ROOT を通して敵の定義を解決する。
+        # 代替の参照先も、この固定済み方針のプロジェクト内に維持する。
         shutil.copytree(data_source_root, output/'policy_snapshot/assets/data')
         metadata['policy_source_hashes'] = {
             source.name: hashlib.sha256(source.read_bytes()).hexdigest()
@@ -297,7 +297,7 @@ def run(args):
                 source=managed_source_root/name;dest=folder/name;dest.parent.mkdir(parents=True,exist_ok=True)
                 shutil.copy2(source,dest)
                 assert source.read_bytes()==dest.read_bytes()
-            # Keep all logger inputs byte-identical; only private visual preferences.
+            # ログ記録への全入力はバイト単位で一致させ、専用環境の表示設定だけを変える。
             (folder/'saves').mkdir()
             shutil.copy2(PROJECT/'saves/profile_progress.json',folder/'saves/profile_progress.json')
             visual_settings = dict(bgm_volume=0,se_volume=0,fullscreen=False,
@@ -418,7 +418,7 @@ def run(args):
         status('failed',error=repr(error))
         raise
     finally:
-        # Session rechecks ownership and durably records a tagged quit request.
+        # セッションで所有権を再確認し、識別情報付きの終了要求を永続的に記録する。
         try:
             for session in game_sessions:
                 save(session.folder/'session_cleanup.json', session.cleanup())

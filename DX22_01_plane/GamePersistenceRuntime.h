@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "ProgressionProfile.h"
 #include "RunStatisticsTracker.h"
@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
-// Owns run statistics, persistent progression, and save/load notification
-// state. Game decides when these systems advance and when snapshots are used.
+// ラン統計、永続的な進行、セーブ・ロードの通知状態を所有する。
+// 各システムを進めるタイミングとスナップショットの使用時期は Game が決める。
 class GamePersistenceRuntime final
 {
 public:

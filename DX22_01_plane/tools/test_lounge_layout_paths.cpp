@@ -12,8 +12,8 @@ namespace
     {
         using namespace WindowWorkAreaLayout;
         Rectangle converted{};
-        // Exact run5 observation: the old outside-window point conversion
-        // failed, leaving a physical bottom of 1074 below rcWork.bottom=1020.
+        // run5の実測値。以前のウィンドウ外の点変換が失敗し、.
+        // 物理的な下端1074がrcWork.bottom=1020を下回った.
         assert(TryPhysicalWorkToLogical({0,0,1920,1020},
             {100,100,1396,859},{125,125,1745,1074},converted));
         assert(converted.left==0 && converted.top==1 && converted.right==1536 && converted.bottom==815);
@@ -21,12 +21,12 @@ namespace
         assert(observed.right-observed.left==1296 && observed.bottom-observed.top==759);
         assert(observed.top==56 && observed.bottom==815);
         assert(std::ceil(observed.bottom*1.25)<=1020);
-        // Startup observation includes a one-pixel rounded source origin.
+        // 起動時の観測には、元の原点の1ピクセルの丸めが含まれる.
         assert(TryPhysicalWorkToLogical({0,0,1920,1020},
             {130,105,1426,864},{163,131,1783,1080},converted));
         const auto startup = Fit(converted,1280,720,16,39,130,105);
         assert(std::ceil(startup.bottom*1.25)<=1020);
-        // A second monitor's origin must be anchored locally, not divided by DPI.
+        // 2台目のモニターの原点は、DPIで割らず、ローカルな位置を基準にする必要がある.
         assert(TryPhysicalWorkToLogical({1920,-200,4480,1240},
             {2016,-100,2816,350},{2112,0,3712,900},converted));
         assert(converted.left==1920 && converted.top==-200 && converted.right==3200 && converted.bottom==520);
@@ -53,8 +53,8 @@ namespace
         assert(converted.left==beforeInvalid.left && converted.bottom==beforeInvalid.bottom);
         assert(!TryPhysicalWorkToLogical({0,0,1920,1020},{0,0,1280,720},{0,0,1600,0},converted));
         assert(!TryPhysicalWorkToLogical({0,0,0,1020},{0,0,1280,720},{0,0,1600,900},converted));
-        // The Win32 boundary supplies this HWND's logical coordinates once.
-        // 125% therefore keeps the requested 1280x720 client when it fits.
+        // Win32境界は、このHWNDの論理座標を一度だけ提供する.
+        // したがって125%でも、収まる場合は要求した1280x720のクライアント領域を維持する.
         const auto fits = Fit({0,0,1536,832},1280,720,2,32,100,100);
         assert(fits.right-fits.left==1282 && fits.bottom-fits.top==752);
         assert(fits.top==80 && fits.bottom==832);
@@ -132,8 +132,8 @@ namespace
                     }
                 }
             }
-            // Distinct neighbouring routes must remain distinguishable. Shared
-            // node endpoints deliberately merge beneath their node artwork.
+            // 隣接する別ルートは、見分けられる必要がある。共有するノードの
+            // 端点は、意図的にノード画像の下で結合する.
             for (std::size_t a=0;a<edges.size();++a) for (std::size_t b=a+1;b<edges.size();++b)
             {
                 const auto& first=edges[a]; const auto& second=edges[b];
@@ -172,7 +172,7 @@ int main()
         const auto old=Fit(quad,1448,1086);
         assert(b.width/CanvasWidth > old.width/1448.0f * 1.10f);
         for(float x:{b.left,b.left+b.width})for(float y:{b.top,b.top+b.height})assert(Inside(quad,{x,y}));
-        // Entire logical canvas includes every reward item from header to skip.
+        // 論理キャンバス全体に、見出しからスキップまで全ての報酬項目を含める.
         assert(std::abs(b.width/b.height-CanvasWidth/CanvasHeight)<0.0001f);
     }
     assert(!Fit({}).valid);
@@ -185,7 +185,7 @@ int main()
         const auto other=RouteVisualPath::Curve(seed+1,4,7,{0,0},{350,115});
         assert(a.front().x==0 && a.back().x==350 && a.back().y==115);
         for(int i=0;i<65;++i){assert(a[i].x==b[i].x && a[i].y==b[i].y);changed|=a[i].x!=other[i].x;}
-        assert(std::abs(a[32].x*115-a[32].y*350)>1); // non-straight
+        assert(std::abs(a[32].x*115-a[32].y*350)>1); // 直線ではない.
         const auto dashes=RouteVisualPath::Dashes(a,1);
         assert(!dashes.empty());
         bool gap=false;

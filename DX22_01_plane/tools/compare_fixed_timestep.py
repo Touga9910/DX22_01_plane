@@ -27,7 +27,7 @@ def close(a, b, path=""):
 
 def outcome(folder):
     state = read(folder / "final.json")
-    # Stage-4 captures predate this field; ordinary enemies have always been pocketable.
+    # ステージ4の記録はこのフィールドの追加前だが、通常敵は以前からポケット可能。
     for enemy in state["enemies"]:
         enemy.setdefault("pocket_immune", False)
     logs = list((folder / "logs/balance").glob("run_*.json"))
@@ -70,7 +70,7 @@ if __name__ == "__main__":
                     enemy.pop("target_id", None)
                 value["enemies"].sort(key=lambda enemy: (
                     enemy["enemy_id"], enemy["position"]["x"], enemy["position"]["z"], enemy["hp"]))
-        # Damage timestamps are wall time, not part of the physical result.
+        # ダメージの時刻は実時間であり、物理結果の一部ではない。
         for value in (before, after):
             for event in value["damage_events"]:
                 for key in ("at", "timestamp", "recorded_at", "elapsed_from_run_start_ms", "elapsed_from_stage_start_ms"):

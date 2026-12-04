@@ -71,8 +71,8 @@ class BoardControlTelemetryTests(unittest.TestCase):
                 ]},
                 "shots": [{
                     "total_enemy_damage": 2,
-                    # Physics-time events are mirrored here, but root events
-                    # remain the single board-control analysis source.
+                    # 物理処理中のイベントはここにも複製されるが、盤面制御の
+                    # 分析元は引き続きルートのイベントだけとする。
                     "shot_events": board_events[:3],
                 }],
             }],

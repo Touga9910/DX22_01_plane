@@ -3,7 +3,7 @@
 
 def audit_strong_stage(stage, events, version):
     windows = []
-    strong = False  # The authored encounter opens with Normal.
+    strong = False  # 作成済みの遭遇戦は Normal で開始する。
     for event in events:
         name = event['event_type']
         if name == 'enemy_action_plan':
@@ -39,8 +39,8 @@ def audit_strong_stage(stage, events, version):
             if len(explicit) != int(executed) or any(e['details']['damage_before_shield'] != 4 for e in explicit):
                 raise ValueError('Strong attack execution telemetry disagrees with shot outcome')
         elif executed:
-            # B0011 has no execution event. Require an actual HP hit as proof
-            # for each reconstructed execution; do not silently treat plans as hits.
+            # B0011 には実行イベントがない。復元した各実行の証拠として、
+            # 実際に HP が減ったことを要求し、計画を暗黙に命中として扱わない。
             start = shots[index]['elapsed_from_run_start_ms'] + shots[index]['duration_ms']
             end = shots[index+1]['elapsed_from_run_start_ms'] if index+1 < len(shots) else float('inf')
             if not any(d['source'] == 'boss_strong_attack' and start <= d['elapsed_from_run_start_ms'] < end

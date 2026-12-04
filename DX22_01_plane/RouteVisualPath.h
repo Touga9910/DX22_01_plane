@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -34,10 +34,10 @@ namespace RouteVisualPath
         }
         return result;
     }
-    // Every edge in one map band receives the same sideways deformation.
-    // At a given y, the difference between two paths therefore remains the
-    // difference between their straight lines: their left/right order cannot
-    // change, and linear y keeps them inside their own floor band.
+    // 同じマップ帯にあるすべての辺に、同一の横方向の変形を適用する.
+    // そのため、あるy座標における2つの経路の差は、それぞれの直線間の差のままとなり、.
+    // 左右の順序が入れ替わることはない.
+    // また、yを線形に変化させることで、各経路を自身の階層帯の内側に保つ.
     inline std::array<Point,65> MapCurve(std::uint32_t seed,int floor,Point a,Point b)
     {
         const auto hash=Mix(seed^Mix(static_cast<std::uint32_t>(floor)+0x9e3779b9u));

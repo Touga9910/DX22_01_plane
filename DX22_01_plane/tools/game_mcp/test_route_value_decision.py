@@ -30,7 +30,7 @@ def route_state(hp: int = 50, money: int = 50) -> dict:
         {"node_id": 4, "destination": "battle", "next_node_ids": [6], "reachable": True},
         {"node_id": 5, "destination": "battle", "next_node_ids": [6], "reachable": True},
         {"node_id": 6, "destination": "shop", "next_node_ids": [], "reachable": True},
-        # Exists in the map, but no offered path reaches it.
+        # マップ上にはあるが、提示された経路からは到達できない。
         {"node_id": 99, "destination": "shop", "next_node_ids": [], "reachable": False},
     ]
     return {

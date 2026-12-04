@@ -84,16 +84,16 @@ def make_preset(scenario: dict) -> dict:
         "layout": "dense",
         "enemy_count": 8,
     })
-    # Match the configured normal-run player HP instead of the low-HP editor
-    # smoke fixture, so the resource loop can be observed through a full fight.
+    # 低HPのエディター検証データではなく、設定された通常ランの
+    # プレイヤーHPに合わせ、戦闘全体で資源の循環を観測できるようにする。
     preset["hp"] = 50
     preset["max_hp"] = 50
     definitions = {
         item["id"]: item
         for item in harness.read(PROJECT / "assets/data/player_status.json")["balls"]
     }
-    # Build each serialized ball from the neutral debug-save schema. Using the
-    # Heavy fixture as the base would leak heavyDistanceStacks into consumers.
+    # シリアライズする各球は中立のデバッグセーブ形式から構築する。
+    # 重量球のデータを基にすると、消費側へheavyDistanceStacksが混入してしまう。
     source = harness.read(weight.BASE_PRESET)["deck"][0]
     preset["deck"] = [
         make_ball(source, definitions[definition_id], index + 1)

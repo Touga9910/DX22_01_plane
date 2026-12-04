@@ -54,7 +54,7 @@ class McpClientSessionTests(unittest.TestCase):
             try:
                 yield ("read", "write", None)
             finally:
-                # This is the point where the SDK transport sends DELETE.
+                # SDK の通信層が DELETE を送信するのはこの時点。
                 observations["delete_timeout"] = client.timeout
 
         @asynccontextmanager

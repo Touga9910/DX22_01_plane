@@ -152,9 +152,9 @@ def main():
             expected = second["expected_" + resource]
             assert actual is not None and abs(actual - case["amount"]) < 1e-6
             if args.case == "boost_to_reflection":
-                # Start effects precede BeginShot and remain in run.events.
-                # Attribute that separate interval, preserving the distinction
-                # from events emitted during the physical shot itself.
+                # 開始時の効果はBeginShotより前に発生し、run.eventsに残る。
+                # その独立した区間へ帰属させ、物理ショット中に発生した
+                # イベントとの区別を保つ。
                 assert second["native_shot_context"]["heavy_stacks_consumed_on_start"] == 3
                 assert second["before_synergies"]["heavy_stacks"] >= 3
                 assert second["before_synergies"]["reflection"]["shared_stack_count"] == 0

@@ -45,7 +45,7 @@ void TitleTable::Awake()
     for(const auto& ball:data.ballDefinitions)if(ball.definitionId=="player_standard")cue=ball.status;
     auto numbered=cue;
     for(const auto& enemy:StageDataLoader::LoadEnemyDefinitions("assets/data/enemy_data.json"))if(enemy.id=="enemy_normal")numbered=enemy.status;
-    // Title-only numbered balls coast farther after the break.
+    // タイトル専用の番号球は、ブレイク後により遠くまで惰性で進む。
     constexpr float NumberedBallFrictionScale = .65f;
     numbered.friction *= NumberedBallFrictionScale;
     m_Physics.impact=[this](const CollisionImpactEvent& event)
@@ -74,7 +74,7 @@ void TitleTable::Awake()
     m_Table=std::make_unique<GameObject>("TitleTableVisual");
     GroundRenderComponent::AttachTo(*m_Table);
     m_Table->AddComponent<Ground>();
-    // Frame geometry is already in table coordinates; keep it on its own object.
+    // 枠の形状はすでにテーブル座標なので、専用のオブジェクトで保持する。
     for(int i=0;i<16;++i)
     {
         auto& b=m_Physics.balls[i]; b.id=i+1;b.status=i==0?cue:numbered;b.player=i==0;b.enemy=i!=0;
@@ -85,7 +85,7 @@ void TitleTable::Awake()
         render->LoadModel("assets/model/golf_ball.obj","assets/model/");
         render->SetSpecularStrength(.8f);render->SetEnvironmentStrength(.25f);
     }
-    // Approach the rack from the side rather than straight down its centerline.
+    // ラックの中心線上を直進せず、側面から近づく。
     m_Physics.balls[0].position.z=-12.0f;
     const float spacing=numbered.radius*2+.02f;
     int i=1;
@@ -143,7 +143,7 @@ void TitleTable::Draw()
     {
         RenderViewOverride::Scope scope(view);
         m_Table->Draw();
-        // Title-only frame object: no collision or charge gameplay components.
+        // タイトル専用の枠オブジェクト。衝突やチャージのゲーム用コンポーネントは持たない。
         if(!m_Frame){m_Frame=std::make_unique<GameObject>("TitleFrame");m_Frame->AddComponent<TableFrameRenderComponent>()->SetChargeIndicatorsEnabled(false);}
         m_Frame->Draw();
         for(int i=0;i<16;++i)
@@ -159,7 +159,7 @@ void TitleTable::Draw()
     }
     context->RSSetViewports(count,&previous);
     Camera::GetInstance().SetCamera();
-    // Following renderers always bind their own camera as before.
+    // 後続の描画処理は、従来どおり常に自身のカメラを設定する。
 }
 
 namespace { const TitleTable* activeProjector=nullptr;

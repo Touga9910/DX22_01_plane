@@ -282,7 +282,7 @@ void RunEventScene::Update()
             m_OfferPreviewByKeyboard = false;
             return;
         }
-        // The click or Enter that paid for an action cannot leave its result.
+        // 操作の代金を支払ったクリックやEnter入力では、その結果画面を閉じられない。
         if (!m_ResultInputReady)
         {
             m_ResultInputReady = !ConfirmHeld();
@@ -315,7 +315,7 @@ void RunEventScene::Update()
             std::any_of(choice->targets.begin(), choice->targets.end(),
                 [&removal](const auto& target) { return target.index == removal->index; }))
         {
-            // The gallery already presented the final confirmation.
+            // 図鑑側ですでに最終確認を表示している。
             SelectChoice(choiceIndex, removal->index, false);
         }
         else

@@ -1,5 +1,5 @@
-// Runs the production reward screen/Canvas/GoldUi with real ImGui input.
-// GPU image upload and the detailed card renderer are boundary stubs below.
+// 実際のImGui入力で製品版の報酬画面・Canvas・GoldUiを実行する.
+// GPUへの画像転送と詳細カード描画は、以下の境界スタブで置き換える.
 #include "../ClearRewardPresentation.h"
 #include "../GameRewardState.h"
 #include "../GameTypes.h"
@@ -37,7 +37,7 @@ namespace
         const float projection=screen.y/(2*std::tan(BattleViewportLayout::VerticalFieldOfViewDegrees*3.14159265359f/360));
         std::array<RewardFieldLayout::Point,4> cloth{};
         int i=0;
-        // Approved cloth offset is -2.4 from the camera's physical table plane.
+        // 承認済みの布のオフセットは、カメラの物理的なテーブル平面から-2.4.
         for(const auto corner:{ImVec2(-67,31),ImVec2(67,31),ImVec2(67,-31),ImVec2(-67,-31)})
         {
             const float depth=camera.cameraDistance+2.4f*camera.cameraElevationSin+corner.y*camera.cameraElevationCos;
@@ -59,7 +59,7 @@ namespace
         ImGui::NewFrame();
         const auto intent=ClearRewardUi::Draw(model,pending,deck);
         ImGui::Render();
-        // Match the production DX11 backend's dynamic font texture boundary.
+        // 製品版DX11バックエンドの動的フォントテクスチャ境界に合わせる.
         for(auto* texture:ImGui::GetPlatformIO().Textures)
         {
             if(texture->Status==ImTextureStatus_WantCreate || texture->Status==ImTextureStatus_WantUpdates)
@@ -101,7 +101,7 @@ namespace
     /// </summary>
     ClearRewardPresentationIntent PopupButton(const char* name, bool right)
     {
-        Frame(); Frame(); // settle auto-size and position
+        Frame(); Frame(); // 自動サイズと位置を安定させる.
         auto* window=ImGui::FindWindowByName(name);
         assert(window && window->Active);
         const float x=window->Pos.x+window->WindowPadding.x+(right?310.0f:100.0f);
@@ -119,8 +119,8 @@ namespace
         return Click(window->Pos.x+window->WindowPadding.x+50,window->DC.CursorPosPrevLine.y+19);
     }
 
-    // Inspect actual production glyph triangles, rather than duplicating the
-    // row layout. The plate bounds come from the supplied artwork's border.
+    // 行配置を複製せず、実際の製品版グリフの三角形を調べる.
+    // プレートの境界は、提供された画像の枠から取得する.
     void CheckOfferTextInsidePlates()
     {
         assert(offerPlates.size()==3 && iconBottoms.size()==3);
@@ -163,9 +163,9 @@ namespace
                     lines.push_back(triangle);
                 else lines.back().bottom=(std::max)(lines.back().bottom,triangle.bottom);
             }
-            assert(lines.size()==4 || lines.size()==5); // name, role, one/two condition lines, price
-            // The source artwork's price tag starts at y440. Keep the
-            // acquisition condition above that baked border as well.
+            assert(lines.size()==4 || lines.size()==5); // 名前、役割、条件1〜2行、価格.
+            // 元画像の価格札はy440から始まる。取得条件も、.
+            // その画像内の枠より上に収める.
             for(std::size_t line=2;line+1<lines.size();++line)
             {
                 if(lines[line].bottom>plate.lo.y+(440-235-3)*plate.scale)
@@ -173,8 +173,8 @@ namespace
                         <<" bottom="<<(lines[line].bottom-plate.lo.y)/plate.scale<<" limit="<<(440-235-3)<<'\n';
                 assert(lines[line].bottom<=plate.lo.y+(440-235-3)*plate.scale);
             }
-            // Semantic rows stay separated; wrapped lines belong to the same
-            // condition paragraph and use the font's ordinary line advance.
+            // 意味ごとの行は分離する。折り返した行は同じ条件の
+            // 段落に属し、通常のフォントの行送りを使用する.
             for(std::size_t i=1;i<lines.size();++i)
             {
                 const bool wrappedCondition=i>=3 && i+1<lines.size();
@@ -232,8 +232,8 @@ namespace BallCardPresentation
         detailTermCenter=ImVec2(start.x+60,start.y+12);
         ImGui::InvisibleButton("detail_term",ImVec2(150,24));
         if (ImGui::IsItemHovered()) ++detailHovered;
-        // The real detail renderer leaves the cursor at the next close-button
-        // position. The caller must submit an item there before ending a window.
+        // 実際の詳細描画は、次の閉じるボタンの位置にカーソルを残す.
+        // 呼び出し側はウィンドウを終了する前に、そこへ項目を配置する必要がある.
         ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 12.0f);
     }
 }
@@ -254,19 +254,19 @@ int main()
     state.RequestSkip(); assert(state.ConsumeSkipRequest() && !state.ConsumeSkipRequest());
     state.RequestConfirmation(); assert(state.ConsumeConfirmationRequest() && !state.ConsumeConfirmationRequest());
     state.MarkChosen(); assert(state.IsChosen());
-    assert(state.IsReadyToContinue()); // ball, then bonus
+    assert(state.IsReadyToContinue()); // 球を選んでからボーナス.
     state.Prepare("next"); assert(!state.IsChosen() && !state.IsBallAcquired());
     state.MarkChosen();
-    assert(!state.IsReadyToContinue()); // bonus alone must stay on the screen
+    assert(!state.IsReadyToContinue()); // ボーナスだけでは画面を閉じない.
     state.MarkBallAcquired();
-    assert(state.IsReadyToContinue()); // bonus, then ball
+    assert(state.IsReadyToContinue()); // ボーナスを選んでから球.
     state.Prepare("next");
     state.MarkChosen(2,0,"gold");
     assert(state.IsChosen() && !state.IsReadyToContinue());
     state.RequestConfirmation();
     state.MarkChosen(0,1,"ball");
-    assert(state.IsChosen() && state.IsReadyToContinue()); // MCP order also preserves bonus
-    assert(!state.ConsumeConfirmationRequest()); // an external choice supersedes a pending click
+    assert(state.IsChosen() && state.IsReadyToContinue()); // MCP経由の順番でもボーナスを保持する.
+    assert(!state.ConsumeConfirmationRequest()); // 外部からの選択は未処理のクリックに優先する.
     state.StartMidBossRelicSelection(true);
     state.RequestConfirmation();
     state.FinishMidBossRelicSelection();
@@ -296,7 +296,7 @@ int main()
     model.upgradeTargets={{&balls[0],15}};
     for (int i=0;i<3;++i) Frame();
     Frame(320,320); Frame(320,320);
-    assert(details==0); // hover no longer opens the detail card
+    assert(details==0); // ホバーだけでは詳細カードを開かない.
     auto intent=Click(1070,320,1);
     assert(intent.modalOpen && !intent.confirm && !intent.skip && pending==2);
     Frame(); Frame();
@@ -304,17 +304,17 @@ int main()
     assert(detailWindow && detailWindow->Active && !(detailWindow->Flags&ImGuiWindowFlags_NoMouseInputs));
     const ImVec2 fixedPosition=detailWindow->Pos;
     const int previousDetails=details;
-    intent=Frame(20,20); // leaving the offer must not close or move the detail
+    intent=Frame(20,20); // 候補から離れても詳細を閉じたり移動したりしない.
     assert(intent.modalOpen && details>previousDetails);
     assert(detailWindow->Pos.x==fixedPosition.x && detailWindow->Pos.y==fixedPosition.y);
     Frame(detailTermCenter.x,detailTermCenter.y); Frame(detailTermCenter.x,detailTermCenter.y);
-    assert(detailHovered>0); // contents accept hover input inside the fixed modal
+    assert(detailHovered>0); // 固定モーダル内の内容はホバー入力を受け付ける.
     intent=CloseDetails();
     assert(!intent.modalOpen && !intent.confirm && !intent.skip);
     intent=Click(320,320);
     assert(intent.modalOpen && !intent.confirm && !intent.skip && pending==0);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",true);
-    assert(!intent.confirm && !intent.modalOpen); // No
+    assert(!intent.confirm && !intent.modalOpen); // いいえ.
     intent=Click(1070,320);
     assert(intent.modalOpen && pending==2);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
@@ -323,9 +323,9 @@ int main()
     Frame();
     assert(grayRegions==3 && grayIcons==3);
     intent=Click(320,320);
-    assert(!intent.confirm && !intent.modalOpen); // duplicate purchase blocked
+    assert(!intent.confirm && !intent.modalOpen); // 重複購入を阻止する.
     intent=Click(1000,580);
-    assert(intent.confirm && intent.selectedRewardIndex==2); // gold is immediate
+    assert(intent.confirm && intent.selectedRewardIndex==2); // ゴールドは即時反映.
 
     intent=Click(1150,100);
     assert(intent.modalOpen && !intent.confirm && deck.mode == DeckGalleryPresentation::Mode::Inspect);
@@ -333,7 +333,7 @@ int main()
     assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == 0);
     assert(!Key(ImGuiKey_Backspace).confirm);
     intent=Key(ImGuiKey_Backspace);
-    assert(!intent.modalOpen && !intent.confirm); // viewing never takes a reward
+    assert(!intent.modalOpen && !intent.confirm); // 閲覧だけでは報酬を取得しない.
 
     intent=Click(400,580);
     assert(intent.modalOpen && !intent.confirm && deck.mode == DeckGalleryPresentation::Mode::Upgrade);
@@ -342,7 +342,7 @@ int main()
     intent=Key(ImGuiKey_Backspace);
     assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == -1);
     intent=Key(ImGuiKey_Backspace);
-    assert(!intent.confirm && !intent.modalOpen); // cancel costs nothing
+    assert(!intent.confirm && !intent.modalOpen); // キャンセルでは費用が発生しない.
     intent=Click(400,580);
     assert(intent.modalOpen);
     assert(!Key(ImGuiKey_Enter).confirm);
@@ -353,11 +353,11 @@ int main()
     assert(intent.modalOpen && !Key(ImGuiKey_Enter).confirm);
     model.playerMoney=14;
     intent=Key(ImGuiKey_Enter);
-    assert(intent.modalOpen && !intent.confirm); // a newly unaffordable upgrade cannot be confirmed
+    assert(intent.modalOpen && !intent.confirm); // 途中で購入不能になった強化は確定できない.
     Key(ImGuiKey_Backspace);
     assert(!Key(ImGuiKey_Backspace).modalOpen);
 
-    // Bonus-first flow: disable only the bonus, keeping purchase and details usable.
+    // ボーナスを先に取る流れでは、ボーナスだけを無効にし、購入と詳細は利用可能に保つ.
     model.playerMoney=60; model.rewardBallAcquired=false; model.clearRewardChosen=false;
     intent=Click(1000,580);
     assert(intent.confirm && intent.selectedRewardIndex==2);
@@ -365,9 +365,9 @@ int main()
     intent=Click(1000,580);
     assert(!intent.confirm);
     intent=Click(400,580);
-    assert(!intent.modalOpen && !intent.confirm); // no second bonus
+    assert(!intent.modalOpen && !intent.confirm); // 2回目のボーナスはない.
     intent=Click(320,320);
-    assert(intent.modalOpen); // purchase remains possible after the bonus
+    assert(intent.modalOpen); // ボーナス後も購入できる.
     intent=PopupButton("ボールの購入###reward_purchase_confirm",true);
     assert(!intent.confirm && !intent.modalOpen && model.clearRewardChosen && !model.rewardBallAcquired);
     intent=Click(320,320,1);
@@ -378,7 +378,7 @@ int main()
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
     assert(intent.confirm && intent.selectedRewardIndex==0);
 
-    // Upgrade-first uses the same independent completion rule as gold-first.
+    // 強化を先に選んでも、ゴールドを先に選ぶ場合と同じ独立した完了規則を使う.
     model.clearRewardChosen=false; model.rewardBallAcquired=false;
     intent=Click(400,580);
     assert(intent.modalOpen && !intent.confirm);
@@ -387,7 +387,7 @@ int main()
     assert(intent.confirm && intent.selectedRewardIndex==1);
     model.clearRewardChosen=true;
     intent=Click(1000,580);
-    assert(!intent.confirm); // cannot also collect gold after choosing upgrade
+    assert(!intent.confirm); // 強化を選んだ後にゴールドも取得することはできない.
     intent=Click(320,320);
     assert(intent.modalOpen);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
@@ -397,12 +397,12 @@ int main()
     intent=Click(320,320);
     assert(intent.modalOpen);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
-    assert(!intent.confirm && intent.modalOpen); // Yes disabled when unaffordable
+    assert(!intent.confirm && intent.modalOpen); // 購入不能な場合は「はい」を無効にする.
     PopupButton("ボールの購入###reward_purchase_confirm",true);
     intent=Click(400,580);
     assert(!intent.confirm && !intent.modalOpen);
     intent=Click(720,734);
-    assert(intent.skip && !intent.confirm && model.clearRewardChosen); // bonus retained
+    assert(intent.skip && !intent.confirm && model.clearRewardChosen); // ボーナスを保持する.
     Frame();
     model.selectedRewardIndex=0;
     io.AddKeyEvent(ImGuiKey_Enter,true);
@@ -424,7 +424,7 @@ int main()
     intent=relicClick(1150,100);
     assert(intent.modalOpen && !intent.confirm);
     intent=Key(ImGuiKey_Enter);
-    assert(intent.modalOpen && !intent.confirm); // inspecting a card does not accept the hidden relic
+    assert(intent.modalOpen && !intent.confirm); // カードを調べても、非表示のレリックを受け取らない.
     Key(ImGuiKey_Backspace);
     assert(!Key(ImGuiKey_Backspace).modalOpen);
     intent=relicClick(320,320);
@@ -438,8 +438,8 @@ int main()
     Frame(); Frame();
     auto* rewardWindow=ImGui::FindWindowByName("clear_reward_art");
     assert(rewardWindow && rewardWindow->Active);
-    // The first quad dims the viewport. Every subsequent vertex belongs to
-    // the panel or reward controls and must remain inside the fitted field.
+    // 最初の四角形がビューポートを暗くする。その後の全頂点は
+    // パネルまたは報酬操作に属し、収まるよう調整した範囲内に置く必要がある.
     for (int i=4;i<rewardWindow->DrawList->VtxBuffer.Size;++i)
     {
         const auto p=rewardWindow->DrawList->VtxBuffer[i].pos;
@@ -511,7 +511,7 @@ int main()
         {
             model.relicOffers={&choice,&choice,&choice};
             Frame(); Frame();
-            assert(offerPlates.empty()); // free relics never submit the ball price-tag artwork
+            assert(offerPlates.empty()); // 無料レリックでは球の価格札画像を描画要求しない.
             auto* window=ImGui::FindWindowByName("clear_reward_art");
             const float bodyFont=22.25f*s;
             const auto measured=io.FontDefault->CalcTextSizeA(bodyFont,FLT_MAX,314*s,choice.description);
@@ -555,7 +555,7 @@ int main()
             const auto click=[&](float x,float y) { return Click(model.fieldBounds.left+x*s,model.fieldBounds.top+y*s); };
             auto selection=click(177+380+165,320);
             assert(selection.selectedRelicOfferIndex==1 && !selection.confirm);
-            assert(!click(1000,670).confirm); // no ordinary bonus is selectable in this step
+            assert(!click(1000,670).confirm); // この手順では通常ボーナスを選択できない.
             assert(click(720,606).confirm);
         }
         std::cout<<"Midboss relic symbols: all12 inside unchanged artwork areas at "

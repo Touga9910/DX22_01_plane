@@ -1,7 +1,7 @@
 ﻿#pragma once
 #include <algorithm>
 #include "SceneTransitionTiming.h"
-// No Game, rendering, physics or save dependencies. Start is committed once.
+// Game、描画、物理、セーブに依存しない。開始の確定は一度だけ行う。
 class TitleSequence
 {
 public:

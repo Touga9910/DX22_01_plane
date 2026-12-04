@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "DeckGalleryPresentation.h"
 #include <string>
 #include <vector>
@@ -10,15 +10,15 @@ namespace LoungeServiceUi
     inline constexpr int ShopInspectDeck = 4;
     inline constexpr int ShopMenuCount = ShopInspectDeck + 1;
 
-    // Presentation returns the existing scene menu's action; it never spends
-    // money, upgrades a ball, or changes scene state directly.
+    // 表示処理は既存のシーンメニューの操作結果を返す。所持金の消費、
+    // 球の強化、シーン状態の変更を直接行うことはない。
     struct State
     {
         int pendingAction = -1;
         int pendingIndex = -1;
         int detailIndex = -1;
         DeckGalleryPresentation::Mode galleryMode = DeckGalleryPresentation::Mode::Inspect;
-        // Scene navigation requests the same secondary screen as mouse input.
+        // シーンのナビゲーション操作でも、マウス入力と同じ補助画面を要求する。
         int requestedAction = -1;
         int requestedIndex = -1;
         bool modalOpen = false;

@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "AnchorStackRules.h"
 #include "AxisSupportRules.h"
@@ -13,9 +13,9 @@
 
 class EnemyBall;
 
-// Mutable state that exists only while resolving a battle or a shot.
-// Game owns this aggregate and remains the orchestration boundary, while
-// consumers of Game.h no longer parse the individual battle rule types.
+// 戦闘やショットを処理している間だけ存在する可変状態。
+// この集約は Game が所有し、引き続き処理統括の境界となる一方、
+// Game.h の利用側は個々の戦闘ルールの型を解析しなくてよくなる。
 struct GameBattleState final
 {
     BattleController controller;
@@ -32,14 +32,14 @@ struct GameBattleState final
     EnemyBall* anchorContactTarget = nullptr;
     std::unordered_set<const EnemyBall*> piercedEnemiesThisShot;
     int playerShield = 0;
-	// Support balls may bridge into another axis, but never replace that
-	// axis's dedicated generator.  Reset at shot start; all bridge sites share it.
+	// 支援球は別の軸へ橋渡しできるが、その軸専用の生成役を置き換えない。
+	// ショット開始時にリセットし、全ての橋渡し箇所で共有する。
 	int crossAxisSupportGeneratedThisTurn = 0;
 	static constexpr int CrossAxisSupportLimitPerTurn = AxisSupportRules::LimitPerShot;
 	bool originAnchorCrossAxisBridgePending = false;
 
-	// Values collected only for the end-of-shot presentation snapshot.
-	// Physics, damage, and rule decisions never read these fields.
+	// ショット終了時の演出スナップショットのためだけに収集する値。
+	// 物理、ダメージ、ルールの判断はこれらのフィールドを参照しない。
 	int presentationHitCount = 0;
 	int presentationDamage = 0;
 	int presentationDefeatCount = 0;

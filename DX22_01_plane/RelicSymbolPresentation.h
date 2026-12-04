@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 #include "imgui/imgui.h"
@@ -6,8 +6,8 @@
 #include <array>
 #include <cmath>
 
-// Shared, code-native relic artwork. This submits drawing primitives only;
-// item IDs, interaction rectangles, names and descriptions belong to callers.
+// コードで生成する共通のレリック画像。ここでは描画プリミティブの登録だけを行い、
+// アイテムID、操作範囲の矩形、名前、説明は呼び出し側で管理する。
 namespace RelicSymbolPresentation
 {
     inline void Draw(ImDrawList* draw, RelicType type, ImVec2 position, ImVec2 size,

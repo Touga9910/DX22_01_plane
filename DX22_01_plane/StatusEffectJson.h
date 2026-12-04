@@ -1,12 +1,12 @@
-#pragma once
+ï»¿#pragma once
 
 #include "StatusEffect.h"
 #include "json/json.hpp"
 
-// JSON”z—ñ‚©‚çó‘ÔŒø‰Êˆê——‚ğ“Ç‚İ‚Ş
-// ”z—ñ‚Å‚È‚¢ê‡‚Í‹ó‚ÌStatusEffectCollection‚ğ•Ô‚µA•s³‚È—v‘f‚Í“Ç‚İ”ò‚Î‚·
+// JSONé…åˆ—ã‹ã‚‰çŠ¶æ…‹åŠ¹æœä¸€è¦§ã‚’èª­ã¿è¾¼ã‚€
+// é…åˆ—ã§ãªã„å ´åˆã¯ç©ºã®StatusEffectCollectionã‚’è¿”ã—ã€ä¸æ­£ãªè¦ç´ ã¯èª­ã¿é£›ã°ã™
 /// <summary>
-/// JSON”z—ñ‚©‚ç—LŒø‚Èó‘ÔŒø‰Ê‚Ìí•Ê‚Æ‹­‚³‚ğ“Ç‚İ‚ŞB
+/// JSONé…åˆ—ã‹ã‚‰æœ‰åŠ¹ãªçŠ¶æ…‹åŠ¹æœã®ç¨®åˆ¥ã¨å¼·ã•ã‚’èª­ã¿è¾¼ã‚€ã€‚
 /// </summary>
 inline StatusEffectCollection ReadStatusEffects(const nlohmann::json& value)
 {
@@ -32,10 +32,10 @@ inline StatusEffectCollection ReadStatusEffects(const nlohmann::json& value)
 	return effects;
 }
 
-// ó‘ÔŒø‰Êˆê——‚ğJSON”z—ñ‚Ö•ÏŠ·
-// Œø‰Ê—Ê‚ª0‚Ìó‘ÔŒø‰Ê‚Í•Û‘¶‘ÎÛ‚ÉŠÜ‚ß‚È‚¢
+// çŠ¶æ…‹åŠ¹æœä¸€è¦§ã‚’JSONé…åˆ—ã¸å¤‰æ›
+// åŠ¹æœé‡ãŒ0ã®çŠ¶æ…‹åŠ¹æœã¯ä¿å­˜å¯¾è±¡ã«å«ã‚ãªã„
 /// <summary>
-/// —LŒø‚Èó‘ÔŒø‰Ê‚Ìí•Ê‚Æ‹­‚³‚ğJSON”z—ñ‚É‘‚«o‚·B
+/// æœ‰åŠ¹ãªçŠ¶æ…‹åŠ¹æœã®ç¨®åˆ¥ã¨å¼·ã•ã‚’JSONé…åˆ—ã«æ›¸ãå‡ºã™ã€‚
 /// </summary>
 inline nlohmann::json WriteStatusEffects(const StatusEffectCollection& effects)
 {

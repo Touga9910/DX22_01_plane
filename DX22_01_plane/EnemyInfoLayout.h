@@ -19,8 +19,8 @@ struct EnemyInfoPlacement
     bool hidden = false;
 };
 
-// One frame's placement reservations. This has no Game, camera, or renderer
-// dependency; projected body regions and viewport bounds are explicit inputs.
+// 一フレーム分の配置予約。Game、カメラ、描画器には依存せず、投影した
+// 球体領域とビューポート境界を明示的な入力として受け取る。
 class EnemyInfoLayout final
 {
 public:

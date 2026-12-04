@@ -1,4 +1,4 @@
-#include "GameMcpBridge.h"
+﻿#include "GameMcpBridge.h"
 #include "GameMcpJson.h"
 #include "StageDataLoader.h"
 #include "json/json.hpp"
@@ -23,7 +23,7 @@ public:
     Clock::time_point shutdownStateBuiltAt;
 };
 
-// Exercise the real bridge file/command lifecycle without a renderer or saves.
+// 描画処理やセーブを使わず、実際のブリッジのファイル・コマンドの一連の処理を検証する。
 std::vector<EnemyData> StageDataLoader::LoadEnemyDefinitions(const std::string&)
 {
     return {};
@@ -86,8 +86,8 @@ namespace
         HANDLE m_Handle;
     };
 
-    // Restore cerr before checking assertions, so a failure remains visible in
-    // the native runner's log rather than being trapped in the captured buffer.
+    // 検証前にcerrを戻し、失敗が捕捉バッファへ閉じ込められず、
+    // ネイティブ実行側のログに表示されるようにする。
     class ErrorCapture
     {
     public:
@@ -137,8 +137,8 @@ int main()
     GameMcpBridge bridge;
     assert(bridge.Initialize(game, config.string()));
 
-    // An ordinary reader can prevent replacement without preventing reads.
-    // Every Update is due to publish, so retries cannot hide in a 60-frame gap.
+    // 通常の読み取り側は、読み取りを許可したまま置き換えを妨げることがある。
+    // 全てのUpdateで公開時期になるため、再試行が60フレームの間隔に隠れることはない。
     constexpr int lockedUpdates = 4;
     constexpr double aggregateBudgetMs = 150.0;
     const std::string oldState = ReadBytes(statePath);
@@ -160,8 +160,8 @@ int main()
     stateLock.Close();
     assert(statePreserved);
     assert(deferredStateErrors.str().empty());
-    // Four old bounded retry loops cost about4*79ms. This deliberately avoids
-    // a brittle per-frame millisecond requirement on a single disk operation.
+    // 以前の上限付き再試行ループ4つには約4*79msかかる。これは意図的に、
+    // 単一のディスク操作に対する不安定な毎フレームのミリ秒要件を避けている。
     assert(stateLockedMs < aggregateBudgetMs);
     bridge.Update(game);
     const auto unlockedState = ReadJson(statePath);
@@ -199,8 +199,8 @@ int main()
     assert(resultLockedMs < aggregateBudgetMs);
     assert(std::filesystem::exists(commandPath));
 
-    // ACK after unlocking is the original cached result, including its state
-    // sequence, even though later publishes have advanced the bridge sequence.
+    // ロック解除後のACKは、状態の連番を含め、元のキャッシュ済み結果を返す。
+    // 後の公開処理でブリッジの連番が進んでいても同じである。
     bridge.Update(game);
     assert(game.executedCommands == 1);
     assert(!std::filesystem::exists(commandPath));
@@ -218,8 +218,8 @@ int main()
     assert(!std::filesystem::exists(commandPath));
     assert(ReadJson(resultPath) == result);
 
-    // A real write failure remains diagnostic. It is distinct from a reader's
-    // expected sharing conflict, which should simply defer until another frame.
+    // 実際の書き込み失敗は診断として残す。これは読み取り側との
+    // 想定内の共有競合とは異なり、共有競合では次のフレームへ延期するだけでよい。
     const auto blockedTemporary = std::filesystem::path(statePath.string() + ".tmp");
     assert(std::filesystem::create_directory(blockedTemporary));
     const std::string stateBeforeError = ReadBytes(statePath);
@@ -231,8 +231,8 @@ int main()
     bridge.Update(game);
     assert(ReadBytes(statePath) != stateBeforeError);
 
-    // Shutdown alone retains bounded retry: release its lock from an owned
-    // thread5ms after BuildState(false), while the bridge is inside Shutdown.
+    // 終了処理のみ上限付き再試行を維持する。ブリッジがShutdown内にいる間、
+    // BuildState(false)の5ms後に、所有するスレッドからロックを解除する。
     DeleteSharingLock shutdownLock(statePath);
     const HANDLE shutdownHandle = shutdownLock.Take();
     bool shutdownMarkerSeen = false;

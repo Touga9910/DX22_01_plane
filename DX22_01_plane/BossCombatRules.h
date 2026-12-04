@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 
-// Value-only combat state shared by live play and disposable shot predictions.
+// 実プレイと使い捨てのショット予測で共有する、値だけの戦闘状態.
 namespace BossCombatRules
 {
     constexpr int MaxArmor = 2;
@@ -28,7 +28,7 @@ namespace BossCombatRules
         /// </summary>
         bool HitBreakBall()
         {
-            if (IsBroken()) return false; // Fixed damage still applies; no duration refresh.
+            if (IsBroken()) return false; // 固定ダメージは引き続き適用し、持続時間は更新しない.
             armor = (std::max)(0, armor - 1);
             if (armor != 0) return false;
             shotsRemaining = BreakShots;
@@ -52,7 +52,7 @@ namespace BossCombatRules
     /// </summary>
     inline int PocketDamage(int maximumHp)
     {
-        // ceil(maxHp * percent / 100), without overflowing intermediate products.
+        // 中間積をオーバーフローさせずに ceil(maxHp * percent / 100) を計算する.
         const int hp = (std::max)(0, maximumHp);
         return (std::max)(1, hp / 100 * PocketDamagePercent +
             (hp % 100 * PocketDamagePercent + 99) / 100);
@@ -92,7 +92,7 @@ namespace BossCombatRules
     inline int DirectDamage(int incoming, int defense, const State& state)
     {
         const int afterDefense = (std::max)(1, incoming - defense);
-        // Defense -> quarter damage rounded UP -> minimum 1. Break bypasses Armor.
+        // 防御 → ダメージを四分の一にして切り上げ → 最低 1。ブレイクは装甲を無視する.
         return state.IsBroken() ? afterDefense : afterDefense / 4 + (afterDefense % 4 != 0);
     }
 }

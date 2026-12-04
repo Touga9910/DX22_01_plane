@@ -69,7 +69,7 @@ void Check(const Mesh& mesh)
     for (std::size_t i=0;i<mesh.size();i+=3)
     {
         const Point cross=Cross(Sub(mesh[i+1].position,mesh[i].position),Sub(mesh[i+2].position,mesh[i].position));
-        assert(Dot(cross,mesh[i].normal)>0.000001f); // front faces survive back-face culling
+        assert(Dot(cross,mesh[i].normal)>0.000001f); // 裏面カリング後も表面が残る.
         for (std::size_t j=i;j<i+3;++j)
         {
             const auto& v=mesh[j];
@@ -91,7 +91,7 @@ int main(int argc, char** argv)
     static_assert(TableConfig::TABLE_OUTER_WIDTH==152 && TableConfig::TABLE_OUTER_DEPTH==80);
     const auto frame=BuildFrame(),felt=BuildFelt();
     Check(frame); Check(felt);
-    assert(frame.size()<30000); // fixed mesh, built once per table
+    assert(frame.size()<30000); // テーブルごとに一度だけ構築する固定メッシュ.
     assert(Covers(felt,0,0,-0.01f));
     assert(Covers(felt,HalfWidth,0,-0.01f));
     assert(Covers(felt,HalfWidth*0.5f,HalfDepth,-0.01f));
@@ -99,7 +99,7 @@ int main(int argc, char** argv)
     for (float x : {-HalfWidth,0.0f,HalfWidth}) for (float z : {-HalfDepth,HalfDepth})
     {
         assert(!Covers(felt,x,z,-0.01f));
-        assert(!Covers(frame,x,z,-2.0f)); // open above the sunken pocket bottom
+        assert(!Covers(frame,x,z,-2.0f)); // 沈んだポケット底の上に開口部を設ける.
         assert(Covers(frame,x,z,-2.8f));
         for (int direction=0; direction<16; ++direction)
         {
@@ -110,7 +110,7 @@ int main(int argc, char** argv)
         const float inwardZ=z>0 ? -1.0f : 1.0f;
         assert(!Covers(felt,x+inwardX,z+inwardZ,-0.01f));
         if (x!=0)
-            assert(Covers(felt,x+2*inwardX,z+2*inwardZ,-0.01f)); // diagonal corner jaw, not a circular decal
+            assert(Covers(felt,x+2*inwardX,z+2*inwardZ,-0.01f)); // 円形の貼り付け画像ではなく、斜めの角ポケットの縁.
     }
     if (argc>1 && std::string(argv[1])=="--dump")
     {

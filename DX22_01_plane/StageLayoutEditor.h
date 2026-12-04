@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <filesystem>
 
-// Shared authoring model: UI and MCP proposals use the same parser and checks.
+// 共通の編集モデル。UIとMCPによる提案は、同じ解析処理と検証を使う。
 class StageLayoutEditor
 {
 public:

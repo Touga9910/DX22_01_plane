@@ -1,4 +1,4 @@
-#include "BalanceLogger.h"
+﻿#include "BalanceLogger.h"
 #include <algorithm>
 #include <utility>
 
@@ -292,8 +292,8 @@ void BalanceLogger::RecordEnemyDamage(
 	const char* bucket = "other_enemy_damage";
 	if (!m_HasCurrentDamageCollision)
 	{
-		// EnemyBall reports the applied HP difference before attack-specific
-		// telemetry. Keep it even when no player/enemy contact was classified.
+		// EnemyBall は攻撃固有の計測情報より先に、適用された HP 差分を通知する.
+		// プレイヤーと敵の接触として分類されなかった場合も、その差分を保持する.
 		m_PendingShot["unattributed_enemy_damage"] =
 			m_PendingShot.value("unattributed_enemy_damage", 0) + safeDamage;
 		m_PendingShot["other_enemy_damage"] =
@@ -333,8 +333,8 @@ void BalanceLogger::RecordNonCollisionEnemyDamage(
     if (!m_ShotActive || damage <= 0) return;
     m_PendingShot["non_collision_enemy_damage"] =
         m_PendingShot.value("non_collision_enemy_damage", 0) + damage;
-    // Compatibility subtotal: this is already included in other, not a
-    // fourth bucket to add again when constructing the generic total.
+    // 互換性のための小計。これは既に other に含まれているため、.
+    // 全体の合計を構成するときに四つ目の分類として再加算しない.
     m_PendingShot["other_enemy_damage"] =
         m_PendingShot.value("other_enemy_damage", 0) + damage;
     m_PendingShot["enemy_damage_events"].push_back({

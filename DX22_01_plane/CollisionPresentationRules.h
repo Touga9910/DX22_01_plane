@@ -1,15 +1,15 @@
-#pragma once
+﻿#pragma once
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 
-// Pure presentation tuning for collision feedback. These values never affect
-// physics, damage, resources, or accepted-contact telemetry.
+// 衝突フィードバックの演出専用調整。これらの値は物理、ダメージ、.
+// リソース、有効接触の計測情報には影響しない.
 class CollisionPresentationRules final
 {
 public:
-	// Published IDs increase within a shot; zero remains compatible with legacy fixtures.
+	// 公開 ID はショット内で増加し、ゼロは従来のテスト用データとの互換性を維持する.
 	static bool AcceptEpisode(std::uint64_t episode, std::uint64_t& last)
 	{
 		if (episode == 0) return true;

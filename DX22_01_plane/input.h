@@ -1,9 +1,9 @@
-#pragma once
-#include <d3d11.h>  // DirectX11‚ğg‚¤‚½‚ß‚Ìƒwƒbƒ_[ƒtƒ@ƒCƒ‹
-#include <DirectXMath.h> // DirectX‚Ì”ŠwŠÖ˜A‚Ìƒwƒbƒ_[ƒtƒ@ƒCƒ‹
+ï»¿#pragma once
+#include <d3d11.h>  // DirectX11ã‚’ä½¿ã†ãŸã‚ã®ãƒ˜ãƒƒãƒ€ãƒ¼ãƒ•ã‚¡ã‚¤ãƒ«
+#include <DirectXMath.h> // DirectXã®æ•°å­¦é–¢é€£ã®ãƒ˜ãƒƒãƒ€ãƒ¼ãƒ•ã‚¡ã‚¤ãƒ«
 
-#include <Xinput.h> //XInput‚ğg‚¤‚½‚ß‚Ìƒwƒbƒ_[ƒtƒ@ƒCƒ‹
-#pragma comment (lib, "xinput.lib") //XInput‚ğg‚¤‚½‚ß‚É•K—v
+#include <Xinput.h> //XInputã‚’ä½¿ã†ãŸã‚ã®ãƒ˜ãƒƒãƒ€ãƒ¼ãƒ•ã‚¡ã‚¤ãƒ«
+#pragma comment (lib, "xinput.lib") //XInputã‚’ä½¿ã†ãŸã‚ã«å¿…è¦
 
 #define XINPUT_A              0x1000
 #define XINPUT_B              0x2000
@@ -15,10 +15,10 @@
 #define XINPUT_RIGHT          0x0008
 #define XINPUT_START          0x0010
 #define XINPUT_BACK           0x0020
-#define XINPUT_LEFT_THUMB     0x0040 //¶ƒXƒeƒBƒbƒN‰Ÿ‚µ‚İ
-#define XINPUT_RIGHT_THUMB    0x0080 //‰EƒXƒeƒBƒbƒN‰Ÿ‚µ‚İ
-#define XINPUT_LEFT_SHOULDER  0x0100 // ¶ƒVƒ‡ƒ‹ƒ_[ƒ{ƒ^ƒ“
-#define XINPUT_RIGHT_SHOULDER 0x0200 // ‰EƒVƒ‡ƒ‹ƒ_[ƒ{ƒ^ƒ“
+#define XINPUT_LEFT_THUMB     0x0040 //å·¦ã‚¹ãƒ†ã‚£ãƒƒã‚¯æŠ¼ã—è¾¼ã¿
+#define XINPUT_RIGHT_THUMB    0x0080 //å³ã‚¹ãƒ†ã‚£ãƒƒã‚¯æŠ¼ã—è¾¼ã¿
+#define XINPUT_LEFT_SHOULDER  0x0100 // å·¦ã‚·ãƒ§ãƒ«ãƒ€ãƒ¼ãƒœã‚¿ãƒ³
+#define XINPUT_RIGHT_SHOULDER 0x0200 // å³ã‚·ãƒ§ãƒ«ãƒ€ãƒ¼ãƒœã‚¿ãƒ³
 
 #define VK_0 0x30
 #define VK_1 0x31
@@ -59,54 +59,54 @@
 
 class Input {
 private:
-	//©g‚ÌƒCƒ“ƒXƒ^ƒ“ƒX
+	//è‡ªèº«ã®ã‚¤ãƒ³ã‚¹ã‚¿ãƒ³ã‚¹
 	static Input* m_Instance;
 
-	//ƒL[“ü—Íî•ñ‚ğ•Û‘¶‚·‚é•Ï”
+	//ã‚­ãƒ¼å…¥åŠ›æƒ…å ±ã‚’ä¿å­˜ã™ã‚‹å¤‰æ•°
 	BYTE keyState[256]{};
 	BYTE keyState_old[256]{};
 
-	//ƒRƒ“ƒgƒ[ƒ‰[“ü—Íî•ñ‚ğ•Û‘¶‚·‚é•Ï”
+	//ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ©ãƒ¼å…¥åŠ›æƒ…å ±ã‚’ä¿å­˜ã™ã‚‹å¤‰æ•°
 	XINPUT_STATE controllerState{};
 	XINPUT_STATE controllerState_old{};
 
-	int VibrationTime; //U“®Œp‘±ŠÔ‚ğƒJƒEƒ“ƒg‚·‚é•Ï”
+	int VibrationTime; //æŒ¯å‹•ç¶™ç¶šæ™‚é–“ã‚’ã‚«ã‚¦ãƒ³ãƒˆã™ã‚‹å¤‰æ•°
 
-	//ƒ}ƒEƒX“ü—Íî•ñ‚ğ•Û‘¶‚·‚é•Ï”
-	POINT mousePos{};       // Œ»İ‚Ìƒ}ƒEƒXÀ•W
-	POINT mousePos_old{};   // 1ƒtƒŒ[ƒ€‘O‚Ìƒ}ƒEƒXÀ•W
+	//ãƒã‚¦ã‚¹å…¥åŠ›æƒ…å ±ã‚’ä¿å­˜ã™ã‚‹å¤‰æ•°
+	POINT mousePos{};       // ç¾åœ¨ã®ãƒã‚¦ã‚¹åº§æ¨™
+	POINT mousePos_old{};   // 1ãƒ•ãƒ¬ãƒ¼ãƒ å‰ã®ãƒã‚¦ã‚¹åº§æ¨™
 
 public:
 
-	static void Create(); //ì¬
-	static void Update(); //XV
-	static void Release(); //‰ğ•ú
+	static void Create(); //ä½œæˆ
+	static void Update(); //æ›´æ–°
+	static void Release(); //è§£æ”¾
 
-	//ƒL[“ü—Í
-	static bool GetKeyPress(int key);   //ƒvƒŒƒX(‰Ÿ‚µ‚Ä‚¢‚éŠÔ‚¸‚Á‚Æ)
-	static bool GetKeyTrigger(int key); //ƒgƒŠƒK[(‰Ÿ‚µn‚ß‚½)
-	static bool GetKeyRelease(int key); //ƒŠƒŠ[ƒX(‰Ÿ‚µI‚í‚Á‚½)
+	//ã‚­ãƒ¼å…¥åŠ›
+	static bool GetKeyPress(int key);   //ãƒ—ãƒ¬ã‚¹(æŠ¼ã—ã¦ã„ã‚‹é–“ãšã£ã¨)
+	static bool GetKeyTrigger(int key); //ãƒˆãƒªã‚¬ãƒ¼(æŠ¼ã—å§‹ã‚ãŸæ™‚)
+	static bool GetKeyRelease(int key); //ãƒªãƒªãƒ¼ã‚¹(æŠ¼ã—çµ‚ã‚ã£ãŸæ™‚)
 
-	//ƒAƒiƒƒOƒXƒeƒBƒbƒN(ƒRƒ“ƒgƒ[ƒ‰[)
+	//ã‚¢ãƒŠãƒ­ã‚°ã‚¹ãƒ†ã‚£ãƒƒã‚¯(ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ©ãƒ¼)
 	static DirectX::XMFLOAT2 GetLeftAnalogStick(void);
 	static DirectX::XMFLOAT2 GetRightAnalogStick(void);
 
-	//ƒgƒŠƒK[(ƒRƒ“ƒgƒ[ƒ‰[)
+	//ãƒˆãƒªã‚¬ãƒ¼(ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ©ãƒ¼)
 	static float GetLeftTrigger(void);
 	static float GetRightTrigger(void);
 
-	//ƒ{ƒ^ƒ““ü—Í(ƒRƒ“ƒgƒ[ƒ‰[)
-	static bool GetButtonPress(WORD btn);   //ƒvƒŒƒX(‰Ÿ‚µ‚Ä‚¢‚éŠÔ‚¸‚Á‚Æ)
-	static bool GetButtonTrigger(WORD btn); //ƒgƒŠƒK[(‰Ÿ‚µn‚ß‚½)
-	static bool GetButtonRelease(WORD btn); //ƒŠƒŠ[ƒX(‰Ÿ‚µI‚í‚Á‚½)
+	//ãƒœã‚¿ãƒ³å…¥åŠ›(ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ©ãƒ¼)
+	static bool GetButtonPress(WORD btn);   //ãƒ—ãƒ¬ã‚¹(æŠ¼ã—ã¦ã„ã‚‹é–“ãšã£ã¨)
+	static bool GetButtonTrigger(WORD btn); //ãƒˆãƒªã‚¬ãƒ¼(æŠ¼ã—å§‹ã‚ãŸæ™‚)
+	static bool GetButtonRelease(WORD btn); //ãƒªãƒªãƒ¼ã‚¹(æŠ¼ã—çµ‚ã‚ã£ãŸæ™‚)
 
-	//U“®(ƒRƒ“ƒgƒ[ƒ‰[)
-	// frameFU“®‚ğŒp‘±‚·‚éŠÔiƒtƒŒ[ƒ€”j
-	// poworFU“®‚Ì‹­‚³i0`1j
+	//æŒ¯å‹•(ã‚³ãƒ³ãƒˆãƒ­ãƒ¼ãƒ©ãƒ¼)
+	// frameï¼šæŒ¯å‹•ã‚’ç¶™ç¶šã™ã‚‹æ™‚é–“ï¼ˆãƒ•ãƒ¬ãƒ¼ãƒ æ•°ï¼‰
+	// poworï¼šæŒ¯å‹•ã®å¼·ã•ï¼ˆ0ï½1ï¼‰
 	static void SetVibration(int frame = 1, float powor = 1);
 
-	//ƒ}ƒEƒX“ü—Í
-	static DirectX::XMFLOAT2 GetMousePosition(); // ƒ}ƒEƒX‚ÌŒ»İÀ•W‚ğæ“¾
-	static DirectX::XMFLOAT2 GetMouseMove();     // ƒ}ƒEƒX‚ÌˆÚ“®—Êiƒfƒ‹ƒ^j‚ğæ“¾
+	//ãƒã‚¦ã‚¹å…¥åŠ›
+	static DirectX::XMFLOAT2 GetMousePosition(); // ãƒã‚¦ã‚¹ã®ç¾åœ¨åº§æ¨™ã‚’å–å¾—
+	static DirectX::XMFLOAT2 GetMouseMove();     // ãƒã‚¦ã‚¹ã®ç§»å‹•é‡ï¼ˆãƒ‡ãƒ«ã‚¿ï¼‰ã‚’å–å¾—
 };
 

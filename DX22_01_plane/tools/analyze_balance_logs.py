@@ -1510,11 +1510,11 @@ def calculate_observed_metrics(
             if result in {"clear", "completed", "victory"}:
                 clear_count += 1
 
-        # Board-control events can occur both during physics and during the
-        # enemy action that follows EndShot. The root event stream contains
-        # both, while shot_events intentionally stops at EndShot. Read the
-        # root stream once so post-shot brittle consumption/damage is not
-        # silently omitted and in-shot events are not double counted.
+        # 盤面制御イベントは物理処理中にも、
+        # EndShotの後に続く敵行動中にも発生し得る。ルートのイベント列には
+        # 両方が含まれる一方、shot_eventsは意図的にEndShotで終了する。
+        # ルート列を一度だけ読み、ショット後の脆弱の消費・ダメージを
+        # 見落とさず、ショット中のイベントを二重計上しないようにする。
         root_events = run.get("events", [])
         if not isinstance(root_events, list):
             root_events = []

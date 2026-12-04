@@ -132,7 +132,7 @@ namespace
     /// </summary>
     fs::path BeginRun(BalanceLogger& logger, const json& additions = json::object())
     {
-        // Make millisecond-based run IDs distinct without changing logger clocks.
+        // ロガーの時計を変更せず、ミリ秒ベースのランIDを区別する.
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
         json context = { { "controller_profile", "fixture-controller" },
             { "build_profile", "standard" }, { "build_profile_settings_hash", "fixture-build" },
@@ -261,8 +261,8 @@ namespace
         SaveCase("pocket_damage_attribution", path);
     }
 
-    // Exercise the actual logging order: applied HP loss is reported once by
-    // EnemyBall, then the same hit is described by attack-specific telemetry.
+    // 実際の記録順を検証する。適用済みHP減少をEnemyBallが一度報告し、.
+    // その後、同じ命中を攻撃固有の計測情報で説明する.
     void TestUnclassifiedHpDamage(BalanceLogger& logger)
     {
         const fs::path path = BeginRun(logger);
@@ -471,8 +471,8 @@ namespace
         Check(first.at("pierce_stacks_generated") == 0, "First shot has no later preparation grant");
         json latestShots = json::array({ CheckLatestMatchesShot(logger, first) });
 
-        // This grant belongs to next preparation. It is global-only and already
-        // present in the next shot's before value, not its generated value.
+        // この付与は次の準備段階に属する。全体記録のみの対象であり、.
+        // 次のショットの生成量ではなく、開始前の値へすでに含まれている.
         logger.RecordEvent("support_cross_axis_generated", { { "source", "player_origin_anchor" },
             { "target_axis", "pierce" }, { "amount", 1 } });
         BeginShot(logger, { { "pierce_stacks_before", 1 } });
@@ -486,8 +486,8 @@ namespace
         Check(second.at("shot_events").size() == 2, "Preparation grant is absent from next shot events");
         latestShots.push_back(CheckLatestMatchesShot(logger, second));
 
-        // CollisionBoost's successful start grant precedes BeginShot, but its
-        // amount is explicitly carried in the context exactly once.
+        // CollisionBoostの成功時の開始付与はBeginShotより前だが、.
+        // その量はコンテキストへ明示的に一度だけ引き継がれる.
         logger.RecordEvent("support_cross_axis_generated", { { "source", "player_collision_boost" },
             { "target_axis", "reflection" }, { "amount", 1 } });
         BeginShot(logger, { { "reflection_stacks_before", 0 }, { "reflection_stacks_generated_on_start", 1 } });
@@ -618,7 +618,7 @@ int main()
     bool fixturePrepared = false;
     try
     {
-        // The caller chooses an isolated CWD. Never replace project assets.
+        // 呼び出し側で隔離した作業ディレクトリを選ぶ。プロジェクトの素材を置き換えない.
         if (fs::exists("assets") || fs::exists("logs") || fs::exists("fixture_cases.json"))
             throw std::runtime_error("Use a fresh isolated working directory for each fixture run.");
         fixturePrepared = true;
@@ -646,7 +646,7 @@ int main()
     {
         artifacts["all_passed"] = false;
         artifacts["failure"] = error.what();
-        // Avoid writing into an existing project tree when the isolation guard failed.
+        // 隔離の検査が失敗した場合、既存のプロジェクトツリーへ書き込まない.
         if (fixturePrepared)
         {
             try { WriteJson("fixture_failure.json", artifacts); } catch (...) {}

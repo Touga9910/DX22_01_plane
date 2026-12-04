@@ -12,7 +12,7 @@ float BallShadow(float3 worldPos, uint ballCount)
     for (uint i = 0; i < ballCount; ++i)
     {
         const float4 ball = FeltShadows[1 + i];
-        // The rendered contact center is one model radius above the felt.
+        // 描画上の接触中心は、ラシャからモデルの半径分だけ上にある。
         const float scale = lampHeight / max(lampHeight - ball.z, 0.5f * lampHeight);
         const float2 center = Light.Source.xz + (ball.xy - Light.Source.xz) * scale;
         const float2 offset = worldPos.xz - center;

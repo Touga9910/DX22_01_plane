@@ -208,7 +208,7 @@ class Session:
         if self.process is None:
             return []
         rows = self._native.windows(self.process.pid) if self.process.poll() is None else []
-        # The native binding filters PID; repeat the check at this boundary too.
+        # ネイティブのバインディングはPIDを絞り込む。この境界でも再確認する。
         rows = [row for row in rows if row.get("pid") == self.process.pid]
         for row in rows:
             if row["visible"]:
@@ -274,8 +274,8 @@ class Session:
                 else:
                     try:
                         window = self.main_window()
-                        # Observation and fsync can take time. Recheck immediately
-                        # before making a request and preserve any competing exit.
+                        # 観測とfsyncには時間がかかる場合がある。要求の直前に
+                        # 再確認し、競合する終了処理を妨げない。
                         recent = [row for row in self.read_native() if row.get("event") in SHUTDOWN_EVENTS]
                         if child.poll() is not None or recent:
                             result["method"] = "wait_for_already_started_native_shutdown"
@@ -284,8 +284,8 @@ class Session:
                             hwnd, tid = window
                             begin = self.record("wm_quit_send_begin", phase="fixture_finally", hwnd=hwnd, tid=tid,
                                                 wparam=self.wparam, lparam=self.lparam)
-                            # Durable recording itself takes time. Never trust
-                            # a HWND/TID observed before that disk operation.
+                            # 永続記録そのものにも時間がかかる。そのディスク操作より前に
+                            # 観測したHWND/TIDを信用しない。
                             if self._owned(hwnd, tid, {MAIN_WINDOW_CLASS}):
                                 posted = self._native.post_quit(tid, self.wparam, self.lparam)
                                 end = self._record_safe("wm_quit_send_end", phase="fixture_finally", hwnd=hwnd, tid=tid,

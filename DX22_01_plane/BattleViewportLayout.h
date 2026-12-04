@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "TableConfig.h"
 
@@ -8,9 +8,9 @@
 #include <limits>
 #include <optional>
 
-// Keeps the battle table inside the screen area below the persistent top HUD.
-// The camera still renders to the full viewport, so picking and prediction keep
-// using the same projection as the visible table.
+// 上部に常時表示する HUD より下の画面領域に戦闘テーブルを収める.
+// カメラは引き続きビューポート全体へ描画するため、選択判定と予測には
+// 表示中のテーブルと同じ投影を使う.
 struct BattleViewportLayout
 {
 	static constexpr float VerticalFieldOfViewDegrees = 45.0f;
@@ -80,8 +80,8 @@ struct BattleViewportLayout
 		const float sideSlope = (result.viewportWidth - 2.0f * result.stagePadding) * tanHalfFov /
 			result.viewportHeight;
 
-		// Fit the rail and pocket envelope including height. Near and far rails
-		// have different perspective scale in the tilted view.
+		// 高さも含めたレールとポケットの外形を収める。傾斜視点では、手前と奥の
+		// レールで遠近法による倍率が異なる.
 		constexpr float halfWidth = TableConfig::TABLE_OUTER_WIDTH * 0.5f + 2.0f;
 		constexpr float halfDepth = TableConfig::TABLE_OUTER_DEPTH * 0.5f + 2.0f;
 		float widthDistance = 0.0f;
@@ -108,7 +108,7 @@ struct BattleViewportLayout
 		}
 		if (fixedCenterSlope)
 		{
-			// Keep the table center at the screen position of the starting preset.
+			// 開始時プリセットの画面位置にテーブル中心を保つ.
 			const float topDistance = topConstraint / (topSlope - *fixedCenterSlope);
 			const float bottomDistance = -bottomConstraint / (*fixedCenterSlope - bottomSlope);
 			result.cameraDistance = (std::max)({80.0f, widthDistance, topDistance, bottomDistance});

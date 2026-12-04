@@ -61,7 +61,7 @@ void ProgressionProfile::Load(const std::filesystem::path& path)
     }
     catch (...)
     {
-        *this = ProgressionProfile{}; // A broken profile never affects a new run.
+        *this = ProgressionProfile{}; // 壊れたプロフィールが新しいランに影響しないようにする。
     }
 }
 

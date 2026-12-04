@@ -74,8 +74,8 @@ def preset() -> dict:
 def prepare(folder: Path) -> None:
     folder.mkdir(parents=True, exist_ok=False)
     shutil.copytree(PROJECT / "assets/data", folder / "assets/data")
-    # Graphical resources, settings, data and saves are copied into the private
-    # fixture, so the harness never needs a window API or shared writable data.
+    # 描画リソース、設定、データ、セーブを専用のテスト環境へ
+    # コピーするため、検証側でウィンドウAPIや共有の書き込み可能データは不要。
     for resource in ("model", "texture", "fonts"):
         source = PROJECT / "assets" / resource
         if source.exists():
@@ -124,10 +124,10 @@ def compare(expected: dict, actual: dict, minion_count: int = 0) -> dict:
         assert expected[name] == actual[name], (name, expected[name], actual[name])
     predicted = {ball["id"]: ball for ball in expected["balls"]}
     observed = {ball["id"]: ball for ball in actual["balls"]}
-    # Synthesized prediction minions use max uintptr_t - launch index. Runtime
-    # uses component addresses and removes stopped actors before final capture.
-    # Restrict the exception to exactly those launches, inactive with zero speed;
-    # never ignore missing players, enemies, neutrals, or an active minion.
+    # 予測で合成する子球には、uintptr_tの最大値から発射番号を引いた値を使う。実動作では
+    # コンポーネントのアドレスを使い、最終取得前に停止した実体を除去する。
+    # 例外は、その発射で生成された、非アクティブかつ速度ゼロの球だけに限定する。
+    # 消えたプレイヤー・敵・中立球や、アクティブな子球を無視しない。
     minion_ids = {(1 << 64) - 1 - index for index in range(minion_count)}
     removed = predicted.keys() - observed.keys()
     assert removed == minion_ids, ("unexpected missing balls", removed, minion_ids)
@@ -167,8 +167,8 @@ def shot(folder: Path, store: GameBridgeStore, process: subprocess.Popen,
                  if ball["definition_id"] == definition_id)
     selected = store.submit_command("select_ball", dict(offer_index=offer["index"]))
     assert selected["ok"], selected
-    # Delete only these two known diagnostic files in this private fixture.
-    # Waiting for a new actual file prevents reusing the previous shot's state.
+    # この専用テスト環境にある、既知の診断ファイル2つだけを削除する。
+    # 新しい実測ファイルを待ち、前のショットの状態を再利用しないようにする。
     for kind in ("expected", "actual"):
         (folder / f"runtime/shot_prediction_{kind}.json").unlink(missing_ok=True)
     result = store.submit_command("fire_shot", dict(
@@ -224,8 +224,8 @@ def run(folder: Path, exe: Path) -> None:
                 gui_operations=False, user_saves_read=False, fixture=str(folder)))
         finally:
             if process.poll() is None:
-                # The file bridge has no application-exit command. Reap only
-                # the Popen-owned child; normal user game processes are untouched.
+                # ファイルブリッジにはアプリ終了コマンドがない。Popenが所有する
+                # 子プロセスだけを回収し、ユーザーが通常起動したゲームには触れない。
                 process.terminate()
                 process.wait(timeout=15)
 

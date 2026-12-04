@@ -1,8 +1,8 @@
-#pragma once
+﻿#pragma once
 
 struct PlayerBallData;
 
-// Shared policy values. State and RNG remain owned by BalanceAutoPlayer.
+// 共有する方策の値。状態と乱数生成器は引き続き BalanceAutoPlayer が所有する。
 namespace BalanceAutoPolicy
 {
     inline constexpr int kExtraRewardMoney = 10;

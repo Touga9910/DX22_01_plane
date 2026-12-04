@@ -39,8 +39,8 @@ namespace
         for (float hidden : {0.0f, 0.5f, 1.0f})
         {
             const float safeTop = origin.y + BattleViewportLayout::Calculate(screen.x, screen.y).stageTop;
-            // A measured caller-supplied ready panel is authoritative; both
-            // enemy information and resource placement reserve this exact box.
+            // 呼び出し側が実測して提供した準備パネルを正とし、敵情報と
+            // 資源配置の両方で、まったく同じ枠を確保する.
             std::optional<ImVec4> ready;
             if (hidden == 1.0f) ready = ImVec4(origin.x + screen.x * 0.3f, origin.y + screen.y - 82,
                 origin.x + screen.x * 0.7f, origin.y + screen.y - 16);
@@ -122,7 +122,7 @@ namespace
                 Check(!Overlaps(box,region),"Shot results must avoid the hand, piles and measured ready panel");
 
             auto withSummary=hud;
-            withSummary.push_back(box); // The identical box is shared with both overlay callers.
+            withSummary.push_back(box); // 両方のオーバーレイ呼び出し側で、同一の枠を共有する.
             EnemyInfoLayout enemyLayout(origin,screen,safeTop,bodies,withSummary);
             const ImVec2 tankCenter{(tank.x+tank.z)*.5f,(tank.y+tank.w)*.5f};
             const auto intent=enemyLayout.Resolve({tankCenter.x-kCombatIconSize*.5f,tank.y-kCombatIconSize-7},
@@ -158,7 +158,7 @@ namespace
     void CheckMultiDefeatBannerPlacement()
     {
         const EnemyInfoLayout::BodyRegions empty;
-        // Sizes include the measured frame, pop growth, side strokes and line thickness.
+        // サイズには、実測フレーム、拡大演出、側面の縁取り、線の太さを含める.
         for (const ImVec2 screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080),ImVec2(1000,600)})
         for (const ImVec2 origin:{ImVec2(0,0),ImVec2(211,87)})
         for (float hidden:{0.0f,1.0f})
@@ -201,7 +201,7 @@ namespace
         for (const ImVec2 screen : {ImVec2(1280,720), ImVec2(1920,1080), ImVec2(1000,600)})
         for (const ImVec2 origin : {ImVec2(0,0), ImVec2(211,87)})
         for (float hidden : {0.0f,0.5f,1.0f})
-        // Single-line WatchShot, wrapped completion text, and a larger-font completion panel.
+        // 1行のWatchShot、折り返した完了文、大きなフォントの完了パネル.
         for (const ImVec2 messageSize : {ImVec2(310,34), ImVec2(444,114), ImVec2(444,174)})
         {
             const float safeTop = origin.y + BattleViewportLayout::Calculate(screen.x,screen.y).stageTop;
@@ -210,7 +210,7 @@ namespace
                 ready = ImVec4(origin.x+screen.x*.3f,origin.y+screen.y-82,
                     origin.x+screen.x*.7f,origin.y+screen.y-16);
             auto reserved = BattleHudReservations::Calculate(origin,screen,7,hidden,ready);
-            // The left rail tank lies beneath the previous fixed guide rectangle.
+            // 左レールのタンクは、以前の固定ガイド矩形の下に位置する.
             const ImVec4 tank{origin.x+18,safeTop+12,origin.x+180,safeTop+104};
             const ImVec2 player{origin.x+screen.x*.56f,origin.y+screen.y*.58f};
             const EnemyInfoLayout::BodyRegions bodies{
@@ -237,7 +237,7 @@ namespace
                 messageSize,reserved,bodies);
             Check(Equal(guide.position,repeated.position),"Tutorial placement must be deterministic within a frame");
 
-            reserved.push_back(box); // The drawing rectangle is authoritative for all later overlays.
+            reserved.push_back(box); // 以後の全オーバーレイでは、描画矩形を正とする.
             EnemyInfoLayout enemyLayout(origin,screen,safeTop,bodies,reserved);
             const ImVec2 tankCenter{(tank.x+tank.z)*.5f,(tank.y+tank.w)*.5f};
             const auto intent = enemyLayout.Resolve({tankCenter.x-kCombatIconSize*.5f,tank.y-kCombatIconSize-7},
@@ -260,7 +260,7 @@ namespace
 
     void CheckFloatingFeedbackPlacement()
     {
-        const ImVec2 size{190,24}; // An Anchor event with its collision-reason suffix.
+        const ImVec2 size{190,24}; // 衝突理由の接尾辞を伴うアンカーイベント.
         const auto plain = BattleHudReservations::PlaceFloatingFeedback({0,0},{1280,720},
             {400,240},size,false,{},{});
         Check(!plain.hidden && Equal(plain.position,{400,240}),
@@ -289,7 +289,7 @@ namespace
                 ready = ImVec4(origin.x+screen.x*.3f,origin.y+screen.y-82,
                     origin.x+screen.x*.7f,origin.y+screen.y-16);
             auto hud = BattleHudReservations::Calculate(origin,screen,count,hidden,ready);
-            // Both shared results and the guide are fixed UI for floating text.
+            // 共有結果とガイドは、いずれも浮遊テキストが避ける固定UIである.
             hud.emplace_back(origin.x+screen.x-360,origin.y+270,
                 origin.x+screen.x-26,origin.y+354);
             hud.emplace_back(origin.x+12,origin.y+58,origin.x+456,origin.y+172);
@@ -315,9 +315,9 @@ namespace
             {400,240},size,false,{first.bounds},{});
         Check(!later.hidden && !Overlaps(first.bounds,later.bounds),
             "Later lower-priority events must respect the earlier damage or defeat label");
-        // The replay produces a defeat, damage, two enemy Anchor events and
-        // accumulated Anchor while the hand returns. Their local candidates
-        // all share the narrow strip above the protected hovered-card bounds.
+        // 再生では、手札が戻る間に撃破、ダメージ、敵のアンカーイベント2つ、.
+        // および蓄積アンカーが発生する。それらの局所候補は全て、.
+        // ホバー中の保護されたカード領域の上にある狭い帯を共有する.
         for (const ImVec2 screen : {ImVec2(1600,900),ImVec2(1280,720)})
         for (const ImVec2 origin : {ImVec2(0,0),ImVec2(211,87)})
         {
@@ -415,8 +415,8 @@ int main()
     Check(smallViewport.Resolve({30, 30}, 1000, 1000, false, 1, {40, 40}, 14).hidden,
         "When no candidate fits, preserve the hidden-info fallback");
 
-    // The lower information starts behind the hand. Its old downward-only
-    // search could never reveal it, even though the area above the hand is free.
+    // 下側の情報は手札の裏から始まる。以前の下方向のみの探索では、.
+    // 手札の上が空いていても表示できなかった.
     const std::vector<ImVec4> handRegion{{200, 350, 600, 595}};
     EnemyInfoLayout behindHand({0, 0}, {800, 600}, 40, empty, handRegion);
     const auto raised = behindHand.Resolve({354, 470}, 92, 45, false, 1, {400, 440}, 14);

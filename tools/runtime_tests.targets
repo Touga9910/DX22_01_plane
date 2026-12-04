@@ -1,5 +1,5 @@
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <!-- Resolve test dependencies from the checkout, including legacy projects. -->
+  <!-- 旧形式のプロジェクトも含め、チェックアウトしたソースからテストの依存関係を解決する。 -->
   <PropertyGroup>
     <Dx22TestRoot>$(MSBuildThisFileDirectory)..\</Dx22TestRoot>
   </PropertyGroup>

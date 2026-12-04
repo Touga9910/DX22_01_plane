@@ -70,8 +70,8 @@ void GameWorld::RemoveDestroyed()
 /// </summary>
 void GameWorld::Update()
 {
-	// Components may append objects; never retain a vector iterator across callbacks.
-	// Defer newly created objects to the next pass of this kind.
+	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
+	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -85,8 +85,8 @@ void GameWorld::Update()
 /// </summary>
 void GameWorld::FixedUpdate()
 {
-	// Components may append objects; never retain a vector iterator across callbacks.
-	// Defer newly created objects to the next pass of this kind.
+	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
+	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -100,8 +100,8 @@ void GameWorld::FixedUpdate()
 /// </summary>
 void GameWorld::LateUpdate()
 {
-	// Components may append objects; never retain a vector iterator across callbacks.
-	// Defer newly created objects to the next pass of this kind.
+	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
+	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -115,8 +115,8 @@ void GameWorld::LateUpdate()
 /// </summary>
 void GameWorld::Draw()
 {
-	// Components may append objects; never retain a vector iterator across callbacks.
-	// Defer newly created objects to the next pass of this kind.
+	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
+	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -161,8 +161,8 @@ bool GameWorld::Contains(const GameObject* gameObject) const
 /// </summary>
 bool GameWorld::Contains(const Component* component) const
 {
-	// Callers may retain an address after its component has been destroyed.
-	// Establish ownership without ever dereferencing the supplied address.
+	// 呼び出し側が、コンポーネントの破棄後もアドレスを保持している場合がある。
+	// 渡されたアドレスを一度も間接参照せずに、所有関係を確認する。
 	if (component == nullptr) return false;
 	for (const auto& gameObject : m_Objects)
 	{

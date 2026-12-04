@@ -1,4 +1,4 @@
-#pragma once
+ï»¿#pragma once
 
 #include <SimpleMath.h>
 
@@ -8,7 +8,7 @@ class TransformComponent : public Component
 {
 public:
     /// <summary>
-    /// Œ»İ‚ÌˆÊ’u‚ğ•Ô‚·B
+    /// ç¾åœ¨ã®ä½ç½®ã‚’è¿”ã™ã€‚
     /// </summary>
     const DirectX::SimpleMath::Vector3& GetPosition() const
     {
@@ -16,7 +16,7 @@ public:
     }
 
     /// <summary>
-    /// ˆÊ’u‚ğw’è‚³‚ê‚½À•W‚É•ÏX‚·‚éB
+    /// ä½ç½®ã‚’æŒ‡å®šã•ã‚ŒãŸåº§æ¨™ã«å¤‰æ›´ã™ã‚‹ã€‚
     /// </summary>
     void SetPosition(
         const DirectX::SimpleMath::Vector3& position
@@ -26,7 +26,7 @@ public:
     }
 
     /// <summary>
-    /// Œ»İ‚Ì‰ñ“]‚ğƒNƒH[ƒ^ƒjƒIƒ“‚Å•Ô‚·B
+    /// ç¾åœ¨ã®å›è»¢ã‚’ã‚¯ã‚©ãƒ¼ã‚¿ãƒ‹ã‚ªãƒ³ã§è¿”ã™ã€‚
     /// </summary>
     const DirectX::SimpleMath::Quaternion& GetRotation() const
     {
@@ -34,7 +34,7 @@ public:
     }
 
     /// <summary>
-    /// ‰ñ“]‚ğw’è‚³‚ê‚½ƒNƒH[ƒ^ƒjƒIƒ“‚É•ÏX‚·‚éB
+    /// å›è»¢ã‚’æŒ‡å®šã•ã‚ŒãŸã‚¯ã‚©ãƒ¼ã‚¿ãƒ‹ã‚ªãƒ³ã«å¤‰æ›´ã™ã‚‹ã€‚
     /// </summary>
     void SetRotation(
         const DirectX::SimpleMath::Quaternion& rotation
@@ -44,7 +44,7 @@ public:
     }
 
     /// <summary>
-    /// Še²‚ÌŒ»İ‚ÌŠgk—¦‚ğ•Ô‚·B
+    /// å„è»¸ã®ç¾åœ¨ã®æ‹¡ç¸®ç‡ã‚’è¿”ã™ã€‚
     /// </summary>
     const DirectX::SimpleMath::Vector3& GetScale() const
     {
@@ -52,7 +52,7 @@ public:
     }
 
     /// <summary>
-    /// Še²‚ÌŠgk—¦‚ğİ’è‚·‚éB
+    /// å„è»¸ã®æ‹¡ç¸®ç‡ã‚’è¨­å®šã™ã‚‹ã€‚
     /// </summary>
     void SetScale(
         const DirectX::SimpleMath::Vector3& scale
@@ -61,9 +61,9 @@ public:
         m_Scale = scale;
     }
 
-    // Œ»İˆÊ’u‚ÖˆÚ“®—Ê‚ğ‰Á‚¦‚é
+    // ç¾åœ¨ä½ç½®ã¸ç§»å‹•é‡ã‚’åŠ ãˆã‚‹
     /// <summary>
-    /// w’è‚³‚ê‚½ˆÚ“®—Ê‚ğŒ»İ‚ÌˆÊ’u‚É‰Á‚¦‚éB
+    /// æŒ‡å®šã•ã‚ŒãŸç§»å‹•é‡ã‚’ç¾åœ¨ã®ä½ç½®ã«åŠ ãˆã‚‹ã€‚
     /// </summary>
     void Translate(
         const DirectX::SimpleMath::Vector3& movement
@@ -72,9 +72,9 @@ public:
         m_Position += movement;
     }
 
-    // •`‰æ‚Ég—p‚·‚éƒ[ƒ‹ƒhs—ñ‚ğ¶¬‚·‚é
+    // æç”»ã«ä½¿ç”¨ã™ã‚‹ãƒ¯ãƒ¼ãƒ«ãƒ‰è¡Œåˆ—ã‚’ç”Ÿæˆã™ã‚‹
     /// <summary>
-    /// ŠgkA‰ñ“]A•½sˆÚ“®‚ğ‘g‚İ‡‚í‚¹‚Äƒ[ƒ‹ƒh•ÏŠ·s—ñ‚ğ‹‚ß‚éB
+    /// æ‹¡ç¸®ã€å›è»¢ã€å¹³è¡Œç§»å‹•ã‚’çµ„ã¿åˆã‚ã›ã¦ãƒ¯ãƒ¼ãƒ«ãƒ‰å¤‰æ›è¡Œåˆ—ã‚’æ±‚ã‚ã‚‹ã€‚
     /// </summary>
     DirectX::SimpleMath::Matrix GetWorldMatrix() const
     {

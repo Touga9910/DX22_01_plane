@@ -1,7 +1,7 @@
-#pragma once
+﻿#pragma once
 
-// Lightweight dimensions shared by table gameplay code.
-// Vector-based geometry lives in TableGeometry.h.
+// テーブルのゲーム処理で共用する軽量な寸法定義.
+// ベクトルを用いる形状定義はTableGeometry.hに置く.
 namespace TableConfig
 {
     static constexpr float TABLE_OUTER_WIDTH = 152.0f;

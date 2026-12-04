@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 
@@ -7,9 +7,9 @@
 struct GameRunRestoreRequest;
 struct GameRunSaveSnapshot;
 
-// Values required to validate and migrate a save document.  Keeping this
-// separate from Game prevents the persistence layer from reaching into the
-// runtime coordinator while preserving the existing migration rules.
+// セーブ文書の検証と移行に必要な値。これを Game から分離することで、
+// 既存の移行ルールを維持しながら、永続化の層が実行時の
+// 統括処理へ直接アクセスすることを防ぐ。
 struct GameRunLoadRules
 {
 	bool enduranceMode = false;

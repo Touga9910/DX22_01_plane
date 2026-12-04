@@ -86,7 +86,7 @@ bool Game::GrantRelic(int relicIndex, const char* source)
 	return true;
 }
 
-// Relic Offersの候補を抽選する。
+// レリックの候補を抽選する。
 
 /// <summary>
 /// 指定された件数と中ボス報酬の条件に応じて、候補となるレリックを抽選する。
@@ -99,7 +99,7 @@ std::vector<int> Game::RollRelicOffers(int count, bool midBoss)
 		m_PersistenceRuntime->Profile());
 }
 
-// Shop Relic Offersの候補を抽選する。
+// ショップのレリック候補を抽選する。
 
 /// <summary>
 /// ショップに並ぶレリック候補を最大三つ抽選する。
@@ -109,7 +109,7 @@ void Game::RollShopRelicOffers()
 	m_RunController->ShopRelicOffers() = RollRelicOffers(3, false);
 }
 
-// Shop Relic Offeredかどうかを判定する。
+// 指定のレリックがショップに提示されているかどうかを判定する。
 
 /// <summary>
 /// 指定のレリックが現在ショップで販売されているかを判定する。
@@ -122,7 +122,7 @@ bool Game::IsShopRelicOffered(int relicIndex) const
 		relicIndex) != m_RunController->ShopRelicOffers().end();
 }
 
-// Shop Relic Offerを購入する。
+// ショップに提示された候補のレリックを購入する。
 
 /// <summary>
 /// ショップの候補番号をカタログ番号に変換し、対応するレリックを購入する。
@@ -132,7 +132,7 @@ bool Game::BuyShopRelicOffer(int offerIndex)
 	return BuyShopRelic(GetShopRelicOfferCatalogIndex(offerIndex));
 }
 
-// Shop Relicを購入する。
+// ショップのレリックを購入する。
 
 /// <summary>
 /// ショップの販売候補に含まれるレリックに限って購入を試みる。
@@ -150,7 +150,7 @@ bool Game::BuyShopRelic(int relicIndex)
 	return true;
 }
 
-// Mid Boss Relic Offersの候補を抽選する。
+// 中ボス報酬のレリック候補を抽選する。
 
 /// <summary>
 /// 中ボス報酬のレリックを最大三つ抽選し、候補があれば選択を開始する。
@@ -162,7 +162,7 @@ void Game::RollMidBossRelicOffers()
 		!m_RunController->MidBossRelicOffers().empty());
 }
 
-// Mid Boss Relic Offerを獲得する。
+// 中ボス報酬に提示された候補のレリックを獲得する。
 
 /// <summary>
 /// 中ボス報酬の候補番号に対応するレリックを取得する。
@@ -172,7 +172,7 @@ bool Game::AcquireMidBossRelicOffer(int offerIndex)
 	return AcquireMidBossRelic(GetMidBossRelicOfferCatalogIndex(offerIndex));
 }
 
-// Mid Boss Relicを獲得する。
+// 中ボス報酬のレリックを獲得する。
 
 /// <summary>
 /// 中ボス報酬の候補であることを確認してレリックを付与し、報酬選択を終了する。
@@ -191,7 +191,7 @@ bool Game::AcquireMidBossRelic(int relicIndex)
 	return true;
 }
 
-// Owned Relic Countを取得する。
+// 所持レリック数を取得する。
 
 /// <summary>
 /// 所持しているレリックの数を返す。
@@ -201,7 +201,7 @@ int Game::GetOwnedRelicCount() const
 	return m_RunController->GetOwnedRelicCount();
 }
 
-// Relic Attack Bonusを取得する。
+// レリックによる攻撃力の加算値を取得する。
 
 /// <summary>
 /// 全球攻撃力上昇レリックによる攻撃力補正を返す。
@@ -211,7 +211,7 @@ int Game::GetRelicAttackBonus() const
 	return HasRelic(RelicType::AllBallAttackUp) ? 1 : 0;
 }
 
-// Effective Player Ball Attackを取得する。
+// プレイヤー球の補正後の攻撃力を取得する。
 
 /// <summary>
 /// 指定した球の基礎攻撃力にレリックの補正を加えた値を返す。
@@ -224,7 +224,7 @@ int Game::GetEffectivePlayerBallAttack(
 		: ball->status.attack + GetRelicAttackBonus();
 }
 
-// Player Status Toを適用する。
+// プレイヤーの状態を適用する。
 
 /// <summary>
 /// 自球に、全体効果と衝突回数に応じたレリックの攻撃補正を反映する。
@@ -245,7 +245,7 @@ void Game::ApplyRelicModifiersTo(PlayerBall* player)
 		0);
 }
 
-// Shot Relic Stateを初期状態へ戻す。
+// ショットのレリック状態を初期状態へ戻す。
 
 /// <summary>
 /// レリック、選択中の球、発射威力から弾道予測用のショットルールを作る。
@@ -262,7 +262,7 @@ ShotRelicRules Game::MakePredictionShotRules(float launchPower) const
     return rules;
 }
 
-// Shot Relic Rulesを取得して保持する。
+// ショットのレリックルールを取得して保持する。
 
 /// <summary>
 /// 現在のショットに適用されたレリックルールを取得し、使用球が未確定なら球の識別子を空にする。
@@ -270,12 +270,12 @@ ShotRelicRules Game::MakePredictionShotRules(float launchPower) const
 ShotRelicRules Game::CaptureShotRelicRules() const
 {
     auto rules = m_BattleState->controller.GetShotRelicRules();
-    // Live build effects require a committed deck ball, preserving shot lifecycle semantics.
+    // 現在のビルド効果には確定済みのデッキ球が必要で、ショットの一連の処理の意味を維持する。
     if (!m_RunController->Deck().GetCurrent()) rules.ballId.clear();
     return rules;
 }
 
-// Shot Relic Rulesを確定する。
+// ショットのレリックルールを確定する。
 
 /// <summary>
 /// 指定されたレリックルールを現在のショットへ反映する。

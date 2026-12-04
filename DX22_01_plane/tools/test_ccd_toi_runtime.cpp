@@ -225,8 +225,8 @@ int main()
     const auto retired=ContinuousBallStepper::Step(pocket);
     assert(!retired.limitReached && retired.advancedFraction<1 && pocket.hits==0 && !pocket.active[0]);
 
-    // A retained defeated ball ignores pocket gameplay, so CCD must also skip
-    // that trigger. Otherwise an overlap reports TOI=0 for all 256 iterations.
+    // 保持された撃破済み球はポケットのゲーム処理を無視するため、CCDも.
+    // その判定を飛ばす必要がある。そうしなければ重なりが全256反復でTOI=0を返す.
     World retainedPocketBall;
     retainedPocketBall.Add(Vector3::Zero, Vector3(2,0,0));
     retainedPocketBall.ignorePockets = true;

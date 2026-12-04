@@ -1,27 +1,27 @@
-#pragma once
+﻿#pragma once
 
 #include "GameTypes.h"
 #include <algorithm>
 
-// 1�V���b�g�������K�v�ȃ����b�N���ʂ̏�ԂƔ�����܂Ƃ߂�
-// �\�������͂��̍\���̂𕡐����Ďg�p���A��V�⃉���S�̂̃��O��Game���ŊǗ�
+// 1ショット中だけ必要なレリック効果の状態と判定をまとめる
+// 予測処理はこの構造体を複製して使用し、報酬やラン全体のログはGame側で管理
 struct ShotRelicRules
 {
-    std::array<bool, static_cast<std::size_t>(RelicType::Count)> relics{};	    // ���ݏ������Ă��郌���b�N�̗L��
-    std::string ballId;														    // ���̃V���b�g�Ŏg�p���Ă���{�[����`ID
-    int collisionBonus = 0, playerEnemyContacts = 0, enemyEnemyContacts = 0;	// �Փˌn�����b�N�̉��Z�l�ƐڐG��
-    int wallContacts = 0, bounceBonus = 0;									    // �ǐڐG�񐔂ƃo�E���h�{�[���p�̒~�σ_���[�W
-    bool bankReady = false, bankConsumed = false, anchorStopped = false;		// �o���N�V���b�g�����E�����ԂƃA���J�[��~���
-    float launchPower = 0.0f;											    	// �V���b�g�J�n���̔��ˈЗ�
+    std::array<bool, static_cast<std::size_t>(RelicType::Count)> relics{};	    // 現在所持しているレリックの有無
+    std::string ballId;														    // このショットで使用しているボール定義ID
+    int collisionBonus = 0, playerEnemyContacts = 0, enemyEnemyContacts = 0;	// 衝突系レリックの加算値と接触回数
+    int wallContacts = 0, bounceBonus = 0;									    // 壁接触回数とバウンドボール用の蓄積ダメージ
+    bool bankReady = false, bankConsumed = false, anchorStopped = false;		// バンクショット準備・消費状態とアンカー停止状態
+    float launchPower = 0.0f;											    	// ショット開始時の発射威力
 
     /// <summary>
-    /// �w��̎�ނ̃����b�N�����ݏ������Ă��邩��Ԃ��B
+    /// 指定の種類のレリックを現在所持しているかを返す。
     /// </summary>
-    bool Has(RelicType type) const { return relics[static_cast<std::size_t>(type)]; }	// �w�肵�������b�N���������Ă����true��Ԃ�
+    bool Has(RelicType type) const { return relics[static_cast<std::size_t>(type)]; }	// 指定したレリックを所持していればtrueを返す
 
-    // �ǐڐG���L�^���A�o�E���h�����ƃo���N�V���b�g�̏�����Ԃ��X�V
+    // 壁接触を記録し、バウンド強化とバンクショットの準備状態を更新
     /// <summary>
-    /// �ǂւ̐ڐG�𐔂��A�o�E���h������o���N�V���b�g�̔����������X�V����B
+    /// 壁への接触を数え、バウンド強化やバンクショットの発動条件を更新する。
     /// </summary>
     void Wall()
     {
@@ -31,10 +31,10 @@ struct ShotRelicRules
         if (Has(RelicType::BankShot) && !bankConsumed) bankReady = true;
     }
 
-    // �o���N�V���b�g�ɂ��_���[�W�{�����擾���ď���
-    // ���������𖞂����ꍇ��2�A�������Ȃ��ꍇ��1��Ԃ�
+    // バンクショットによるダメージ倍率を取得して消費
+    // 発動条件を満たす場合は2、満たさない場合は1を返す
     /// <summary>
-    /// �o���N�V���b�g�̔��������𖞂������ꍇ�Ɉ�x�����_���[�W�{��2��K�p����B
+    /// バンクショットの発動条件を満たした場合に一度だけダメージ倍率2を適用する。
     /// </summary>
     int ConsumeBankShotDamageMultiplier()
     {
@@ -44,10 +44,10 @@ struct ShotRelicRules
         return 2;
     }
 
-    // �v���C���[�{�[�����G�֖��������ۂ̃����b�N�ǉ��_���[�W���v��Ԃ�
-    // BounceBallSpring�̒~�ϒl�͎擾����0�֖߂�
+    // プレイヤーボールが敵へ命中した際のレリック追加ダメージ合計を返す
+    // BounceBallSpringの蓄積値は取得時に0へ戻す
     /// <summary>
-    /// �V���b�g�����ɑΉ����郌���b�N�̒ǉ��_���[�W���Z�o���A�g�p�����~�ϒl�������B
+    /// ショット条件に対応するレリックの追加ダメージを算出し、使用した蓄積値を消費する。
     /// </summary>
     int ConsumePlayerEnemyRelicDamageBonus()
     {
@@ -65,14 +65,14 @@ struct ShotRelicRules
     }
 
     /// <summary>
-    /// �A���J�[������~�������Ƃ��V���b�g�̏�ԂɋL�^����B
+    /// アンカー球が停止したことをショットの状態に記録する。
     /// </summary>
-    void Anchor() { if (ballId == "player_anchor") anchorStopped = true; }	// �A���J�[�{�[������~��Ԃ֓��������Ƃ��L�^
+    void Anchor() { if (ballId == "player_anchor") anchorStopped = true; }	// アンカーボールが停止状態へ入ったことを記録
 
-    // �{�[�����m�̐ڐG���L�^
-    // playerEnemy��true�Ȃ�v���C���[�ΓG�Afalse�Ȃ�G���m�̐ڐG�Ƃ��Đ�����
+    // ボール同士の接触を記録
+    // playerEnemyがtrueならプレイヤー対敵、falseなら敵同士の接触として数える
     /// <summary>
-    /// �ڐG�������̑g�ݍ��킹�𐔂��A�����b�N�ɂ��Փ˃{�[�i�X��~�ς���B
+    /// 接触した球の組み合わせを数え、レリックによる衝突ボーナスを蓄積する。
     /// </summary>
     void Contact(bool playerEnemy)
     {
@@ -82,7 +82,7 @@ struct ShotRelicRules
     }
 
     /// <summary>
-    /// ���݂̃V���b�g���ɒ~�ς��ꂽ�ՓˍU���͂̉��Z�l��Ԃ��B
+    /// 現在のショット中に蓄積された衝突攻撃力の加算値を返す。
     /// </summary>
-    int GetCurrentShotCollisionAttackBonus() const { return collisionBonus; }	// ���݂̃V���b�g�Œ~�ς����Փ˒ǉ��_���[�W��Ԃ�
+    int GetCurrentShotCollisionAttackBonus() const { return collisionBonus; }	// 現在のショットで蓄積した衝突追加ダメージを返す
 };

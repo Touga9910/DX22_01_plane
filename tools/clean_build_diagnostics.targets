@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
-  <!-- Optional measurement configuration. Production optimization is unchanged. -->
+  <!-- 任意で使用する計測用の設定。製品用の最適化は変更しない。 -->
   <Import Project="$(MSBuildThisFileDirectory)release_without_compiler_pdb.targets" />
   <ItemDefinitionGroup>
     <ClCompile>

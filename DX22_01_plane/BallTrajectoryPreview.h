@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "BallPhysicsRules.h"
 #include "Collision.h"
@@ -79,7 +79,7 @@ namespace BallTrajectoryPreview
 		const DirectX::SimpleMath::Vector3& velocity,
 		bool skipFirstPlayerFriction);
 
-	// Allocation-free signature used by the per-frame preview cache check.
+	// フレームごとのプレビューキャッシュ確認に使う、メモリ確保不要のシグネチャ.
 	std::uint64_t WorldKey(
 		const GameWorld& world,
 		int pierceMaximumUses,

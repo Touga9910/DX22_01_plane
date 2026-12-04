@@ -1,4 +1,4 @@
-#include "GameBallSelectionState.h"
+﻿#include "GameBallSelectionState.h"
 
 #include <algorithm>
 
@@ -20,7 +20,7 @@ int GameBallSelectionState::SelectedOfferIndex() const
 /// </summary>
 int GameBallSelectionState::HeldOfferIndex() const
 {
-	return -1; // Legacy read API; holding is removed.
+	return -1; // 旧来の読み取り API。保持機能は削除済み.
 }
 
 /// <summary>

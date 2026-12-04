@@ -68,7 +68,7 @@ def analyze(output, batches, metadata):
         for stage in raw.get("stages", []):
             result = stage.get("stage_result", {})
             outcome = result.get("result", "unfinished")
-            # An unfinished stage is reported, but excluded from win-rate denominators.
+            # 未完了のステージも報告するが、勝率の分母からは除外する。
             damage = result.get("player_damage_taken")
             if damage is None and "damage_events" in stage:
                 damage = sum(event.get("damage", 0) for event in stage["damage_events"])
@@ -266,7 +266,7 @@ async def run(args):
                             continue
                         if target is not None and counts()[build] >= target:
                             continue
-                        # Query state before each operation; one collector job contains exactly one run.
+                        # 各操作の前に状態を照会する。収集ジョブ 1 件に含めるランは必ず 1 回とする。
                         await call("get_game_state")
                         request = {
                             "seeds": [seed], "build_profiles": [build], "player_level": "intermediate",
@@ -317,7 +317,7 @@ async def run(args):
     except BaseException as exc:
         error = repr(exc)
         status("failed", error=error)
-        # Preserve raw results on failure; analysis must not start before the deadline.
+        # 失敗時も生の結果を保持し、期限前に分析を開始しない。
         metadata["collection_error"] = error
         if expired():
             analyze(output, metadata["batches"], metadata)
@@ -326,7 +326,7 @@ async def run(args):
         if os.name == "nt":
             ctypes.windll.kernel32.SetThreadExecutionState(0x80000000)
         for process in children:
-            # Leave the game open; the private server has no work after the collector exits.
+            # ゲームは開いたままにする。収集処理の終了後、専用サーバーには処理が残らない。
             if process.pid == metadata.get("server_pid") and process.poll() is None:
                 process.terminate()
         for stream in streams:

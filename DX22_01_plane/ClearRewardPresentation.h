@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 #include "DeckGalleryPresentation.h"
 #include "RewardFieldLayout.h"
 #include <string>
@@ -21,7 +21,7 @@ struct ClearRewardPresentationModel
 	int playerCurrentHp = 0;
 	int playerMaxHp = 0;
 	bool midBossRelicSelectionActive = false;
-	bool clearRewardChosen = false; // bonus received; optional ball may still be bought
+	bool clearRewardChosen = false; // ボーナスは受領済み。任意の球は引き続き購入できる
 	bool rewardBallAcquired = false;
 	int rewardBallCost = 25;
 	int selectedRelicOfferIndex = 0;

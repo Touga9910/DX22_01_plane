@@ -244,8 +244,8 @@ void GamePresentation::OnCombatFeedback(
 /// </summary>
 void GamePresentation::OnCollisionImpact(const CollisionImpactEvent& event)
 {
-	// Count the accepted physics episode once; damage notifications are not
-	// another chain hit. Nonzero ids also protect against replayed delivery.
+	// 有効な物理衝突は一回だけ数え、ダメージ通知を別の連鎖ヒットとして
+	// 数えない。ゼロ以外の ID により、再送された通知も重複して数えない。
 	if (!CollisionPresentationRules::AcceptEpisode(event.episodeId,
 		m_LastCountedCollisionEpisodeId)) return;
 	const CollisionPresentationRules::Strength strength =
@@ -463,7 +463,7 @@ void GamePresentation::OnEnemyAttackImpact(int hpDamage, int shieldAbsorbed)
     std::erase_if(m_Feedback, [](const FloatingFeedback& f) { return f.playerHudMessage; });
     if (hpDamage > 0 || shieldAbsorbed <= 0) return;
     m_DamageFlashLifetime = 0.0f;
-    // Full block: no red flash. HP damage keeps the existing red-hit reaction.
+    // 完全防御では赤く点滅しない。HP ダメージ時は既存の赤い被弾反応を維持する。
     if (Game::GetInstance()->IsCameraShakeEnabled())
     {
         m_CameraShakeLifetime = 0.16f;

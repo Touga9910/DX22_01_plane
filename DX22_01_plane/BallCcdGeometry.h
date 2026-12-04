@@ -1,41 +1,41 @@
-#pragma once
+ï»¿#pragma once
 
 #include "Collision.h"
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-// ƒ{[ƒ‹‚Ì˜A‘±Õ“Ë”»’èiCCDj‚Åg—p‚·‚éŠô‰½ŒvZ‚ğ‚Ü‚Æ‚ß‚é
-// ‚Í1/60•b‚Ì•¨—tick‚ğ1.0‚Æ‚µ‚½Š„‡‚Å•\‚µAˆÊ’uE‘¬“x‚ÍƒQ[ƒ€“à’PˆÊ‚ğ‚»‚Ì‚Ü‚Üg—p
+// ãƒœãƒ¼ãƒ«ã®é€£ç¶šè¡çªåˆ¤å®šï¼ˆCCDï¼‰ã§ä½¿ç”¨ã™ã‚‹å¹¾ä½•è¨ˆç®—ã‚’ã¾ã¨ã‚ã‚‹
+// æ™‚åˆ»ã¯1/60ç§’ã®ç‰©ç†tickã‚’1.0ã¨ã—ãŸå‰²åˆã§è¡¨ã—ã€ä½ç½®ãƒ»é€Ÿåº¦ã¯ã‚²ãƒ¼ãƒ å†…å˜ä½ã‚’ãã®ã¾ã¾ä½¿ç”¨
 namespace BallCcdGeometry
 {
     using DirectX::SimpleMath::Vector3;
-    inline constexpr float ContactSlop = 0.0001f;      // ÚG”»’è‚ÌŠÛ‚ßŒë·‚ğ‹zû‚·‚é‹–—e•
-    inline constexpr float ReleaseSlop = 0.001f;       // ÚGó‘Ô‚ğ‰ğœ‚µ‚½‚Æ‚İ‚È‚·‚½‚ß‚Ì—]”’
-    inline constexpr float ApproachEpsilon = 0.00001f; // Ú‹ß’†‚©”»’è‚·‚éÛ‚Ì”÷¬‚µ‚«‚¢’l
-    inline constexpr double NoHit = (std::numeric_limits<double>::infinity)(); // w’è‹æŠÔ“à‚ÉÕ“Ë‚µ‚È‚¢‚±‚Æ‚ğ•\‚·“Áê’l
+    inline constexpr float ContactSlop = 0.0001f;      // æ¥è§¦åˆ¤å®šã®ä¸¸ã‚èª¤å·®ã‚’å¸åã™ã‚‹è¨±å®¹å¹…
+    inline constexpr float ReleaseSlop = 0.001f;       // æ¥è§¦çŠ¶æ…‹ã‚’è§£é™¤ã—ãŸã¨ã¿ãªã™ãŸã‚ã®ä½™ç™½
+    inline constexpr float ApproachEpsilon = 0.00001f; // æ¥è¿‘ä¸­ã‹åˆ¤å®šã™ã‚‹éš›ã®å¾®å°ã—ãã„å€¤
+    inline constexpr double NoHit = (std::numeric_limits<double>::infinity)(); // æŒ‡å®šåŒºé–“å†…ã«è¡çªã—ãªã„ã“ã¨ã‚’è¡¨ã™ç‰¹æ®Šå€¤
 
-    // Vector3‚Ì‘S¬•ª‚ª—LŒÀ’l‚Å‚ ‚ê‚Îtrue‚ğ•Ô‚·
+    // Vector3ã®å…¨æˆåˆ†ãŒæœ‰é™å€¤ã§ã‚ã‚Œã°trueã‚’è¿”ã™
     /// <summary>
-    /// ƒxƒNƒgƒ‹‚Ì3¬•ª‚ª‚¢‚¸‚ê‚à—LŒÀ’l‚©‚ğ”»’è‚·‚éB
+    /// ãƒ™ã‚¯ãƒˆãƒ«ã®3æˆåˆ†ãŒã„ãšã‚Œã‚‚æœ‰é™å€¤ã‹ã‚’åˆ¤å®šã™ã‚‹ã€‚
     /// </summary>
     inline bool Finite(const Vector3& v)
     {
         return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
     }
-    // 2‚Â‚ÌVector3‚Ì“àÏ‚ğdouble¸“x‚ÅŒvZ
+    // 2ã¤ã®Vector3ã®å†…ç©ã‚’doubleç²¾åº¦ã§è¨ˆç®—
     /// <summary>
-    /// 2‚Â‚ÌƒxƒNƒgƒ‹‚Ì“àÏ‚ğ”{¸“x‚ÅŒvZ‚·‚éB
+    /// 2ã¤ã®ãƒ™ã‚¯ãƒˆãƒ«ã®å†…ç©ã‚’å€ç²¾åº¦ã§è¨ˆç®—ã™ã‚‹ã€‚
     /// </summary>
     inline double Dot(const Vector3& a, const Vector3& b)
     {
         return static_cast<double>(a.x) * b.x + static_cast<double>(a.y) * b.y + static_cast<double>(a.z) * b.z;
     }
 
-    // ‘Š‘ÎˆÊ’uoffsetE‘Š‘Î‘¬“xvelocity‚©‚çA”¼Œaradius‚Ì‹…–Ê‚ÖÅ‰‚ÉÚG‚·‚é‚ğ•Ô‚·
-    // remainingˆÈ“à‚ÉÚG‚µ‚È‚¢ê‡‚ÍNoHit‚ğ•Ô‚·B‚·‚Å‚ÉH‚¢‚ñ‚Å‚¢‚éê‡‚âtriggerw’è‚Í0.0‚ğ•Ô‚¹‚é
+    // ç›¸å¯¾ä½ç½®offsetãƒ»ç›¸å¯¾é€Ÿåº¦velocityã‹ã‚‰ã€åŠå¾„radiusã®çƒé¢ã¸æœ€åˆã«æ¥è§¦ã™ã‚‹æ™‚åˆ»ã‚’è¿”ã™
+    // remainingä»¥å†…ã«æ¥è§¦ã—ãªã„å ´åˆã¯NoHitã‚’è¿”ã™ã€‚ã™ã§ã«é£Ÿã„è¾¼ã‚“ã§ã„ã‚‹å ´åˆã‚„triggeræŒ‡å®šæ™‚ã¯0.0ã‚’è¿”ã›ã‚‹
     /// <summary>
-    /// ‘Š‘ÎˆÊ’u‚Æ‘¬“x‚©‚ç‹…‚ÌÚG‚ğ‹‚ßAc‚èŠÔ“à‚Ì‰ğ‚ğ•Ô‚·B
+    /// ç›¸å¯¾ä½ç½®ã¨é€Ÿåº¦ã‹ã‚‰çƒã®æ¥è§¦æ™‚åˆ»ã‚’æ±‚ã‚ã€æ®‹ã‚Šæ™‚é–“å†…ã®è§£ã‚’è¿”ã™ã€‚
     /// </summary>
     inline double SphereTime(const Vector3& offset, const Vector3& velocity, double radius,
         double remaining, bool trigger = false)
@@ -49,20 +49,20 @@ namespace BallCcdGeometry
         if (lengthSq <= outer * outer)
         {
             if (trigger || lengthSq < inner * inner || approach < -ApproachEpsilon * radius) return 0.0;
-            return NoHit; // ÚG’†‚Å‚à—£”½EÚüˆÚ“®‚È‚çt=0Õ“Ë‚ğŒJ‚è•Ô‚³‚È‚¢
+            return NoHit; // æ¥è§¦ä¸­ã§ã‚‚é›¢åãƒ»æ¥ç·šç§»å‹•ãªã‚‰t=0è¡çªã‚’ç¹°ã‚Šè¿”ã•ãªã„
         }
         if (speedSq <= 1.0e-20 || approach >= 0.0) return NoHit;
         const double discriminant = approach * approach - speedSq * c;
         if (discriminant < 0.0) return NoHit;
-        // “ñŸ•û’ö®‚ÌŒ¸Z‚É‚æ‚éŒ…—‚¿‚ğ”ğ‚¯‚éŒ`‚ÅÅ‰‚ÌÚG‚ğŒvZ
+        // äºŒæ¬¡æ–¹ç¨‹å¼ã®æ¸›ç®—ã«ã‚ˆã‚‹æ¡è½ã¡ã‚’é¿ã‘ã‚‹å½¢ã§æœ€åˆã®æ¥è§¦æ™‚åˆ»ã‚’è¨ˆç®—
         const double time = c / (-approach + std::sqrt(discriminant));
         return time >= 0.0 && time <= remaining ? time : NoHit;
     }
 
-    // XZ•½–Êã‚Åpoint‚©‚çü•ªsegment‚ÖÅ‚à‹ß‚¢“_‚ğ•Ô‚·
-    // projection‚ªw’è‚³‚ê‚Ä‚¢‚éê‡‚ÍAü•ªn“_‚ğ0EI“_‚ğ1‚Æ‚µ‚½“Š‰eŒW”‚àŠi”[
+    // XZå¹³é¢ä¸Šã§pointã‹ã‚‰ç·šåˆ†segmentã¸æœ€ã‚‚è¿‘ã„ç‚¹ã‚’è¿”ã™
+    // projectionãŒæŒ‡å®šã•ã‚Œã¦ã„ã‚‹å ´åˆã¯ã€ç·šåˆ†å§‹ç‚¹ã‚’0ãƒ»çµ‚ç‚¹ã‚’1ã¨ã—ãŸæŠ•å½±ä¿‚æ•°ã‚‚æ ¼ç´
     /// <summary>
-    /// XZ•½–Ê‚Å‘ÎÛ“_‚ÉÅ‚à‹ß‚¢ü•ªã‚Ì“_‚ğ‹‚ßA•K—v‚È‚çü•ªã‚Ì”ä—¦‚ğ•Ô‚·B
+    /// XZå¹³é¢ã§å¯¾è±¡ç‚¹ã«æœ€ã‚‚è¿‘ã„ç·šåˆ†ä¸Šã®ç‚¹ã‚’æ±‚ã‚ã€å¿…è¦ãªã‚‰ç·šåˆ†ä¸Šã®æ¯”ç‡ã‚’è¿”ã™ã€‚
     /// </summary>
     inline Vector3 ClosestXZ(const Vector3& point, const Collision::Segment& segment, float* projection = nullptr)
     {
@@ -78,10 +78,10 @@ namespace BallCcdGeometry
         return closest;
     }
 
-    // •Çü•ª‚É‘Î‚µ‚Äinterior‘¤‚ğŒü‚­XZ•½–Êã‚Ì–@ü‚ğ•Ô‚·
-    // ’·‚³‚ğ‚½‚È‚¢ü•ª‚Ìê‡‚ÍUnitX‚ğ•Ô‚·
+    // å£ç·šåˆ†ã«å¯¾ã—ã¦interiorå´ã‚’å‘ãXZå¹³é¢ä¸Šã®æ³•ç·šã‚’è¿”ã™
+    // é•·ã•ã‚’æŒãŸãªã„ç·šåˆ†ã®å ´åˆã¯UnitXã‚’è¿”ã™
     /// <summary>
-    /// •Ç‚Ìü•ª‚©‚çA”Õ–Ê‚Ì“à‘¤‚ğŒü‚­XZ•½–Êã‚Ì’PˆÊ–@ü‚ğ‹‚ß‚éB
+    /// å£ã®ç·šåˆ†ã‹ã‚‰ã€ç›¤é¢ã®å†…å´ã‚’å‘ãXZå¹³é¢ä¸Šã®å˜ä½æ³•ç·šã‚’æ±‚ã‚ã‚‹ã€‚
     /// </summary>
     inline Vector3 InwardNormal(const Collision::Segment& wall, const Vector3& interior)
     {
@@ -94,11 +94,11 @@ namespace BallCcdGeometry
         return normal;
     }
 
-    // ˆÚ“®‚·‚é‹…‚Æ•Çü•ª‚ªremainingˆÈ“à‚ÉÅ‰‚ÉÚG‚·‚é‚ğ•Ô‚·
-    // ‚·‚Å‚ÉH‚¢‚ñ‚Å‚¢‚éA‚Ü‚½‚ÍÚGó‘Ô‚Å•Ç‚ÖÚ‹ß‚µ‚Ä‚¢‚éê‡‚Í0‚ğ•Ô‚·
-    // Õ“Ë‚µ‚È‚¢ê‡‚ÍNoHit‚ğ•Ô‚·
+    // ç§»å‹•ã™ã‚‹çƒã¨å£ç·šåˆ†ãŒremainingä»¥å†…ã«æœ€åˆã«æ¥è§¦ã™ã‚‹æ™‚åˆ»ã‚’è¿”ã™
+    // ã™ã§ã«é£Ÿã„è¾¼ã‚“ã§ã„ã‚‹ã€ã¾ãŸã¯æ¥è§¦çŠ¶æ…‹ã§å£ã¸æ¥è¿‘ã—ã¦ã„ã‚‹å ´åˆã¯0ã‚’è¿”ã™
+    // è¡çªã—ãªã„å ´åˆã¯NoHitã‚’è¿”ã™
     /// <summary>
-    /// ˆÚ“®’†‚Ì‹…‚ª•Ç‚Ì•Ó‚Ü‚½‚Í’[“_‚É“’B‚·‚é‚ğ‹‚ß‚éB
+    /// ç§»å‹•ä¸­ã®çƒãŒå£ã®è¾ºã¾ãŸã¯ç«¯ç‚¹ã«åˆ°é”ã™ã‚‹æ™‚åˆ»ã‚’æ±‚ã‚ã‚‹ã€‚
     /// </summary>
     inline double WallTime(const Vector3& position, Vector3 velocity, float radius,
         const Collision::Segment& wall, double remaining)
@@ -117,7 +117,7 @@ namespace BallCcdGeometry
         Vector3 direction = wall.end - wall.start;
         direction.y = 0;
         const double length = std::sqrt(Dot(direction, direction));
-        if (length <= 1.0e-12) return earliest; // ’·‚³0‚Ìü•ª‚Í’[“_1ŒÂ‚Æ‚µ‚Ä”»’è
+        if (length <= 1.0e-12) return earliest; // é•·ã•0ã®ç·šåˆ†ã¯ç«¯ç‚¹1å€‹ã¨ã—ã¦åˆ¤å®š
         direction /= static_cast<float>(length);
         const Vector3 normal(-direction.z, 0, direction.x);
         const double distanceToLine = Dot(first, normal);
@@ -134,10 +134,10 @@ namespace BallCcdGeometry
         return earliest;
     }
 
-    // ƒ{[ƒ‹’†S‚Æƒ|ƒPƒbƒg’†S‚Ì˜A‘±”»’è‚©‚çAƒ|ƒPƒbƒg‚ÖÚG‚·‚é‚ğ•Ô‚·
-    // ”»’è”¼Œa‚É‚Íƒ{[ƒ‹”¼Œa‚Æƒ|ƒPƒbƒg”¼Œa‚Ì‡Œv‚ğg—p
+    // ãƒœãƒ¼ãƒ«ä¸­å¿ƒã¨ãƒã‚±ãƒƒãƒˆä¸­å¿ƒã®é€£ç¶šåˆ¤å®šã‹ã‚‰ã€ãƒã‚±ãƒƒãƒˆã¸æ¥è§¦ã™ã‚‹æ™‚åˆ»ã‚’è¿”ã™
+    // åˆ¤å®šåŠå¾„ã«ã¯ãƒœãƒ¼ãƒ«åŠå¾„ã¨ãƒã‚±ãƒƒãƒˆåŠå¾„ã®åˆè¨ˆã‚’ä½¿ç”¨
     /// <summary>
-    /// XZ•½–Ê‚Åƒ{[ƒ‹‚Æƒ|ƒPƒbƒg‚ÌÚG‚ğ‹‚ß‚éB
+    /// XZå¹³é¢ã§ãƒœãƒ¼ãƒ«ã¨ãƒã‚±ãƒƒãƒˆã®æ¥è§¦æ™‚åˆ»ã‚’æ±‚ã‚ã‚‹ã€‚
     /// </summary>
     inline double PocketTime(Vector3 position, Vector3 velocity, float radius,
         const Collision::Sphere& pocket, double remaining)

@@ -1,17 +1,17 @@
-#pragma once
+﻿#pragma once
 
 #include "BallStatus.h"
 #include <cmath>
 #include <utility>
 
-// �{�[���ՓˁE�ђʁE�����␳�E�|�P�b�g�_���[�W�ŋ��ʗ��p����v�Z�������܂Ƃ߂�
+// ボール衝突・貫通・方向補正・ポケットダメージで共通利用する計算処理をまとめる
 namespace BallMechanics
 {
-    // 2�̃{�[�����Փ˂�����́A�Փ˖@�������̑��x��Ԃ�
-    // �߂�lfirst����1�{�[���Asecond����2�{�[���̏Փˌ㑬�x��\���A�ڐ��������x�͕ύX���Ȃ�
-    // locked���̃{�[���͑��x���ێ����A���葤�����𔽔�������
+    // 2つのボールが衝突した後の、衝突法線方向の速度を返す
+    // 戻り値firstが第1ボール、secondが第2ボールの衝突後速度を表し、接線方向速度は変更しない
+    // locked側のボールは速度を維持し、相手側だけを反発させる
     /// <summary>
-    /// �Փˎ���̑��x�A���ʁA�����W���ƌŒ��Ԃ���Փˌ�̑��x�����߂�B
+    /// 衝突軸上の速度、質量、反発係数と固定状態から衝突後の速度を求める。
     /// </summary>
     inline std::pair<float, float> ResolveNormalImpact(
         float first, float second, float firstMass, float secondMass,
@@ -28,30 +28,30 @@ namespace BallMechanics
         };
     }
 
-    // �{�[�����g�p�ł���ђʉ񐔂�Ԃ�
-    // �ђʔ\�͂������Ȃ��ꍇ��0�Acharged�̏ꍇ�͒ʏ�񐔂�1����Z
+    // ボールが使用できる貫通回数を返す
+    // 貫通能力を持たない場合は0、chargedの場合は通常回数へ1回加算
     /// <summary>
-    /// �ђʔ\�͂ƃ`���[�W��Ԃ���A���̃V���b�g�Ŏg����ђʉ񐔂����߂�B
+    /// 貫通能力とチャージ状態から、このショットで使える貫通回数を求める。
     /// </summary>
     inline int PierceUses(const BallStatus& status, bool charged)
     {
         return status.abilities.pierce ? status.pierceMaxUses + (charged ? 1 : 0) : 0;
     }
 
-    // �ђʌ�Ɉێ����鑬�x�{����Ԃ�
-    // charged�̏ꍇ�͑��x��100%�ێ����邽��1.0f��Ԃ�
+    // 貫通後に維持する速度倍率を返す
+    // chargedの場合は速度を100%維持するため1.0fを返す
     /// <summary>
-    /// �`���[�W��Ԃ��l�����Ċђʌ�̑��x�ێ�����Ԃ��B
+    /// チャージ状態を考慮して貫通後の速度保持率を返す。
     /// </summary>
     inline float PierceRetention(const BallStatus& status, bool charged)
     {
         return charged ? 1.0f : status.pierceSpeedRetention;
     }
 
-    // facingDot��0.5�ȏ�̏ꍇ��damage�֔{����K�p���ĕԂ�
-    // �{���K�p���̃_���[�W�͍Œ�1��ۏ؂��A�����O�ł͌���damage��Ԃ�
+    // facingDotが0.5以上の場合にdamageへ倍率を適用して返す
+    // 倍率適用時のダメージは最低1を保証し、条件外では元のdamageを返す
     /// <summary>
-    /// �U���̕����������𖞂����ꍇ�ɐ��ʃ_���[�W�{����K�p����B
+    /// 攻撃の方向が条件を満たす場合に正面ダメージ倍率を適用する。
     /// </summary>
     inline int DirectionalDamage(int damage, float facingDot, float multiplier)
     {
@@ -60,10 +60,10 @@ namespace BallMechanics
             : damage;
     }
 
-    // �ő�HP�Ɗ�������|�P�b�g���̃_���[�W���v�Z
-    // ratio��0�ȉ��̏ꍇ��0�A���̏ꍇ�͍Œ�1�_���[�W��Ԃ�
+    // 最大HPと割合からポケット時のダメージを計算
+    // ratioが0以下の場合は0、正の場合は最低1ダメージを返す
     /// <summary>
-    /// �ő�HP�Ɗ�������A�|�P�b�g�ɂ�鐮���_���[�W���v�Z����B
+    /// 最大HPと割合から、ポケットによる整数ダメージを計算する。
     /// </summary>
     inline int PocketDamage(int maxHp, float ratio)
     {

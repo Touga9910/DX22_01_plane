@@ -8,7 +8,7 @@ class MultipleRelicPurchaseTests(unittest.TestCase):
         return {
             'scene': 'shop',
             'player': {'money': money},
-            # A stale pre-change snapshot must not disable the remaining stock.
+            # 変更前の古いスナップショットによって、残りの在庫を無効にしない。
             'relic_selection': {'shop_purchase_used': True},
             'deck_rule': {'can_remove': False},
             'relics': [

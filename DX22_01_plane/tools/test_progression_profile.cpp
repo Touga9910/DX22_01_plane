@@ -10,8 +10,8 @@
 /// </summary>
 int main()
 {
-    // GameMcpBridge publishes these player-facing strings through nlohmann::json.
-    // Keep this test compiled without /utf-8 so it catches locale-dependent literals.
+    // GameMcpBridgeは、これらのプレイヤー向け文字列をnlohmann::json経由で公開する.
+    // ロケール依存のリテラルを検出できるよう、このテストは/utf-8なしでコンパイルする.
     nlohmann::json achievementState = nlohmann::json::array();
     for (const AchievementDefinition& achievement : AchievementCatalog)
     {
@@ -71,9 +71,9 @@ int main()
     auto clear = p.RecordRun(run, 0);
     assert(p.totalRuns == 2 && p.totalClears == 1 && p.highestUnlockedAscension == 1 && p.selectedAscension == 1);
     assert(p.IsRelicUnlocked(RelicType::BounceBallSpring) && p.IsRelicUnlocked(RelicType::AnchorBallChain));
-    assert(clear.size() == 2); // final-boss achievement plus A1.
+    assert(clear.size() == 2); // 最終ボスの実績とA1.
     run.maximumTurnDamage = 0; run.acquiredBallIds.clear();
-    p.RecordRun(run, 0); assert(p.highestUnlockedAscension == 1); // Lower difficulty cannot unlock A2.
+    p.RecordRun(run, 0); assert(p.highestUnlockedAscension == 1); // 低い難度ではA2を解放できない.
     p.RecordRun(run, 1); assert(p.highestUnlockedAscension == 2 && p.selectedAscension == 2);
     p.Save(path);
     ProgressionProfile loaded; loaded.Load(path);

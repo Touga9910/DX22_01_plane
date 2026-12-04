@@ -38,7 +38,7 @@ namespace
     /// </summary>
     json Position(const Vector3& v) { return {{"x",v.x},{"y",v.y},{"z",v.z}}; }
 
-    // An explicitly geometric NEXT-shot opportunity, not a simulated second shot.
+    // 明示的に幾何学から求める次ショットの機会。二手目のシミュレーションではない。
     /// <summary>
     /// 球の配置の幾何関係から、次のショットでボス球を押せる目安を計算する。
     /// </summary>
@@ -75,7 +75,7 @@ json BossShotPlanner::Evaluate(Game& game)
         const auto* offer = game.GetBallOffer(i);
         if (offer) key += ":" + std::to_string(offer->instanceId) + offer->definitionId + WritePlayerBallStatus(offer->status).dump();
     }
-    // Expose an opaque compact key; comparison uses the complete key internally.
+    // 内部の比較では完全なキーを使い、外部には中身を解釈しない小さなキーを公開する。
     std::uint64_t hash = 14695981039346656037ull;
     for (unsigned char c : key) { hash ^= c; hash *= 1099511628211ull; }
     const std::string stateKey = std::to_string(hash);
@@ -147,7 +147,7 @@ json BossShotPlanner::Evaluate(Game& game)
                 add(destination,power,id,"setup");
             }
         }
-        // Mirrors generate rail candidates; the shared solver checks actual rail gaps.
+        // 鏡映によってレール候補を生成し、共通ソルバーで実際のレールの隙間を確認する。
         for (const auto& wall : BallPhysicsRules::BossWalls())
         {
             Vector3 mirror = bossPosition;
@@ -217,7 +217,7 @@ json BossShotPlanner::Evaluate(Game& game)
                 {"heavy_push",offer->definitionId=="player_heavy" ? prediction.breakBallHits*0.3f : 0.0f},
                 {"anchor_position",status.abilities.anchor ? opportunity*0.5f : 0.0f},
 				{"chain_impact",prediction.chainImpactHits*1.5f},
-				// Actual prevented damage is already valued by safety; excess shield has no value.
+				// 実際に防いだダメージは既に安全性で評価しているため、余剰シールドに価値はない。
 				{"stop_shield",0.0f},
 				{"refractive_pierce",status.abilities.refractAfterPierce && prediction.shot.playerEnemyContacts>1 ? followup*0.6f : 0.0f},
                 {"bounce",offer->category==BallCategory::Bounce && prediction.shot.wallContacts>0 ? direct*0.1f : 0.0f},
@@ -233,7 +233,7 @@ json BossShotPlanner::Evaluate(Game& game)
         }
         std::stable_sort(scored.begin(),scored.end(),[](const json& a,const json& b) { return a["score"].get<float>()>b["score"].get<float>(); });
         if (!scored.empty()) offerChoices.push_back(scored[0]);
-        // Retain selectable alternatives without publishing hundreds of near-identical shots.
+        // ほぼ同じショットを何百個も公開せず、選択可能な代替案を残す。
         json reusable = json::array();
         for (std::size_t i=0;i<(std::min)(scored.size(),std::size_t{12});++i)
         { choices.push_back(scored[i]); reusable.push_back(scored[i]); }

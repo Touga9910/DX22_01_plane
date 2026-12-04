@@ -20,8 +20,8 @@ $devCommand = 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\Common7\
 $msbuild = 'C:\Program Files\Microsoft Visual Studio\2022\Enterprise\MSBuild\Current\Bin\MSBuild.exe'
 $targets = Join-Path $PSScriptRoot 'clean_build_diagnostics.targets'
 
-# Before and after use the same output directories, compiler, diagnostics,
-# parallelism and optimization. Rebuild regenerates shaders, objects and PCH.
+# 変更前後で、出力ディレクトリ、コンパイラー、診断、
+# 並列度、最適化をそろえる。Rebuildはシェーダー、オブジェクト、PCHを再生成する。
 $command = 'call "' + $devCommand + '" -arch=x64 -host_arch=x64 -vcvars_ver=14.44 && "' +
     $msbuild + '" DX22_01_plane.sln /t:' + $Target + ' /p:Configuration=' + $Configuration +
     ' /p:Platform=x64 /p:VCToolsVersion=14.44.35207 /p:Dx22UseSharedPch=' + $UseSharedPch +
