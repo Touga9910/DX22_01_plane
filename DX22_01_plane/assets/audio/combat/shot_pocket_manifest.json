@@ -1,0 +1,40 @@
+{
+  "created_date": "2026-12-03",
+  "runtime": "Shipped PCM WAV; no runtime synthesis or test-tone fallback",
+  "generator": "tools/generate_shot_pocket_se.py",
+  "source": "source/billiard_ball_clack_539854.wav",
+  "source_sha256": "e2e14a8910278f3559d5f0a86d8e098fb8d7c4f78bc7221e9e93d2beaa9064e7",
+  "source_author": "Za-Games",
+  "source_title": "billiard ball clack",
+  "source_page": "https://freesound.org/people/Za-Games/sounds/539854/",
+  "source_license": "CC0 1.0 Universal",
+  "source_license_url": "https://creativecommons.org/publicdomain/zero/1.0/",
+  "source_origin": "Existing public HQ MP3 preview decoded and resampled to PCM; no new download",
+  "source_preview_sha256": "8fba3f6faccc03d06ac6fa7f1a3e496b7dba18468364082526a9b8b52af0950d",
+  "processing": "DC removal, linear time resampling, gain/envelope and optional low-pass only",
+  "status": "Human audition pending; signal and playback diagnostics are not an audition",
+  "clips": [
+    {
+      "file": "cue_shot.wav",
+      "purpose": "Short dry cue strike, scaled by actual launch speed",
+      "method": "One 1.12x-speed clack grain, 0.25 ms attack and 10 ms decay fade",
+      "duration_seconds": 0.08,
+      "peak_linear": 0.55,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "bits_per_sample": 16,
+      "sha256": "804a2f8a2ef11613d3aff3cf8fd293b8c99964f9f53b7108c107c56ea77950f8"
+    },
+    {
+      "file": "pocket_drop.wav",
+      "purpose": "Physical ball fall for accepted enemy/player pocket feedback",
+      "method": "Three muted clack grains at 0/40/115 ms, 0.92/0.58/0.74x speed; one-pole low-pass coefficients 0.18/0.07/0.12; 12 ms final fade",
+      "duration_seconds": 0.24,
+      "peak_linear": 0.66,
+      "sample_rate_hz": 48000,
+      "channels": 1,
+      "bits_per_sample": 16,
+      "sha256": "d8e8c4a04040bcf313e309537d98c42de727bc7373f7c271476582210e2b1ed5"
+    }
+  ]
+}

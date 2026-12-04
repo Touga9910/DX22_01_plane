@@ -695,7 +695,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			IM_COL32(92, 111, 121, 190),
 			1.0f * layoutScale);
 		const std::string shortDescription =
-			PlayerBallText::GetShortDescription(ball);
+			PlayerBallText::GetCardDescription(ball);
 		addWrappedTextFitted(
 			fontSize * 0.76f * readableScale,
 			fontSize * 0.54f * readableScale,

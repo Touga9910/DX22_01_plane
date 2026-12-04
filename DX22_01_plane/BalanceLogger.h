@@ -52,6 +52,8 @@ using BalanceShotEnemySnapshot = ShotPhysicsTelemetry::EnemyDescriptor;
 class BalanceLogger final
 {
 public:
+	// Additive diagnostic contract; omitted versions in old logs use legacy 1.
+	static constexpr int EnemyDamageMeasurementSchemaVersion = 2;
 	static BalanceLogger& GetInstance();
 
 	void BeginRun(

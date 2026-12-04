@@ -4,6 +4,7 @@
 #include "../PlayerBallData.h"
 #include "../PlayerBallText.h"
 #include "../GameTypes.h"
+#include "../RelicSymbolPresentation.h"
 #include "../BallCardPresentation.h"
 #include "../IllustratedUi.h"
 #include "../ShopScene.h"
@@ -20,6 +21,7 @@
 #include <cfloat>
 #include <filesystem>
 #include <iostream>
+#include <set>
 #include <utility>
 
 namespace
@@ -132,10 +134,7 @@ void GameSceneCommands::LeaveRestSite() { applied.emplace_back(6,-1); }
 void GameRuntime::DestroyObject(GameObject*) {}
 void StartFrame()
 {
-    // Match the legacy renderer's pre-frame atlas refresh. Real Japanese
-    // glyphs requested by the scaled Canvas may require another bake.
-    unsigned char* pixels; int width,height;
-    ImGui::GetIO().Fonts->GetTexDataAsRGBA32(&pixels,&width,&height);
+    // The production DX11 backend allows dynamic sizes/glyphs in ImGui 1.92.
     ImGui::NewFrame();
 }
 /// <summary>
@@ -149,7 +148,22 @@ Intent Frame(float x=-100,float y=-100,bool down=false,int button=0)
     StartFrame();
     const auto intent=atRest?DrawRest(rest,state):useLegacyShopPresentation?DrawShop(shop,state):
         DrawShop(shop,state,shopBallCatalogIndices,pendingCatalogIndex);
-    ImGui::Render(); return intent;
+    ImGui::Render();
+    // Texture upload is the GPU boundary stub; actual glyph geometry is real.
+    for (auto* texture:ImGui::GetPlatformIO().Textures)
+    {
+        if(texture->Status==ImTextureStatus_WantCreate || texture->Status==ImTextureStatus_WantUpdates)
+        {
+            texture->SetTexID(static_cast<ImTextureID>(texture->UniqueID));
+            texture->SetStatus(ImTextureStatus_OK);
+        }
+        else if(texture->Status==ImTextureStatus_WantDestroy)
+        {
+            texture->SetTexID(ImTextureID_Invalid);
+            texture->SetStatus(ImTextureStatus_Destroyed);
+        }
+    }
+    return intent;
 }
 /// <summary>
 /// 基準画面の位置を実画面の座標に変換し、クリック操作を送る。
@@ -181,6 +195,90 @@ Intent Popup(const char* name,bool confirm)
 }
 namespace
 {
+    void CheckRelicSymbolGeometry()
+    {
+        for(float side:{32.0f,48.0f,84.0f,132.0f})
+        {
+            std::set<std::vector<std::pair<int,int>>> fingerprints;
+            for(const auto& relic:RelicCatalog)
+            for(bool muted:{false,true})
+            {
+                StartFrame();
+                ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize({220,240});
+                ImGui::Begin("##relic_geometry",nullptr,ImGuiWindowFlags_NoDecoration|
+                    ImGuiWindowFlags_NoInputs|ImGuiWindowFlags_NoSavedSettings);
+                auto* draw=ImGui::GetWindowDrawList();
+                const int first=draw->VtxBuffer.Size;
+                const ImGuiID previousItem=GImGui->LastItemData.ID;
+                const ImVec2 origin{17,19},size{side,side*1.3f};
+                RelicSymbolPresentation::Draw(draw,relic.type,origin,size,muted);
+                assert(GImGui->LastItemData.ID==previousItem); // artwork adds no input item
+                assert(draw->VtxBuffer.Size>first);
+                std::vector<std::pair<int,int>> fingerprint;
+                for(int i=first;i<draw->VtxBuffer.Size;++i)
+                {
+                    const auto p=draw->VtxBuffer[i].pos;
+                    assert(std::isfinite(p.x)&&std::isfinite(p.y));
+                    assert(p.x>=origin.x-.01f&&p.x<=origin.x+size.x+.01f);
+                    assert(p.y>=origin.y-.01f&&p.y<=origin.y+size.y+.01f);
+                    fingerprint.emplace_back(static_cast<int>(std::round((p.x-origin.x)/side*1000)),
+                        static_cast<int>(std::round((p.y-origin.y)/side*1000)));
+                }
+                if(!muted) assert(fingerprints.insert(std::move(fingerprint)).second);
+                ImGui::End(); ImGui::Render();
+            }
+            assert(fingerprints.size()==RelicCatalog.size());
+        }
+        std::cout<<"Relic symbols: all 12 distinct; 32/48/84/132px, muted/normal inside artwork bounds; no input IDs\n";
+    }
+
+    void CheckShopAffordabilityDisplay()
+    {
+        const auto oldShop=shop;
+        const auto oldState=state;
+        const auto oldDisplay=ImGui::GetIO().DisplaySize;
+        const auto oldScale=screenScale;
+        const bool oldAtRest=atRest;
+        atRest=false;
+        for (const ImVec2 display : {ImVec2{1280,720},ImVec2{1600,900},ImVec2{1920,1080}})
+        {
+            ImGui::GetIO().DisplaySize=display;
+            shop.money=5; shop.relicOwned={false,false,false}; state={};
+            Frame(); Frame();
+            const float scale=(std::min)(display.x/1672.0f,display.y/941.0f);
+            const ImVec2 origin{(display.x-1672*scale)*.5f,(display.y-941*scale)*.5f};
+            const auto countWarning=[&](int slot,bool relic,bool labelOnly)
+            {
+                int count=0;
+                for (const auto* list:ImGui::GetDrawData()->CmdLists)
+                for (const auto& vertex:list->VtxBuffer)
+                {
+                    if (vertex.col!=IM_COL32(100,24,20,255)) continue;
+                    const float x=(vertex.pos.x-origin.x)/scale,y=(vertex.pos.y-origin.y)/scale;
+                    const float left=146+slot*468.0f,top=relic?535.0f:265.0f;
+                    if (x<left || x>left+440 || y<top || y>top+200) continue;
+                    if (!labelOnly || (relic ? y>=617&&y<647 : y>=429&&y<456)) ++count;
+                }
+                return count;
+            };
+            for (int slot=0;slot<3;++slot)
+            {
+                assert(countWarning(slot,false,true)>0);
+                assert(countWarning(slot,true,true)>0);
+            }
+            // The exact price boundary removes the warning without hiding stock.
+            shop.money=shop.ballPrice;
+            Frame(); Frame();
+            for(int slot=0;slot<3;++slot) assert(countWarning(slot,false,false)==0);
+            std::cout<<"Shop affordability actual glyphs: "<<display.x<<"x"<<display.y
+                <<" money5 warning inside all plates; money20 ball warning absent\n";
+        }
+        shop=oldShop; state=oldState; screenScale=oldScale;
+        atRest=oldAtRest;
+        ImGui::GetIO().DisplaySize=oldDisplay;
+        Frame(); Frame();
+    }
+
     void CheckRestModalFontBounds()
     {
         const RestModel previousRest=rest;
@@ -601,6 +699,7 @@ int main()
     _CrtSetReportFile(_CRT_ASSERT,_CRTDBG_FILE_STDERR);
     _set_abort_behavior(0,_WRITE_ABORT_MSG|_CALL_REPORTFAULT);
     ImGui::CreateContext(); auto& io=ImGui::GetIO();
+    io.BackendFlags|=ImGuiBackendFlags_RendererHasTextures;
     io.IniFilename=nullptr; io.DisplaySize={1672,941}; io.DeltaTime=1.0f/60;
     const auto fontPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/
         "assets/fonts/BIZUDPGothic-Regular.ttf";
@@ -620,6 +719,7 @@ int main()
     shopBallCatalogIndices={10,11,12};
     for(auto& b:balls) shop.deck.push_back(&b);
     shop.relics={&RelicCatalog[0],&RelicCatalog[1],&RelicCatalog[2]}; shop.relicOwned={false,false,false};
+    CheckRelicSymbolGeometry();
     {
         const auto savedOffers=shop.balls;
         float widest=0;
@@ -650,6 +750,7 @@ int main()
     }
     CheckRestModalFontBounds();
     CheckRestHealingDisplay();
+    CheckShopAffordabilityDisplay();
     CheckShopStockWithMouse(balls);
     useLegacyShopPresentation=true;
     Frame(); Frame();

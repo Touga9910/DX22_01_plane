@@ -28,6 +28,8 @@ namespace
 		"assets/audio/combat/axis_pierce_finisher.wav",
 		"assets/audio/combat/axis_reflection_finisher.wav",
 		"assets/audio/combat/axis_anchor_finisher.wav",
+		"assets/audio/combat/cue_shot.wav",
+		"assets/audio/combat/pocket_drop.wav",
 	}};
 	constexpr std::array<const char*, 4> ChainStageAssetPaths = {{
 		"assets/audio/combat/chain_3.wav",
@@ -103,6 +105,7 @@ bool AudioFeedback::Initialize(bool allowGeneratedTestTones)
 	m_NowSeconds = 0.0;
 	m_MasterVolume = 0.0f;
 	m_DefeatsThisShot = 0;
+	m_PlayerPocketPlayed = false;
 
 	for (std::size_t index = 0; index < m_Clips.size(); ++index)
 	{
@@ -213,15 +216,23 @@ void AudioFeedback::OnPlayerImpact(int hpDamage, int shieldAbsorbed)
 }
 
 /// <summary>
-/// ショット開始時に撃破数と効果音の重複判定用の記録をリセットする。
+/// ショット内の記録をリセットし、実際の発射速度に応じたキューの打音を要求する。
 /// </summary>
-void AudioFeedback::OnShotFired(const ShotFiredEvent&)
+void AudioFeedback::OnShotFired(const ShotFiredEvent&, float launchSpeed)
 {
 	m_DefeatedTargets.clear();
 	m_TriggeredMilestones.fill(false);
 	m_TriggeredAxisFinishers.fill(false);
 	m_LastCollisionEpisodeId = 0;
 	m_DefeatsThisShot = 0;
+	m_PlayerPocketPlayed = false;
+	// Legacy reset-only callers have no launch fact. Do not invent a strike.
+	const float speed = CombatAudioRules::SanitizeSpeed(launchSpeed);
+	if (speed > 0.0f)
+	{
+		Request({ CombatSeCategory::CueShot,
+			CombatAudioRules::ShotStrength(speed), speed, 0, false });
+	}
 }
 
 /// <summary>
@@ -308,6 +319,33 @@ void AudioFeedback::OnEnemyDamage(const EnemyDamageEvent& event)
 	Request({ CombatSeCategory::EnemyDefeat,
 		CollisionPresentationRules::Strength::Strong, 0.0f, 0, false,
 		m_DefeatsThisShot });
+}
+
+/// <summary>
+/// 受理済みポケット結果を落下音にし、自球の重複通知と同じ敵撃破の重複音を抑える。
+/// </summary>
+void AudioFeedback::OnPocketFeedback(const PocketFeedbackEvent& event)
+{
+	if (event.playerPocket)
+	{
+		if (m_PlayerPocketPlayed) return;
+		m_PlayerPocketPlayed = true;
+	}
+	else if (event.finisher)
+	{
+		if (event.targetKey != 0 &&
+			!m_DefeatedTargets.insert(event.targetKey).second)
+		{
+			++m_Diagnostics.duplicateDefeatsSuppressed;
+			return;
+		}
+		++m_DefeatsThisShot;
+	}
+	// Physical fall only. Do not request an additional hurt/block cue here.
+	Request({ CombatSeCategory::PocketDrop,
+		event.finisher ? CollisionPresentationRules::Strength::Strong
+			: CollisionPresentationRules::Strength::Medium,
+		0.0f, 0, false });
 }
 
 /// <summary>
@@ -488,10 +526,10 @@ void AudioFeedback::GenerateTestTone(CombatSeCategory category)
 	const std::size_t index = CombatAudioRules::Index(category);
 	const std::array<float, static_cast<std::size_t>(CombatSeCategory::Count)>
 		frequencies = { 150.0f, 260.0f, 520.0f, 690.0f, 210.0f,
-			110.0f, 880.0f, 90.0f, 760.0f, 1040.0f, 180.0f };
+			110.0f, 880.0f, 90.0f, 760.0f, 1040.0f, 180.0f, 300.0f, 120.0f };
 	const std::array<float, static_cast<std::size_t>(CombatSeCategory::Count)>
 		durations = { 0.11f, 0.07f, 0.16f, 0.19f, 0.065f,
-			0.12f, 0.10f, 0.22f, 0.18f, 0.24f, 0.22f };
+			0.12f, 0.10f, 0.22f, 0.18f, 0.24f, 0.22f, 0.08f, 0.22f };
 	const int sampleCount = static_cast<int>(
 		durations[index] * static_cast<float>(clip.format.nSamplesPerSec));
 	clip.samples.resize(static_cast<std::size_t>(sampleCount) * 2);

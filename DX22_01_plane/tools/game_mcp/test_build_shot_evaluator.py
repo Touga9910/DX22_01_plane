@@ -12,6 +12,8 @@ from relic_rules import Relic
 from shot_planner import load_player_profiles, plan_build_shot
 from bridge_store import GameBridgeError
 from server import create_server
+from build_shot_evaluator import MODEL_VERSION
+from unittest.mock import patch
 
 
 def ball(kind="standard", **changes):
@@ -53,6 +55,24 @@ class BuildShotTests(unittest.TestCase):
     def profile(self, kind):
         build = dict(self.profiles[kind], id=kind, settings_hash=profile_settings_hash(self.profiles[kind]))
         return compose_control_profile(self.players["intermediate"], build)
+
+    def test_server_policy_identity_is_a_loaded_snapshot_even_without_evaluation(self):
+        snapshot = state(ball(), [enemy(0, 0, 20)])
+        class Store:
+            def read_state(self):
+                return copy.deepcopy(snapshot)
+        server = create_server(Store(), "127.0.0.1", 8765, self.players, "intermediate")
+        async def read():
+            _, result = await server.call_tool("get_game_state", {"include_evaluation": False})
+            return result["result"]["mcp_control"]["policy_identity"]
+        first = asyncio.run(read())
+        self.assertEqual(first["model_version"], MODEL_VERSION)
+        sources = {entry["module"]: entry for entry in first["modules"]}
+        for module in ("build_decision", "ball_aim_guidance", "axis_ability_rules", "build_shot_evaluator"):
+            self.assertEqual(len(sources[module]["source_sha256"]), 64)
+            self.assertTrue(Path(sources[module]["path"]).is_file())
+        with patch("policy_identity.Path.read_bytes", side_effect=AssertionError("must not relabel loaded policy")):
+            self.assertEqual(asyncio.run(read()), first)
 
     def test_minion_stack_cost_respects_trace_count(self):
         driver = ball()

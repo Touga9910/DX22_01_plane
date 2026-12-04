@@ -43,6 +43,7 @@ namespace BallShotPrediction
         BossEncounterRules::TurnState bossTurn;
         bool bossMinion = false;
         int plannedAttackDamage = 0;
+        bool hasPlannedAttack = false;
         bool breakBallUsed = false;
         bool nuisanceBall = false;
     };
@@ -75,6 +76,10 @@ namespace BallShotPrediction
         // Physics endpoint remains unchanged. These describe the following
         // shot-end transition, before any enemy attack or next player shot.
         bool bossEncounterCleared = false;
+        bool bossCoreDefeated = false;
+        bool bossPendingPhases = false;
+        int bossRemainingOrdinaryEnemies = 0;
+        int expectedEnemyTurnDamage = 0;
         int bossMinionsRetiredAfterShot = 0;
         bool bossRecoveryStrongAttackAnnounced = false;
         bool bossAdvanceSupplyAttemptedIfTurnContinues = false;
@@ -146,6 +151,10 @@ namespace BallShotPrediction
         bool hasCurrentBall = false;
         bool hasPierceBallCharger = false;
         bool cushionBoostConsumed = false;
+        bool phaseBattle = false;
+        bool previewPhaseActions = false;
+        int currentPhase = 0, totalPhases = 0;
+        float chargeDamageMultiplier = 2.0f;
     };
 
     // Predict through the last physics tick, before healing/respawn/enemy turn.

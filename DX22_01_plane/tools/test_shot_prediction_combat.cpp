@@ -470,6 +470,77 @@ namespace
 
 int main()
 {
+    {
+        auto core = MakeEnemy(2,Vector3::Zero,0);
+        core.physics.boss = true;
+        core.defeated = true;
+        auto escort = MakeEnemy(3,{10,0,0},3);
+        escort.bossMinion = true;
+        escort.hasPlannedAttack = true;
+        escort.plannedAttackDamage = 2;
+        auto ordinary = MakeEnemy(4,{20,0,0},5);
+        ordinary.hasPlannedAttack = true;
+        ordinary.plannedAttackDamage = 3;
+        const std::vector<Ball> remaining = {core,escort,ordinary};
+        Input input;
+        auto completion = BossCompletion(remaining,input);
+        assert(completion.coreDefeated && completion.battleCleared);
+        assert(completion.retiring == 1 && completion.ordinaryRemaining == 1);
+        assert(PostShotEnemyTurnDamage(remaining,completion,0) == 0); // legacy wins on core death
+        input.phaseBattle = true;
+        input.currentPhase = input.totalPhases = 2;
+        completion = BossCompletion(remaining,input);
+        assert(completion.coreDefeated && !completion.battleCleared && !completion.pendingPhases);
+        assert(completion.retiring == 1 && completion.ordinaryRemaining == 1);
+        assert(PostShotEnemyTurnDamage(remaining,completion,1) == 2); // retired escort excluded
+        assert(PostShotEnemyTurnDamage(remaining,completion,9) == 0);
+        auto cleared = remaining;
+        cleared[2].defeated = true;
+        cleared[2].hp = 0;
+        completion = BossCompletion(cleared,input);
+        assert(completion.battleCleared && completion.retiring == 1);
+        assert(PostShotEnemyTurnDamage(cleared,completion,0) == 0);
+        input.currentPhase = 1;
+        completion = BossCompletion(cleared,input);
+        assert(completion.coreDefeated && !completion.battleCleared && completion.pendingPhases);
+        assert(completion.ordinaryRemaining == 0 && completion.retiring == 1);
+        assert(PostShotEnemyTurnDamage(cleared,completion,0) == 0); // later phase spawns after this enemy turn
+        auto alive = remaining;
+        alive[0].hp = 60;
+        alive[0].defeated = false;
+        alive[0].hasPlannedAttack = true;
+        alive[0].plannedAttackDamage = 2;
+        completion = BossCompletion(alive,input);
+        assert(!completion.coreDefeated && !completion.battleCleared && completion.retiring == 0);
+        assert(PostShotEnemyTurnDamage(alive,completion,2) == 5); // boss2 + escort2 + ordinary3 - shield2
+        alive[2].plannedAttackDamage = 0;
+        alive[0].hasPlannedAttack = alive[1].hasPlannedAttack = false;
+        assert(PostShotEnemyTurnDamage(alive,completion,0) == 1); // launched attack has minimum damage1
+        alive[2].hasPlannedAttack = false;
+        assert(PostShotEnemyTurnDamage(alive,completion,0) == 0);
+    }
+    {
+        const auto preview = [](EnemyActionType action,bool phase,int timer,bool stun,bool charge,bool charging) {
+            return PreviewEnemyAttack(action,phase,timer,stun,charge,charging,2,1.0f,2.0f);
+        };
+        assert(preview(EnemyActionType::Wait,true,1,false,false,false) == std::make_pair(true,2));
+        assert(!preview(EnemyActionType::Wait,true,2,false,false,false).first);
+        assert(!preview(EnemyActionType::Wait,false,1,false,false,false).first); // committed boss-stage Wait
+        assert(!preview(EnemyActionType::Wait,true,1,false,true,false).first); // ChargeStart
+        assert(preview(EnemyActionType::Wait,true,1,false,true,true) == std::make_pair(true,4));
+        assert(!preview(EnemyActionType::Wait,true,1,true,true,true).first);
+        assert(!preview(EnemyActionType::ChargeAttack,false,1,false,true,false).first);
+        Input input;
+        const auto legacyKey = WorldKey(input);
+        input.phaseBattle = true;
+        assert(WorldKey(input) != legacyKey);
+        const auto phaseKey = WorldKey(input);
+        input.totalPhases = 2;
+        assert(WorldKey(input) != phaseKey);
+        const auto countKey = WorldKey(input);
+        input.currentPhase = 1;
+        assert(WorldKey(input) != countKey);
+    }
     CheckHeavyAreaGrowth(0,2);
     CheckHeavyAreaGrowth(4,2);
     CheckHeavyAreaGrowth(5,3);

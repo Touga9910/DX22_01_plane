@@ -80,6 +80,7 @@ void BalanceLogger::BeginRun(
 	{
 		{ "schema_version", 4 },
 		{ "data_schema_version", 4 },
+		{ "measurement_schema_version", EnemyDamageMeasurementSchemaVersion },
 		{
 			"balance_version",
 			m_BalanceMetadata.value(
@@ -119,6 +120,10 @@ void BalanceLogger::BeginRun(
 		{
 			"measurement",
 			{
+				{ "schema_version", EnemyDamageMeasurementSchemaVersion },
+				{ "enemy_damage_total_formula", "player_enemy_damage + enemy_enemy_damage + other_enemy_damage" },
+				{ "other_enemy_damage_scope", "unclassified_recorded_hp_loss_and_explicit_noncollision_damage" },
+				{ "collision_attribution_scope", "last_recorded_contact_context_not_per_damage_source" },
 				{ "measured_at", startedAt },
 				{ "mode", controllerType },
 				{

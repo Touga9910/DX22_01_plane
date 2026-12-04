@@ -1,5 +1,6 @@
 #include "../AudioFeedback.h"
 #include "../GameEvent.h"
+#include "../GameMcpAudioDiagnostics.h"
 #include "../PlayerBallData.h"
 
 #include <cassert>
@@ -131,12 +132,91 @@ int main()
 	assert(CombatAudioRules::SanitizeSpeed(-5.0f) == 0.0f);
 	assert(CombatAudioRules::SanitizeSpeed(999.0f) ==
 		CollisionPresentationRules::MaximumPresentationSpeed);
+	assert(ShotPowerRules::Minimum == 1.0f && ShotPowerRules::Maximum == 8.0f);
+	assert(CombatAudioRules::ShotStrengthRatio(ShotPowerRules::Minimum) == 0.0f);
+	assert(CombatAudioRules::ShotStrengthRatio(ShotPowerRules::Maximum) == 1.0f);
+	assert(CombatAudioRules::ShotStrength(1.0f) == CollisionPresentationRules::Strength::Weak);
+	assert(CombatAudioRules::ShotStrength(3.2f) == CollisionPresentationRules::Strength::Medium);
+	assert(CombatAudioRules::ShotStrength(8.0f) == CollisionPresentationRules::Strength::Strong);
+	const auto shotVolume = [](float speed)
+	{
+		return CombatAudioRules::Volume(CombatSeCategory::CueShot,
+			CombatAudioRules::ShotStrength(speed), speed);
+	};
+	assert(shotVolume(1.0f) < shotVolume(3.2f));
+	assert(shotVolume(3.2f) < shotVolume(8.0f));
 	assert(CombatAudioRules::Priority(
 		CombatSeCategory::ChainMilestone,
 		CollisionPresentationRules::Strength::Medium) >
 		CombatAudioRules::Priority(
 			CombatSeCategory::EnemyImpact,
 			CollisionPresentationRules::Strength::Strong));
+
+	// An actual launch requests a strike; legacy reset-only and invalid facts do not.
+	AudioFeedback launchAudio;
+	launchAudio.Update(.01, .8f);
+	for (const float speed : {1.0f, 3.2f, 8.0f})
+		launchAudio.OnShotFired({"fixture", 0}, speed);
+	assert(launchAudio.Diagnostics().categoryRequests[
+		CombatAudioRules::Index(CombatSeCategory::CueShot)] == 3);
+	launchAudio.OnShotFired({"fixture", 0});
+	launchAudio.OnShotFired({"fixture", 0}, -1.0f);
+	launchAudio.OnShotFired({"fixture", 0}, std::numeric_limits<float>::quiet_NaN());
+	assert(launchAudio.Diagnostics().requests == 3);
+
+	// New pocket defeat and ordinary defeat share a key in either delivery order.
+	AudioFeedback pocketAudio;
+	pocketAudio.Update(.01, .8f);
+	PocketFeedbackEvent pocket{};
+	pocket.finisher = true;
+	pocket.targetKey = 123;
+	pocketAudio.OnPocketFeedback(pocket);
+	EnemyDamageEvent pocketDefeat{};
+	pocketDefeat.defeated = true;
+	pocketDefeat.targetKey = pocket.targetKey;
+	pocketAudio.OnEnemyDamage(pocketDefeat);
+	pocketAudio.OnPocketFeedback(pocket);
+	assert(pocketAudio.Diagnostics().requests == 1);
+	pocketDefeat.targetKey = 124;
+	pocketAudio.OnEnemyDamage(pocketDefeat);
+	pocket.targetKey = 124;
+	pocketAudio.OnPocketFeedback(pocket);
+	assert(pocketAudio.Diagnostics().requests == 2);
+	assert(pocketAudio.Diagnostics().duplicateDefeatsSuppressed == 3);
+	pocketAudio.OnShotFired({"fixture", 0});
+	pocket.targetKey = 123;
+	pocketAudio.OnPocketFeedback(pocket);
+	assert(pocketAudio.Diagnostics().requests == 3);
+	// Scratch and HP-zero Control each get one physical fall per shot. Neither
+	// re-submits the independent damage/block audio request.
+	pocket.playerPocket = true;
+	pocket.finisher = false;
+	pocket.targetKey = 0;
+	pocket.damage = 2;
+	pocketAudio.OnPocketFeedback(pocket);
+	pocket.damage = 0;
+	pocketAudio.OnPocketFeedback(pocket);
+	assert(pocketAudio.Diagnostics().requests == 4);
+	pocketAudio.OnShotFired({"fixture", 0});
+	pocketAudio.OnPocketFeedback(pocket);
+	assert(pocketAudio.Diagnostics().requests == 5);
+	assert(pocketAudio.Diagnostics().categoryRequests[
+		CombatAudioRules::Index(CombatSeCategory::PlayerHurt)] == 0);
+	assert(pocketAudio.Diagnostics().categoryRequests[
+		CombatAudioRules::Index(CombatSeCategory::ShieldBlock)] == 0);
+	pocketAudio.OnPlayerImpact(1, 0);
+	pocketAudio.OnPlayerImpact(0, 1);
+	assert(pocketAudio.Diagnostics().requests == 7);
+	// An accepted boss pocket can change armor while HP damage is zero.
+	pocket.playerPocket = false;
+	pocket.targetKey = 125;
+	pocketAudio.OnPocketFeedback(pocket);
+	assert(pocketAudio.Diagnostics().requests == 8);
+	AudioFeedback muted;
+	muted.Update(.01, 0.0f);
+	muted.OnShotFired({"fixture", 0}, 8.0f);
+	muted.OnPocketFeedback(pocket);
+	assert(muted.Diagnostics().mutedSkipped == 2 && muted.Diagnostics().played == 0);
 
 	AudioFeedback audio;
 	audio.Update(1.0 / 60.0, 0.8f);
@@ -292,7 +372,8 @@ int main()
 		"direct_impact.wav", "enemy_impact.wav", "enemy_defeat.wav",
 		"chain_milestone.wav", "wall_impact.wav",
 		"player_hurt.wav", "shield_block.wav", "axis_heavy_finisher.wav",
-		"axis_pierce_finisher.wav", "axis_reflection_finisher.wav", "axis_anchor_finisher.wav" })
+		"axis_pierce_finisher.wav", "axis_reflection_finisher.wav", "axis_anchor_finisher.wav",
+		"cue_shot.wav", "pocket_drop.wav" })
 	{
 		WriteTestWav(combatAssets / filename);
 	}
@@ -318,7 +399,7 @@ int main()
 		const AudioFeedbackDiagnostics& wavDiagnostics =
 			wavBackend.Diagnostics();
 		assert(wavDiagnostics.requests == 5);
-		assert(wavDiagnostics.loadedAssetFiles == 11);
+		assert(wavDiagnostics.loadedAssetFiles == 13);
 		assert(wavDiagnostics.missingAssetFiles == 4);
 		assert(wavDiagnostics.chainStageRequests[0] == 1);
 		if (deviceReady)
@@ -364,6 +445,12 @@ int main()
 			assert(stress.Diagnostics().activeVoices == CombatAudioRules::MaximumVoices);
 			stress.Update(.1, .8f); stress.OnCollisionImpact(directImpact, 0);
 			assert(stress.Diagnostics().voiceLimitSkipped == 1);
+			stress.OnShotFired({"fixture", 0}, 3.2f);
+			PocketFeedbackEvent fall{};
+			fall.playerPocket = true;
+			stress.OnPocketFeedback(fall);
+			assert(stress.Diagnostics().voiceLimitSkipped == 3);
+			assert(stress.Diagnostics().activeVoices == CombatAudioRules::MaximumVoices);
 		}
 		ability.finisher = true;
 		for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
@@ -394,6 +481,18 @@ int main()
 		formal.Update(.01, .8f);
 		assert(!formal.Diagnostics().testToneMode);
 		assert(formal.Diagnostics().missingAssetFiles == 0);
+		assert(formal.Diagnostics().loadedAssetFiles == 17);
+		assert(formal.HasLoadedAsset(CombatSeCategory::CueShot));
+		assert(formal.HasLoadedAsset(CombatSeCategory::PocketDrop));
+		formal.OnShotFired({"fixture", 0}, 3.2f);
+		PocketFeedbackEvent fall{};
+		fall.playerPocket = true;
+		formal.OnPocketFeedback(fall);
+		if (ready)
+		{
+			assert(formal.Diagnostics().categoryPlayed[CombatAudioRules::Index(CombatSeCategory::CueShot)] == 1);
+			assert(formal.Diagnostics().categoryPlayed[CombatAudioRules::Index(CombatSeCategory::PocketDrop)] == 1);
+		}
 		for (std::size_t axis = 0; axis < finisherCategories.size(); ++axis)
 		{
 			assert(formal.HasLoadedAsset(finisherCategories[axis]));
@@ -403,9 +502,33 @@ int main()
 			if (ready) assert(formal.Diagnostics().categoryPlayed[
 				CombatAudioRules::Index(finisherCategories[axis])] == 1);
 		}
+		// Exercise the same category serialization used by the production MCP
+		// exporter, including actual cue/drop requests and backend play counts.
+		const auto categories = GameMcpAudioDiagnostics::Categories(formal.Diagnostics());
+		assert(categories.size() == static_cast<std::size_t>(CombatSeCategory::Count));
+		assert(!categories.contains("unknown"));
+		assert(categories.at("cue_shot").at("requests") == 1);
+		assert(categories.at("pocket_drop").at("requests") == 1);
+		if (ready)
+		{
+			assert(categories.at("cue_shot").at("played") == 1);
+			assert(categories.at("pocket_drop").at("played") == 1);
+		}
+		std::uint64_t categoryRequests = 0, categoryPlayed = 0;
+		for (const auto& category : categories.items())
+		{
+			categoryRequests += category.value().at("requests").get<std::uint64_t>();
+			categoryPlayed += category.value().at("played").get<std::uint64_t>();
+		}
+		assert(categoryRequests == formal.Diagnostics().requests);
+		assert(categoryPlayed == formal.Diagnostics().played);
+		std::cout << "MCP categories: count=" << categories.size()
+			<< " requests=" << categoryRequests << " played=" << categoryPlayed
+			<< " cue=" << categories.at("cue_shot").at("played")
+			<< " drop=" << categories.at("pocket_drop").at("played") << '\n';
 		std::cout << "formal assets: device=" << ready << " loaded="
 			<< formal.Diagnostics().loadedAssetFiles << " missing="
-			<< formal.Diagnostics().missingAssetFiles << " axis_played="
+			<< formal.Diagnostics().missingAssetFiles << " played="
 			<< formal.Diagnostics().played << '\n';
 	}
 

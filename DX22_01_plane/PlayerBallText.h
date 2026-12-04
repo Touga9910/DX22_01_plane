@@ -235,7 +235,7 @@ namespace PlayerBallText
                  << Utf8(u8"。\n1ショット最大") << s.cushionReflectionLimit << Utf8(u8"回生成。");
         else if (id == "player_chain_impact")
             text << Utf8(u8"重量を最大") << s.heavyCollisionConsumeAmount
-                 << Utf8(u8"消費し衝撃波。\n周囲2体、5消費で3体。命中した周囲敵を押す。");
+                 << Utf8(u8"消費し衝撃波。\n周囲2体、5消費で3体。\n命中した周囲敵を押す。");
         else if (id == "player_refractive_pierce")
 			text << Utf8(u8"敵を貫通し進行方向を変える。\n1体ごとに貫通スタック+")
 				 << 1 + s.eventStackGenerationBonus << Utf8(u8"と貫通痕を生成。");
@@ -295,6 +295,14 @@ namespace PlayerBallText
             id == "player_minion_finisher")
             text << "\n" << GetCommonStackRule(ball);
         return text.str();
+    }
+
+    // Keep the compact card readable without shortening gallery/event text.
+    inline std::string GetCardDescription(const PlayerBallData& ball)
+    {
+        if (ball.definitionId == "player_minion_finisher")
+            return Utf8(u8"痕＋蓄積1/4/7：1/2/3体\n15消費＋痕3：左右分岐5体\n自球も貫通して再生成");
+        return GetShortDescription(ball);
     }
 
     // 強化プレビューでは段階ごとの実数値を表示する。

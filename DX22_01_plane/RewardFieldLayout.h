@@ -6,7 +6,13 @@
 namespace RewardFieldLayout
 {
     constexpr float CanvasWidth = 1448.0f;
-    constexpr float CanvasHeight = 970.0f;
+    constexpr float CanvasHeight = 800.0f;
+    constexpr float RelicCanvasHeight = 680.0f;
+    constexpr float NormalCardTop = 194.0f;
+    constexpr float NormalBonusTop = 523.0f;
+    constexpr float NormalSkipTop = 686.0f;
+    constexpr float NormalSkipHeight = 96.0f;
+    constexpr float NormalOfferFont = 26.5f;
     struct Point { float x=0,y=0; };
     struct Bounds { float left=0,top=0,width=0,height=0; bool valid=false; };
     /// <summary>

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <random>
+#include <string>
 #include <vector>
 
 struct PlayerDeckSnapshot
@@ -19,6 +20,14 @@ struct PlayerDeckSnapshot
     bool currentBallUsed = false;
     std::uint64_t nextInstanceId = 1;
     std::mt19937 randomEngine;
+};
+
+struct BuildContinuationOfferRoll
+{
+    std::vector<int> catalogIndices;
+    int continuationOfferIndex = -1;
+    std::string axisId;
+    std::string missingRole;
 };
 
 class PlayerDeck
@@ -120,6 +129,8 @@ public:
     const PlayerBallData* GetCatalogBall(int index) const;
     std::vector<int> RollCatalogOfferIndices(int offerSize = 3);
     std::vector<int> RollDistinctCatalogOfferIndices(int offerSize = 3);
+    BuildContinuationOfferRoll RollBuildContinuationOffers(int offerSize = 3,
+        bool distinct = false);
     bool AddCatalogBall(int index);
     bool RemoveRewardTarget(int index);
     bool ReplaceRewardTarget(int targetIndex, int catalogIndex);

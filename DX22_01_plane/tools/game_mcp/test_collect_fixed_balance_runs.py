@@ -39,6 +39,7 @@ from collect_fixed_balance_runs import (
     write_comparison_outputs,
     McpRetryExhausted,
     _write_comparison_status,
+    _known_terminal_event_money_is_unusable,
 )
 
 
@@ -360,6 +361,71 @@ class BuildCollectorDecisionTests(unittest.TestCase):
         safe = run_event_decision(self.event_state(hp=50, choices=choices), self.profiles, "standard")
         self.assertEqual(unsafe["effect_id"], "leave")
         self.assertEqual((safe["choice_index"], safe["target_index"]), (0, 0))
+
+    def terminal_money_event_state(self):
+        state = self.event_state(hp=32, money=5, choices=[{
+            "choice_index": 0, "effect_id": "money", "enabled": True,
+            "hp_cost": 6, "money_cost": 0, "amount": 12,
+        }])
+        state["run_map"] = {"active_node_id": 59, "nodes": [
+            {"node_id": 59, "destination": "event", "next_node_ids": [62]},
+            {"node_id": 62, "destination": "boss_preparation", "next_node_ids": [63]},
+            {"node_id": 63, "destination": "final_boss", "next_node_ids": []},
+        ]}
+        return state
+
+    def test_terminal_event_does_not_sell_hp_for_unspendable_money(self):
+        state = self.terminal_money_event_state()
+        self.assertTrue(_known_terminal_event_money_is_unusable(state))
+        self.assertEqual(run_event_decision(state, self.profiles, "standard")["effect_id"], "leave")
+        # Free money also carries no run value, without inventing a new effect.
+        state["run_event"]["choices"][0]["hp_cost"] = 0
+        self.assertEqual(run_event_decision(state, self.profiles, "standard")["effect_id"], "leave")
+        # Healing is still useful in this terminal path.
+        state["run_event"]["choices"][0].update(effect_id="heal", amount=3)
+        self.assertEqual(run_event_decision(state, self.profiles, "standard")["effect_id"], "heal")
+
+    def test_terminal_money_proof_covers_all_known_branches(self):
+        for direct in (False, True):
+            state = self.terminal_money_event_state()
+            if direct:
+                state["run_map"]["nodes"][0]["next_node_ids"] = [63]
+            else:
+                state["run_map"]["nodes"][0]["next_node_ids"].append(64)
+                state["run_map"]["nodes"].append(
+                    {"node_id": 64, "destination": "boss_preparation", "next_node_ids": [63]})
+            self.assertTrue(_known_terminal_event_money_is_unusable(state))
+
+    def test_event_money_keeps_existing_value_before_any_other_destination(self):
+        for kind in ("shop", "battle", "midboss", "boss", "rest", "event", "unknown"):
+            with self.subTest(kind=kind):
+                state = self.terminal_money_event_state()
+                state["run_map"]["nodes"][1]["destination"] = kind
+                decision = run_event_decision(state, self.profiles, "standard")
+                self.assertFalse(_known_terminal_event_money_is_unusable(state))
+                self.assertEqual((decision["effect_id"], decision["score"]), ("money", 3))
+
+    def test_event_money_does_not_guess_through_unknown_or_broken_graphs(self):
+        graphs = [None, {}, {"nodes": []}]
+        base = self.terminal_money_event_state()["run_map"]
+        for change in ("missing_edge", "cycle", "missing_children", "duplicate", "missing_active",
+                       "no_final", "dead_preparation", "unreachable_cycle"):
+            graph = copy.deepcopy(base)
+            if change == "missing_edge": graph["nodes"][1]["next_node_ids"] = [99]
+            elif change == "cycle": graph["nodes"][1]["next_node_ids"] = [59]
+            elif change == "missing_children": graph["nodes"][1].pop("next_node_ids")
+            elif change == "duplicate": graph["nodes"].append(copy.deepcopy(graph["nodes"][1]))
+            elif change == "missing_active": graph.pop("active_node_id")
+            elif change == "no_final": graph["nodes"][0]["next_node_ids"] = []
+            elif change == "dead_preparation": graph["nodes"][1]["next_node_ids"] = []
+            else: graph["nodes"].append({"node_id":99,"destination":"event","next_node_ids":[99]})
+            graphs.append(graph)
+        for graph in graphs:
+            with self.subTest(graph=graph):
+                state = self.terminal_money_event_state()
+                state["run_map"] = graph
+                self.assertFalse(_known_terminal_event_money_is_unusable(state))
+                self.assertEqual(run_event_decision(state, self.profiles, "standard")["score"], 3)
 
     def test_event_policy_uses_free_recovery_at_low_hp(self):
         state = self.event_state(hp=3, money=0, choices=[{

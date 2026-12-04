@@ -2,6 +2,7 @@
 #include "GamePresentation.h"
 #include "GamePresentationPrimitives.h"
 #include "TableConfig.h"
+#include "TableVisualPlacement.h"
 #include "imgui/imgui.h"
 #include <array>
 #include "GameSettingsRuntime.h"
@@ -149,12 +150,14 @@ void Game::DrawClearRewardUI()
 	}
 
 	ClearRewardPresentationModel model{};
+    model.midBossRelicSelectionActive = m_RewardState->IsMidBossRelicSelectionActive();
     // Project an inset cloth rectangle and fit every reward control inside it.
     std::array<RewardFieldLayout::Point,4> cloth{};
     const float x=TableConfig::GetFieldWidth()*0.5f-5.0f;
     const float z=TableConfig::GetFieldDepth()*0.5f-5.0f;
-    const DirectX::SimpleMath::Vector3 corners[]={{-x,TableConfig::FIELD_HEIGHT,z},
-        {x,TableConfig::FIELD_HEIGHT,z},{x,TableConfig::FIELD_HEIGHT,-z},{-x,TableConfig::FIELD_HEIGHT,-z}};
+    const DirectX::SimpleMath::Vector3 corners[]={{-x,TableVisualPlacement::FeltHeight,z},
+        {x,TableVisualPlacement::FeltHeight,z},{x,TableVisualPlacement::FeltHeight,-z},
+        {-x,TableVisualPlacement::FeltHeight,-z}};
     bool projected=true;
     for(int i=0;i<4;++i)
     {
@@ -162,14 +165,13 @@ void Game::DrawClearRewardUI()
         if (!GamePresentationPrimitives::TryProjectToScreen(corners[i],point)) { projected=false; break; }
         cloth[i]={point.x,point.y};
     }
-    if(projected) model.fieldBounds=RewardFieldLayout::Fit(cloth);
+    if(projected) model.fieldBounds=RewardFieldLayout::Fit(cloth,RewardFieldLayout::CanvasWidth,
+        model.midBossRelicSelectionActive ? RewardFieldLayout::RelicCanvasHeight : RewardFieldLayout::CanvasHeight);
 
 	model.stageRewardMoney = m_RunController->GetCurrentStageRewardMoney();
 	model.playerMoney = m_RunController->Status().money;
 	model.playerCurrentHp = m_RunController->Status().currentHp;
 	model.playerMaxHp = m_RunController->Status().maxHp;
-	model.midBossRelicSelectionActive =
-		m_RewardState->IsMidBossRelicSelectionActive();
 	model.clearRewardChosen = m_RewardState->IsChosen();
 	model.rewardBallAcquired = IsClearRewardBallAcquired();
 	model.rewardBallCost = GetClearRewardBallCost();

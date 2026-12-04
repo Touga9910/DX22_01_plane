@@ -108,10 +108,10 @@ void GamePresentation::OnAxisAbilityResolved(
 	Game* game = Game::GetInstance();
 	if (game == nullptr || !game->IsCollisionImpactEffectsEnabled()) return;
 	const int finisherTier = AxisFinisherPresentation::Tier(event);
-	const bool presentFinisher = finisherTier > 0 && !m_AxisFinisherPresentedThisShot;
+	const bool presentFinisher = AxisFinisherPresentation::ClaimFirstFinisher(
+		event, m_AxisFinisherPresentedThisShot);
 	if (presentFinisher)
 	{
-		m_AxisFinisherPresentedThisShot = true;
 		if (game->IsCameraShakeEnabled())
 		{
 			const float strength = finisherTier >= 3 ? .95f : finisherTier == 2 ? .70f : .45f;
@@ -226,7 +226,7 @@ void GamePresentation::OnAxisAbilityResolved(
 	default:
 		break;
 	}
-	if (label == nullptr) return;
+	if (label == nullptr || !AxisFinisherPresentation::ShowCaption(event, presentFinisher)) return;
 
 	FloatingFeedback feedback;
 	feedback.worldPosition = event.targetPosition;

@@ -1,7 +1,7 @@
 import unittest
 
 from build_shot_evaluator import pocket_capture_distance, evaluate_build_shots
-from recovery_risk import recovery_reserve, project_path_health
+from recovery_risk import recovery_reserve, project_path_health, calibration_context
 from test_build_shot_evaluator import ball, enemy, state
 from test_route_value_decision import route_state
 from build_profiles import load_build_profiles
@@ -11,6 +11,27 @@ from shot_planner import _plan_bank_shot, plan_build_shot
 
 
 class TargetSurvivalRevisionTests(unittest.TestCase):
+    def test_calibration_context_explains_mismatch_without_changing_hp_thresholds(self):
+        value=self.future_state()
+        baseline=recovery_reserve(value)
+        value.update(meta_progression={'active_ascension':4}, balance_version='B0020',
+            baseline_difficulty={'profile':'normal'},combat_mode='legacy',phase_progression_mode='encounter',
+            controller_type='mcp',mcp_control={'player_level':'intermediate'},
+            balance_validation={'variant_id':'fixed','run_seed':1001})
+        reserve=recovery_reserve(value)
+        calibration=reserve['calibration']
+        self.assertEqual(reserve['required_hp'],baseline['required_hp'])
+        self.assertEqual(reserve['uncapped_required_hp'],baseline['uncapped_required_hp'])
+        self.assertEqual(calibration['applicability'],'mismatch')
+        self.assertEqual({item['field'] for item in calibration['mismatches']},{'ascension','balance_version'})
+        self.assertFalse(calibration['numeric_adjustment_applied'])
+        self.assertFalse(calibration['probability_calibrated_for_current_context'])
+        self.assertTrue(calibration['seed_seen_in_reference'])
+        value['meta_progression']['active_ascension']=0
+        value['balance_version']='B0014'
+        self.assertEqual(calibration_context(value)['applicability'],'context_matches_only')
+        self.assertFalse(calibration_context(value)['probability_calibrated_for_current_context'])
+
     def test_retained_defeated_body_blocks_guaranteed_kill_but_keeps_fallback(self):
         wreck = enemy(0, 0, 10, hp=0, defeated=True)
         target = enemy(1, 0, 25, hp=1, attack=2)

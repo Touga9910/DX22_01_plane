@@ -20,6 +20,7 @@ from joint_context_cache import JointContextCache, TacticalContextCache
 from boss_shot_policy import evaluate_boss_choices, fire_boss_choice
 from build_decision import (
     build_decision_snapshot,
+    build_progress_snapshot,
     evaluate_risk_tradeoff,
 )
 from build_profiles import (
@@ -39,6 +40,7 @@ from shot_planner import (
     UnreachableShotError,
 )
 from shot_recovery import fallback_shot_candidates, recommended_action
+from policy_identity import capture_policy_identity
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -493,6 +495,21 @@ def build_stage_choice_context(
     )
     average_attack = _average_deck_attack(state)
     rest_heal_available = _rest_heal_available(state)
+    build_policy = profile.get("build_policy")
+    build_identity = profile.get("build_profile", {})
+    if isinstance(build_policy, dict) and isinstance(build_identity, dict):
+        build_id = str(build_identity.get("id", build_policy.get("id", "")))
+    elif isinstance(profile.get("core_parts"), list):
+        build_policy = profile
+        build_id = str(profile.get("id", ""))
+    else:
+        build_id = ""
+    build_progress = (build_progress_snapshot(state, {build_id: build_policy}, build_id)
+                      if build_id and isinstance(build_policy, dict) else None)
+    required_build_ball = bool(build_progress and build_id != "standard" and (
+        build_progress["functional_missing_roles"]
+        or build_progress["setup_generator_needed"]
+        or build_progress["missing_resource_finishers"]))
 
     reward_route_matches = {
         "money": battle_routes,
@@ -514,7 +531,7 @@ def build_stage_choice_context(
     need_signals = {
         "money": money < money_reserve,
         "new_ball": (
-            new_ball_available and deck_size < target_deck_size
+            new_ball_available and (deck_size < target_deck_size or required_build_ball)
         ),
         "ball_upgrade": (
             upgradeable
@@ -539,6 +556,7 @@ def build_stage_choice_context(
         ),
         "reward_route_matches": reward_route_matches,
         "need_signals": need_signals,
+        "build_progress": build_progress,
         "status": {
             "current_hp": current_hp,
             "maximum_hp": maximum_hp,
@@ -882,6 +900,7 @@ def create_server(
     build_profiles: dict[str, dict[str, Any]] | None = None,
     initial_build_profile: str | None = None,
 ) -> FastMCP:
+    policy_identity = capture_policy_identity()
     if build_profiles is None:
         build_profiles, default_build_profile = load_build_profiles(
             DEFAULT_BUILD_PROFILES_PATH
@@ -936,6 +955,9 @@ def create_server(
             build_profile_controller.snapshot(),
         )
         profile["mcp_shot_policy"] = current_shot_policy
+        # Capture once when the server is created; later file edits cannot
+        # relabel the policy code already loaded by this process.
+        profile["policy_identity"] = policy_identity
         return profile
 
     mcp = FastMCP(

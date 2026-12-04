@@ -548,6 +548,16 @@ BallShotPrediction::Input MakeShotPredictionInput(float launchPower)
 {
     Game& game = *Game::GetInstance();
     BallShotPrediction::Input input;
+    if (const auto* controller = game.GetBattleControllerDiagnostics())
+    {
+        input.phaseBattle = controller->IsPhasePrototype();
+        input.currentPhase = controller->GetCurrentPhase();
+        input.totalPhases = controller->GetTotalPhases();
+        const auto state = game.GetBattleState();
+        input.previewPhaseActions = controller->UsesPhaseAttackTiming() &&
+            (state == BattleState::AimingDirection || state == BattleState::AimingPower || state == BattleState::BallsMoving);
+    }
+    input.chargeDamageMultiplier = game.GetEnemyActionConfig().chargeDamageMultiplier;
     input.balls = GameRuntime::World().GetComponents<BallComponent>();
     input.tableFrames = GameRuntime::World().GetComponents<TableFrame>();
     input.pockets = GameRuntime::World().GetComponents<Pocket>();

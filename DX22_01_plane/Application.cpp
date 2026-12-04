@@ -2,8 +2,14 @@
 #include <thread>
 #include <algorithm>
 #include <stdio.h>
+#include <filesystem>
+#include <fstream>
+#include <dwmapi.h>
+#include "json/json.hpp"
+#pragma comment(lib, "dwmapi.lib")
 #include "Application.h"
 #include "ApplicationLifecycle.h"
+#include "WindowWorkAreaLayout.h"
 
 #pragma execution_character_set("utf-8")
 #include "GameRuntime.h"
@@ -14,7 +20,7 @@
 
 // Win32 の ANSI/MBCS 設定に影響されないよう、ウィンドウ関連は Unicode API を使う。
 constexpr wchar_t ClassName[] = L"DX22_01_plane_WindowClass"; // ウィンドウクラス名
-constexpr wchar_t WindowName[] = L"2025 framework ひな型";    // ウィンドウ名
+constexpr wchar_t WindowName[] = L"CAROMINO";
 
 HINSTANCE  Application::m_hInst;   // インスタンスハンドル
 HWND       Application::m_hWnd;    // ウィンドウハンドル
@@ -24,6 +30,169 @@ uint32_t   Application::m_WindowedWidth;
 uint32_t   Application::m_WindowedHeight;
 bool       Application::m_IsFullscreen = false;
 bool       Application::m_TestHiddenWindow = false;
+
+namespace
+{
+    struct WindowPlacementTrace
+    {
+        MONITORINFO monitor{sizeof(MONITORINFO)};
+        RECT workLogical{}, requestedFrame{}, windowBefore{}, proposed{}, physicalWindowBefore{};
+        DPI_AWARENESS_CONTEXT threadBefore{}, windowContext{}, queryContext{}, restoredContext{};
+        UINT windowDpi = 0;
+        BOOL contextRestored = FALSE, monitorFound = FALSE;
+        BOOL topLeftConverted = FALSE, bottomRightConverted = FALSE, frameAdjusted = FALSE;
+        BOOL physicalWindowFound = FALSE, stableWindowSample = FALSE;
+        DWORD topLeftError = 0, bottomRightError = 0;
+        const char* failedStage = "none";
+        const char* conversionMethod = "none";
+    };
+
+    void RecordWindowPlacement(const char* phase, HWND window, UINT width, UINT height,
+        bool fullscreen, const WindowPlacementTrace& trace, bool fitted, bool applied) noexcept
+    {
+        const DWORD previousError = GetLastError();
+        try
+        {
+            using Json = nlohmann::json;
+            const auto rect = [](const RECT& r) { return Json::array({r.left,r.top,r.right,r.bottom}); };
+            const auto context = [](DPI_AWARENESS_CONTEXT value)
+            {
+                return Json{{"value",reinterpret_cast<UINT_PTR>(value)},
+                    {"awareness",value ? static_cast<int>(GetAwarenessFromDpiAwarenessContext(value)) : -1}};
+            };
+            RECT logicalWindow{}, client{}, visible{}, physicalWindow{};
+            const BOOL hasWindow = GetWindowRect(window, &logicalWindow);
+            const BOOL hasClient = GetClientRect(window, &client);
+            const HRESULT visibleResult = DwmGetWindowAttribute(window,
+                DWMWA_EXTENDED_FRAME_BOUNDS, &visible, sizeof(visible));
+            MONITORINFO monitorAfter{sizeof(MONITORINFO)};
+            const auto beforeQuery = GetThreadDpiAwarenessContext();
+            const auto previous = SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
+            BOOL hasPhysical = FALSE, hasMonitor = FALSE, queryRestored = FALSE;
+            UINT systemDpi = 0;
+            if (previous != nullptr)
+            {
+                hasPhysical = GetWindowRect(window, &physicalWindow);
+                hasMonitor = GetMonitorInfoW(MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST), &monitorAfter);
+                systemDpi = GetDpiForSystem();
+                queryRestored = SetThreadDpiAwarenessContext(previous) != nullptr;
+            }
+            Json row{{"event","window_placement"},{"phase",phase},
+                {"pid",GetCurrentProcessId()},{"uptime_ms",GetTickCount64()},
+                {"hwnd",reinterpret_cast<UINT_PTR>(window)},
+                {"requested_client",Json::array({width,height})},{"fullscreen",fullscreen},
+                {"fit_success",fitted},{"set_window_pos_success",applied},
+                {"failed_stage",trace.failedStage},{"window_dpi",GetDpiForWindow(window)},
+                {"system_dpi_physical_query",systemDpi},
+                {"contexts",{{"fit_thread",context(trace.threadBefore)},
+                    {"window",context(GetWindowDpiAwarenessContext(window))},
+                    {"fit_query",context(trace.queryContext)},
+                    {"fit_restored",context(trace.restoredContext)},
+                    {"log_before",context(beforeQuery)},
+                    {"log_after",context(GetThreadDpiAwarenessContext())}}},
+                {"context_restored",trace.contextRestored!=FALSE},
+                {"log_context_restored",queryRestored!=FALSE},
+                {"monitor_found",trace.monitorFound!=FALSE},
+                {"monitor_physical_used",rect(trace.monitor.rcMonitor)},
+                {"work_physical_used",rect(trace.monitor.rcWork)},
+                {"work_logical",rect(trace.workLogical)},
+                {"conversion",{{"method",trace.conversionMethod},
+                    {"top_left",trace.topLeftConverted!=FALSE},
+                    {"bottom_right",trace.bottomRightConverted!=FALSE},
+                    {"top_left_error",trace.topLeftError},{"bottom_right_error",trace.bottomRightError}}},
+                {"sample_window_physical_valid",trace.physicalWindowFound!=FALSE},
+                {"sample_window_physical",rect(trace.physicalWindowBefore)},
+                {"sample_window_stable",trace.stableWindowSample!=FALSE},
+                {"frame_adjusted",trace.frameAdjusted!=FALSE},
+                {"requested_frame",rect(trace.requestedFrame)},
+                {"window_before_logical",rect(trace.windowBefore)},
+                {"proposed_logical",rect(trace.proposed)},
+                {"window_logical_valid",hasWindow!=FALSE},{"window_logical",rect(logicalWindow)},
+                {"client_valid",hasClient!=FALSE},{"client",rect(client)},
+                {"window_physical_valid",hasPhysical!=FALSE},{"window_physical",rect(physicalWindow)},
+                {"visible_rect_hresult",visibleResult},{"visible_rect_physical",rect(visible)},
+                {"monitor_after_valid",hasMonitor!=FALSE},{"monitor_physical_after",rect(monitorAfter.rcMonitor)},
+                {"work_physical_after",rect(monitorAfter.rcWork)}};
+            const auto contained = [](const RECT& inner, const RECT& outer) {
+                return inner.left >= outer.left && inner.top >= outer.top &&
+                    inner.right <= outer.right && inner.bottom <= outer.bottom;
+            };
+            row["window_physical_inside_work"] = hasPhysical && hasMonitor &&
+                contained(physicalWindow,monitorAfter.rcWork);
+            row["visible_physical_inside_work"] = SUCCEEDED(visibleResult) && hasMonitor &&
+                contained(visible,monitorAfter.rcWork);
+            std::error_code error;
+            std::filesystem::create_directories("logs",error);
+            std::ofstream file("logs/window_placement.jsonl",std::ios::binary|std::ios::app);
+            if (file) file << row.dump() << '\n';
+        }
+        catch (...) {} // Diagnostics must not change launch or display behavior.
+        SetLastError(previousError);
+    }
+
+    bool TryWindowedPlacement(HWND window, UINT width, UINT height, DWORD style,
+        RECT& placement, WindowPlacementTrace& trace)
+    {
+        trace.threadBefore = GetThreadDpiAwarenessContext();
+        trace.windowContext = GetWindowDpiAwarenessContext(window);
+        trace.windowDpi = GetDpiForWindow(window);
+        trace.failedStage = "window_rect";
+        if (!GetWindowRect(window, &trace.windowBefore)) return false;
+        const HMONITOR monitorBefore = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+        trace.failedStage = "query_context";
+        // The same HWND supplies a logical/physical rect pair. Work-area
+        // corners can be outside that HWND, where the point API may fail.
+        const auto previous = SetThreadDpiAwarenessContext(
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE);
+        if (previous == nullptr) return false;
+        trace.queryContext = GetThreadDpiAwarenessContext();
+        trace.physicalWindowFound = GetWindowRect(window, &trace.physicalWindowBefore);
+        const HMONITOR monitorDuring = MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST);
+        trace.monitorFound = GetMonitorInfoW(
+            monitorDuring, &trace.monitor);
+        trace.contextRestored = SetThreadDpiAwarenessContext(previous) != nullptr;
+        trace.restoredContext = GetThreadDpiAwarenessContext();
+        trace.failedStage = "restore_context";
+        if (!trace.contextRestored || !AreDpiAwarenessContextsEqual(trace.threadBefore,trace.restoredContext)) return false;
+        trace.failedStage = "physical_sample";
+        if (!trace.monitorFound || !trace.physicalWindowFound) return false;
+        RECT current{};
+        trace.stableWindowSample = GetWindowRect(window,&current) &&
+            EqualRect(&current,&trace.windowBefore) && monitorBefore == monitorDuring &&
+            monitorBefore == MonitorFromWindow(window,MONITOR_DEFAULTTONEAREST) &&
+            trace.windowDpi == GetDpiForWindow(window);
+        trace.failedStage = "window_changed_during_query";
+        if (!trace.stableWindowSample) return false;
+        const auto bounds = [](const RECT& rect) {
+            return WindowWorkAreaLayout::Rectangle{rect.left,rect.top,rect.right,rect.bottom};
+        };
+        WindowWorkAreaLayout::Rectangle workLogical{};
+        trace.conversionMethod = "stable_window_rect_affine";
+        const bool converted = WindowWorkAreaLayout::TryPhysicalWorkToLogical(
+            bounds(trace.monitor.rcWork),bounds(trace.windowBefore),bounds(trace.physicalWindowBefore),workLogical);
+        trace.topLeftConverted = trace.bottomRightConverted = converted;
+        trace.failedStage = "convert_work_affine";
+        if (!converted) return false;
+        trace.workLogical = {workLogical.left,workLogical.top,workLogical.right,workLogical.bottom};
+
+        RECT requested{0, 0, static_cast<LONG>(width), static_cast<LONG>(height)};
+        const UINT dpi = GetDpiForWindow(window);
+        trace.frameAdjusted = AdjustWindowRectExForDpi(&requested, style, FALSE,
+            static_cast<DWORD>(GetWindowLongPtrW(window, GWL_EXSTYLE)), dpi ? dpi : 96);
+        trace.requestedFrame = requested;
+        trace.failedStage = "adjust_frame";
+        if (!trace.frameAdjusted) return false;
+        const auto fitted = WindowWorkAreaLayout::Fit(
+            workLogical,
+            static_cast<int>(width), static_cast<int>(height),
+            requested.right - requested.left - static_cast<int>(width),
+            requested.bottom - requested.top - static_cast<int>(height), current.left, current.top);
+        placement = {fitted.left, fitted.top, fitted.right, fitted.bottom};
+        trace.proposed = placement;
+        trace.failedStage = "none";
+        return true;
+    }
+}
 
 // ImGuiのWin32プロシージャハンドラ(マウス対応)
 extern IMGUI_IMPL_API LRESULT ImGui_ImplWin32_WndProcHandler(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam);
@@ -69,7 +238,7 @@ void Application::SetDisplayMode(
             MonitorFromWindow(m_hWnd, MONITOR_DEFAULTTONEAREST),
             &monitorInfo);
         SetWindowLongPtrW(m_hWnd, GWL_STYLE, WS_POPUP | WS_MINIMIZEBOX);
-        SetWindowPos(
+        const BOOL applied = SetWindowPos(
             m_hWnd,
             HWND_TOP,
             monitorInfo.rcMonitor.left,
@@ -77,6 +246,7 @@ void Application::SetDisplayMode(
             monitorInfo.rcMonitor.right - monitorInfo.rcMonitor.left,
             monitorInfo.rcMonitor.bottom - monitorInfo.rcMonitor.top,
             positioningFlags);
+        RecordWindowPlacement("fullscreen",m_hWnd,width,height,true,{},false,applied!=FALSE);
         ApplicationLifecycle::RecordDisplayMode(
             "display_mode_applied", m_hWnd, m_WindowedWidth, m_WindowedHeight, fullscreen);
         return;
@@ -92,14 +262,19 @@ void Application::SetDisplayMode(
     };
     AdjustWindowRect(&rectangle, style, FALSE);
     SetWindowLongPtrW(m_hWnd, GWL_STYLE, style);
-    SetWindowPos(
+    RECT placement{100, 100, 100 + rectangle.right - rectangle.left,
+        100 + rectangle.bottom - rectangle.top};
+    WindowPlacementTrace trace;
+    const bool fitted = TryWindowedPlacement(m_hWnd, m_WindowedWidth, m_WindowedHeight, style, placement, trace);
+    const BOOL applied = SetWindowPos(
         m_hWnd,
         HWND_NOTOPMOST,
-        100,
-        100,
-        rectangle.right - rectangle.left,
-        rectangle.bottom - rectangle.top,
+        placement.left,
+        placement.top,
+        placement.right - placement.left,
+        placement.bottom - placement.top,
         positioningFlags);
+    RecordWindowPlacement("windowed",m_hWnd,width,height,false,trace,fitted,applied!=FALSE);
     ApplicationLifecycle::RecordDisplayMode(
         "display_mode_applied", m_hWnd, m_WindowedWidth, m_WindowedHeight, fullscreen);
 }
@@ -199,6 +374,14 @@ bool Application::InitApp()
     {
         return false;
     }
+
+    RECT placement{};
+    WindowPlacementTrace trace;
+    const bool fitted = TryWindowedPlacement(m_hWnd, m_Width, m_Height, style, placement, trace);
+    const BOOL applied = fitted && SetWindowPos(m_hWnd, nullptr, placement.left, placement.top,
+            placement.right - placement.left, placement.bottom - placement.top,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+    RecordWindowPlacement("startup",m_hWnd,m_Width,m_Height,false,trace,fitted,applied!=FALSE);
 
     // ウィンドウを表示
     if (!m_TestHiddenWindow)

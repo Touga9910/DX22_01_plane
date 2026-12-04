@@ -372,6 +372,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="Application.h" />
+    <ClInclude Include="WindowWorkAreaLayout.h" />
     <ClInclude Include="ApplicationLifecycle.h" />
     <ClInclude Include="AssimpPerse.h" />
     <ClInclude Include="BallComponent.h" />
@@ -457,6 +458,7 @@
     <ClInclude Include="GameUi.h" />
     <ClInclude Include="IllustratedUi.h" />
     <ClInclude Include="GoldUi.h" />
+    <ClInclude Include="RelicSymbolPresentation.h" />
     <ClInclude Include="ClearRewardPresentation.h" />
     <ClCompile Include="IllustratedUi.cpp" />
     <ClCompile Include="IllustratedUiCanvas.cpp" />
@@ -502,6 +504,7 @@
     <ClInclude Include="stb_image.h" />
     <ClInclude Include="TableConfig.h" />
     <ClInclude Include="TableVisualMesh.h" />
+    <ClInclude Include="TableVisualPlacement.h" />
     <ClInclude Include="TableGeometry.h" />
     <ClInclude Include="TagComponent.h" />
     <ClInclude Include="TableFrame.h" />
@@ -665,6 +668,7 @@
     <ClCompile Include="GameMcpEconomyCommands.cpp" />
     <ClCompile Include="GameMcpInventoryState.cpp" />
     <ClCompile Include="GameMcpJson.cpp" />
+    <ClInclude Include="GameMcpAudioDiagnostics.h" />
     <ClInclude Include="GameMcpJson.h" />
     <ClCompile Include="GameMcpReadView.cpp" />
     <ClCompile Include="GameMcpRunCommands.cpp" />

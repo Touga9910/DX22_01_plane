@@ -1,8 +1,42 @@
 ﻿#include "PlayerDeck.h"
 
 #include <algorithm>
+#include <array>
 #include <random>
+#include <string_view>
+#include <unordered_map>
 #include <utility>
+
+namespace
+{
+    int BuildAxis(std::string_view id)
+    {
+        if (id == "player_heavy" || id == "player_chain_impact" ||
+            id == "player_collision_boost" || id == "player_lightweight") return 0;
+        if (id == "player_pierce" || id == "player_pierce_finisher" ||
+            id == "player_refractive_pierce" || id == "player_minion_finisher") return 1;
+        if (id == "player_cushion_charge" || id == "player_reflection_setup" ||
+            id == "player_bounce" || id == "player_ricochet_finisher") return 2;
+        if (id == "player_anchor" || id == "player_origin_anchor" ||
+            id == "player_stop_shield" || id == "player_anchor_finisher") return 3;
+        return -1;
+    }
+
+    bool IsIndependentGenerator(std::string_view id)
+    {
+        return id == "player_heavy" || id == "player_lightweight" ||
+            id == "player_pierce" || id == "player_pierce_finisher" ||
+            id == "player_refractive_pierce" || id == "player_cushion_charge" ||
+            id == "player_reflection_setup" ||
+            id == "player_anchor" || id == "player_origin_anchor";
+    }
+
+    bool IsResourceFinisher(std::string_view id)
+    {
+        return id == "player_chain_impact" || id == "player_minion_finisher" ||
+            id == "player_ricochet_finisher" || id == "player_anchor_finisher";
+    }
+}
 
 /// <summary>
 /// 既定のデッキを保持し、収録する球にインスタンスIDを割り当てる。
@@ -394,6 +428,96 @@ std::vector<int> PlayerDeck::RollDistinctCatalogOfferIndices(int offerSize)
     }
     std::shuffle(result.begin(), result.end(), m_RandomEngine);
     result.resize(static_cast<std::size_t>(count));
+    return result;
+}
+
+/// <summary>
+/// 選んだ軸の独立した準備役か資源決着役が不足するとき、候補一枠を補う。
+/// </summary>
+BuildContinuationOfferRoll PlayerDeck::RollBuildContinuationOffers(int offerSize,
+    bool distinct)
+{
+    BuildContinuationOfferRoll result;
+    result.catalogIndices = distinct ? RollDistinctCatalogOfferIndices(offerSize)
+        : RollCatalogOfferIndices(offerSize);
+    if (result.catalogIndices.empty()) return result;
+
+    std::unordered_map<std::string, int> defaultCounts, ownedCounts, defaultLevels;
+    std::unordered_map<std::uint64_t, std::string> defaultInstances;
+    for (const auto& ball : m_DefaultDeck)
+    {
+        ++defaultCounts[ball.definitionId];
+        defaultInstances.emplace(ball.instanceId, ball.definitionId);
+        defaultLevels[ball.definitionId] = (std::max)(defaultLevels[ball.definitionId],
+            ball.upgradeLevel);
+    }
+    for (int i = 0; i < GetRewardTargetCount(); ++i)
+        if (const auto* ball = GetRewardTarget(i)) ++ownedCounts[ball->definitionId];
+
+    struct AxisState
+    {
+        bool committed = false, generator = false, finisher = false;
+        std::vector<int> candidates;
+    };
+    std::array<AxisState, 4> axes;
+    for (int i = 0; i < GetRewardTargetCount(); ++i)
+    {
+        const auto* ball = GetRewardTarget(i);
+        if (!ball) continue;
+        const int axis = BuildAxis(ball->definitionId);
+        if (axis < 0) continue;
+        auto& state = axes[axis];
+        state.generator |= IsIndependentGenerator(ball->definitionId);
+        state.finisher |= IsResourceFinisher(ball->definitionId);
+        const auto initial = defaultInstances.find(ball->instanceId);
+        const bool acquiredInstance = ball->instanceId != 0 &&
+            (initial == defaultInstances.end() || initial->second != ball->definitionId);
+        state.committed |= ownedCounts[ball->definitionId] > defaultCounts[ball->definitionId] ||
+            ball->upgradeLevel > defaultLevels[ball->definitionId] || acquiredInstance;
+    }
+    std::vector<int> incompleteAxes;
+    for (int axis = 0; axis < static_cast<int>(axes.size()); ++axis)
+    {
+        auto& state = axes[axis];
+        if (!state.committed || (state.generator && state.finisher)) continue;
+        for (int i = 0; i < GetCatalogCount(); ++i)
+        {
+            const auto& id = m_Catalog[i].definitionId;
+            if (BuildAxis(id) == axis && (state.generator ? IsResourceFinisher(id)
+                : IsIndependentGenerator(id))) state.candidates.push_back(i);
+        }
+        if (!state.candidates.empty()) incompleteAxes.push_back(axis);
+    }
+    if (incompleteAxes.empty()) return result;
+
+    const auto describe = [&](int axis, int slot)
+    {
+        static constexpr const char* names[] = {"heavy", "pierce", "bounce", "anchor"};
+        result.continuationOfferIndex = slot;
+        result.axisId = names[axis];
+        result.missingRole = axes[axis].generator ? "resource_finisher" : "setup_generator";
+    };
+    // Keep the original draw and RNG state when it already supplies a link.
+    for (int slot = 0; slot < static_cast<int>(result.catalogIndices.size()); ++slot)
+        for (int axis : incompleteAxes)
+            if (std::find(axes[axis].candidates.begin(), axes[axis].candidates.end(),
+                result.catalogIndices[slot]) != axes[axis].candidates.end())
+            {
+                describe(axis, slot);
+                return result;
+            }
+
+    const auto pick = [&](const std::vector<int>& values)
+    {
+        if (values.size() == 1) return values.front();
+        return values[std::uniform_int_distribution<int>(0,
+            static_cast<int>(values.size()) - 1)(m_RandomEngine)];
+    };
+    const int axis = pick(incompleteAxes);
+    const int slot = static_cast<int>(result.catalogIndices.size()) - 1;
+    // Every candidate was absent from the original draw, so shop uniqueness remains.
+    result.catalogIndices[slot] = pick(axes[axis].candidates);
+    describe(axis, slot);
     return result;
 }
 

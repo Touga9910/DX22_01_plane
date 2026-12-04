@@ -1,0 +1,82 @@
+﻿作成日：2026年12月03日
+朝までの調整と検証結果
+最終版：本体B24／表示UIR3、MCP P10。固定条件比較は06:30で終了。表示追試と最終Release起動・MCP接続確認を完了した。
+
+入手・MCPの構築判断
+
+必要な球を「所持した」ことと、資源を用意して決着に使えることを分けて改善した。
+・B23の供給保険は、初期Heavy1枚を軸へのコミットと扱わず、追加取得・強化した軸の不足役を解放済み候補から補う。元抽選の先頭2枠を保ち、ショップ重複とsave復元後の候補・RNG再現も回帰確認した。
+・P7は現12レリックの効果と対象IDを取得評価へ接続。貫通過給機は通常Pierce専用で、PF/MFへ効くという解釈を訂正した。販売人の追加購入資金、賞金首の条件付き将来収入も区別した。
+・完走時に使ったP8は、代替Consumer所持でも本命Finisherの不足加点を保つ。保存した6構築例中、Origin＋StopShieldの3例でRepair優先がAF優先へ変化した。最終イベントの実保存状態でも、使い道のないGoldへHP6を換える推奨からleaveへ改善。いずれもoffline再生であり実ラン成功数ではない。
+・中間版P9r2は、主軸を所持しているときに別軸の決着球を増やす前に、準備役・必要資源・次戦での資源リセットを取得判断へ反映する。run8保存状態のoffline再生では、Ricochet追加より既存AF強化を優先した。物理・shot方策はP8と同じで、P9の実ラン改善を実証した結果ではない。
+・最終採用P10は、別軸へ任意追加するとき、すでに所持する同種決着球の重複取得を抑える。run10／P9r2で「MF0を25で追加した直後、同じ強化段階の旧MF0を15で除去」が実際に起きたためで、保存状態のP10再生ではこのMF重複を除外した。次点のPF取得48.855は残し、AF強化37.743へ固定する変更ではない。別候補取得の妥当性やP10の実ラン改善・完走は未実証。
+・18球の説明・C++・MCP対応を点検し、Heavy/軽量球の強化別生成量と1shot上限の見積りをv26で修正。私有C++例の生成8／上限10／次shot生成3を照合した。全18球の全挙動を実機検証済みという意味ではない。
+・ボス本体HP0と戦闘終了の混同をB24で修正。最終波の通常敵が残る場合は、専用取り巻きの退役と通常敵の掃討を区別する。native回帰に加え、Ascension4実機でもshot4は「本体撃破・戦闘未完」と予測し、実際に通常敵1体が残ってshot5で完了した。被害予測の範囲は現在盤面であり、将来の波の生成まで保証しない。
+
+比較条件の区別：A＝B20＋旧v23、B＝B20＋P4（v25、同値cache）、C＝供給修正B23＋同P4、D＝B23＋P6（本命取得・経路判断を改善）。P7・完走時P8・P9r2・最終採用P10は後続の別方策で、Dへ差し替えていない。
+
+UI・SE・モデル
+
+・通常のカードクリック後は手札が消えて下段の敵と自球が見え、右クリックで戻れることをrun7初戦shot3前に実機確認。MCP select_ballは確定を伴わないプレビューのため手札が残る。既存flowを採用し、常時縮小や新トグルは追加しない（数字キー単独の視覚確認とは区別）。
+・購入候補の役割・条件、資源の準備状況、所持金不足を見分けやすくした。12レリックは店と報酬で同じ識別symbolを使い、MFカード本文は必要条件を残して短縮した。
+・125%DPI環境のwindow-fit失敗を実ログから修正。旧run5は外枠が作業領域を超えたが、run6はstartup/windowedともfit成功、外枠[65,65,1685,1014]が作業領域[0,0,1920,1020]内、client1280×720を保持した。
+・中ボスRelic680は自然進行・斜め視点で可読性と実クリックを確認。通常報酬800は実BIZ最小12.19pxを18球×全3段階×3解像度×2視点=324条件で確認し、3関連nativeとRelic72条件も通過。run8真上・run10斜めで新800の3球の役割・条件・価格・追加報酬をrootが視認。詳細／強化一覧→戻る、球購入の確認Yes（Gold50→25・7→8枚）、追加Gold受取（35・マップ遷移）も実操作成功。無料Relicの新plateでBank選択→受取も両区間で確認した。
+・打音・ポケット落下をSEへ接続し、威力に応じた音量/音程と同時再生処理を検証。nativeは13カテゴリ・17asset・missing0、私有実機でもcue/pocketの再生記録を確認した。聴感の良さや音量の最終調整を断定する検証ではない。
+2.5Dの接地表現は、球中心と接触判定を同じ高さのXZ平面に保ち、卓面・台枠の描画だけを基準半径2.4ぶん下げる構成。通常径は真上・斜めの実画像で改善を確認したが、各球の実半径に応じた上下移動は行わないため、小径Minionは浮き、大径球は卓面へ一部入る残差があり、全球の厳密な3D接地ではない。照準・ポケット判定は元座標を維持し、ポケットfeedback輪も球中心面に残す。旧表示の専用fixtureでは実射2回で蓄積15・痕3を作り、MFから中央3＋分岐2の球とpurpletrailを斜め視点で視認。影の厳密な接地は5枚の過給文字／rayとの重なりで判別できなかった。Breakは現本体で生成しない旧系統のため実画像確認対象外。
+黒い8番ボスの材質調整（shininess48／環境反射0.30）は自然進行Ascension4の真上・斜め両視点で輪郭と丸いhighlightをrootが確認し採用。通常球・卓面の色と物理は維持。HUDの緑ringが上面に重なるため、8ラベルの可視性は確認済みとしない。
+
+ラン全体のバランス
+
+50有効ラン（各軸10）の目標に対し、D/P6は06:30打切りで40/50件を確定（Standard9／Heavy8／Pierce8／Bounce8／Anchor7、Ascension0・初期13枚・DDA OFF）。受理40件はクリア40・敗北0。未完6件（本体収集5＋Anchor補完1）は除外、未着手4件、計10件不足であり50件の勝率とは扱わない。D内ではseed1001～1007の7組を5軸で比較できる。P8実機のAscension4は別枠1論理ラン完走（6戦32shot）。
+・別枠の私有通常ランは、run3〜run6の再開をつないでAscension0の1ラン完走を確認（7戦39shot、HP43/50・Money10、記録上最低HP32・回復15・累計HP損失22）。P3→P4→P7と本体表示版を跨ぎ、手動調査を含む探索ランのため、D収集数やP8／P9／P10条件の完走数、Ascension4の実績には加えない。再開後rawヘッダーのAscension4/初期HP40は復元前のタイトル情報で、難度判定に使わない。
+A＝7/50、B＝5/50、C＝5/50有効で打切り保存した。A/B/C/D共通のseed1001×5軸を比較できるが、この少数やクリアHPだけで強弱・面白さは結論づけない。
+・D全40件の特殊4軸31件では本命Finisherを31/31取得。一方、軸別の正発動処理はHeavy3回／Minion射出処理1回／Ricochetピンボール0回／Anchor範囲0回（射出処理は各弾の命中を保証しない）。最終ボス40戦の強い資源大技は0回、錨の小回収は2回で、取得改善だけで使用機会まで解決したとはしない。
+・Bounceには保存候補上の発動準備済み例が1件あった（seed1007・boss shot5、反射9）。Ricochet候補は予測damage4・kill0・score6.02、選択されたCushionはdamage5・kill1・score8.7625。予測上の機会と実発動を分け、未発動を全て閾値不足とは断定しない。
+・最終監査では保護対象5save不変、共通入力・物理・凍結policyのSHA一致、収集用owned PID／portの残留0を確認。原本と未完記録は保存した。
+・施設を含む全エリア進行は明示された機会費用。進行度10で後半敵表とHP加算が重なるため、実戦数・報酬回数だけでは同条件比較にならない。敵表と成長機会の釣合いは未確定。
+・B24/P8のAscension4はrun7→表示版UIR2のrun8を同一論理ランとして完走（6戦32shot、HP29/50・Gold5、最低shot時HP28）。修理回復4・戦闘被害3・イベントのHP支払い5＋7を確認し、開始HP40からの収支も一致。操作を含む1実機ランでありD/P6へ加えない。P9r2の実機再検証はrun10。run9はプロファイル未指定のMap9読取確認だけで終了（進行操作0）し、run9／run10とも区間再生なので新規完走数やDへ加えない。
+・AF+2は最終ボスで30／28の大ダメージを出したが、これは接触・敵同士衝突・Bank・ポケット等を含むshot合計。events上は印1個の単体回収が2回、aoe_activatedはともにfalseで、全32shotの錨範囲発動は0。取得・強化の成立と、錨資源による範囲決着の成立を分けて扱う。
+・被害/回復判断の校正はB14・固定条件50ランの参照値で、現通常条件やAscension4の一般的な適正被害へ当てはめる検証は未了。この1完走だけでHP校正の妥当性を結論づけない。
+・残る判断モデルの課題は、ボス戦で蓄積を次shotの大技へつなぐ将来資源の評価と、3手先までのショップ予算モデル。4手以上先の店への資金確保を保証せず、全軸で資源大技を十分な頻度で使えることも未実証。取得判断の改善だけで解決済みとはしない。
+・完走時P8は91files／manifest SHA 5cd3a9d1…28dae3c、426tests/56.583秒成功。前段P9r2は432tests/55.584秒、最終採用P10は91files／manifest SHA 65c04530…69fde8、435tests/42.106秒成功。HP観測ログはnative487checks/12成果で検証した。これらは構築と計測の整合性確認であり、本命発動率や全体バランスの改善を保証しない。
+・UIR3を採用。MF5体射出時の過給字幕だけを同shot1件へ集約し、trail・着弾・個別damage・他能力のcaptionは維持した。nativeは1／2／3／5体と次shotでの再表示を検証し49.937秒で成功。本体Debugは175.365秒、Releaseは164.914秒で成功（両方0errors、既存文字コード警告あり）。MSVC14.44.35207指定による再コンパイルなので、旧版とのbinary差を表示変更だけの差分とは扱わない。物理source／dataとmanaged52のhashは不変。
+・同presetの私有盤面を旧版／UIR3で再生し、06:41の斜め実画像で過給見出し5枚→1枚、中央3＋分岐2球とtrail・個別damage・資源FINISHERを確認。両版とも消費15・生成5・同時5・Minion実HP被害3（有効1／非有効4）、最終HP44で一致した。通常ランやDへ加算しない。影の厳密接地、一般のCHAIN表示の重なり、FPS変動の原因は引き続き切り分けが必要で、性能改善は主張しない。
+・最終Release／P10のタイトル起動と実MCP接続も確認。方策はv26／strategy v8、Anchor指定、音声device初期化成功・17asset／missing0、ラン未開始（戦闘0）のまま正常終了した。私有セッションの終了と元セーブ不変を確認した。
+
+主要証跡（プロジェクト直下からの相対パス、実在確認済み）
+logs/day1202_overnight/policy_P10_optional_finisher_duplicates/snapshot_manifest.json
+logs/day1202_overnight/P10_full_mcp_suite.log
+logs/day1202_overnight/P10_actual_duplicate_replay.json
+logs/day1202_overnight/policy_P9_acquisition_preparation_r2/snapshot_manifest.json
+logs/day1202_overnight/P9_r2_full_mcp_suite.log
+logs/day1202_overnight/P9_r2_actual_reward_replay.json
+logs/day1202_overnight/policy_P8_verified_generation_and_economy/snapshot_manifest.json
+logs/day1202_overnight/P8_full_mcp_suite.log
+logs/day1202_overnight/P8_anchor_repair_vs_finisher_replay.json
+logs/day1202_overnight/terminal_event_gold_replay.json
+logs/day1202_overnight/ball18_cpp_mcp_coverage_matrix.json
+logs/day1202_overnight/v26_lightweight_final_verification.json
+logs/day1202_overnight/final_collection_summary.json
+logs/day1202_overnight/final_collection_source_integrity.json
+logs/day1202_overnight/final_owned_process_ports_closed.json
+logs/day1202_overnight/final_boss_D40.json
+logs/day1202_overnight/final_resource_opportunities_D40.json
+logs/native_tests/day1202_ui_stage2/reward_font_audit/compact_verification.json
+logs/native_tests/day1203_reward800/verification.json
+logs/day1202_overnight/visible_affine_window_P7_run6/logs/window_placement.jsonl
+logs/day1202_overnight/manual_logical_run3_to_run6_summary.json
+logs/day1202_overnight/logical_run7_run8_summary.json
+logs/day1202_overnight/minion_break_shadow_fixture_observation.json
+logs/native_tests/UIR3MinionCaptionR1/summary.json
+logs/day1202_overnight/audio_mcp_categories_native_tests.log
+logs/day1202_overnight/damage_measurement_verification.json
+logs/native_tests/B24BossCompletionR1/summary.json
+logs/day1202_overnight/run8_run10_first_two_shots_read_audit.json
+logs/day1202_overnight/run10_AF0_single_recovery_observation.json
+logs/day1202_overnight/baseline_B24_UIR3/manifest.json
+logs/day1202_overnight/final_integration_readonly_UIR3_20261203.json
+logs/day1202_overnight/UIR3_minion_caption_final_comparison.json
+logs/day1202_overnight/final_UIR3_Release_P10_title_smoke/identity.json
+logs/day1202_overnight/final_release_P10_smoke_verification.json
+logs/day1202_overnight/final_all_owned_runtime_closed.json
+logs/day1202_overnight/final_owned_child_process_crosscheck.json

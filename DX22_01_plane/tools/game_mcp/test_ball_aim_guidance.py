@@ -5,9 +5,36 @@ import unittest
 from pathlib import Path
 
 from ball_aim_guidance import BALL_AIM_GUIDANCE, attach_ball_aim_guidance
+from axis_ability_rules import heavy_finisher_preview
 
 
 class BallAimGuidanceTests(unittest.TestCase):
+    def test_resource_presence_is_not_confused_with_consumer_activation(self):
+        state = {"offered_balls": [
+            {"definition_id": "player_minion_finisher"},
+            {"definition_id": "player_pierce_finisher"},
+            {"definition_id": "player_ricochet_finisher"},
+            {"definition_id": "player_anchor_finisher", "status": {
+                "anchorFinisherAoeThreshold": 4, "anchorFinisherAoeRadius": 8}}],
+            "ball_synergies": {"pierce_stacks": 15, "pierce_traces": [],
+                "player_anchor_stacks": 2, "enemy_anchor_stacks": []},
+            "table": {"reflection_stacks": 5}}
+        attach_ball_aim_guidance(state)
+        resources = [b["aim_guidance"]["current_resource"] for b in state["offered_balls"]]
+        self.assertTrue(resources[0]["available"])
+        self.assertFalse(resources[0]["resource_requirement_met"])
+        self.assertFalse(resources[1]["requires_resource"])
+        self.assertFalse(resources[2]["resource_requirement_met"])
+        self.assertFalse(resources[3]["resource_requirement_met"])
+        state["ball_synergies"]["pierce_traces"] = [{"start":[0,0,0], "direction":[0,0,1]} for _ in range(3)]
+        state["table"]["reflection_stacks"] = 6
+        state["ball_synergies"]["enemy_anchor_stacks"] = [{"target_id":"enemy:0", "stacks":4}]
+        attach_ball_aim_guidance(state)
+        resources = [b["aim_guidance"]["current_resource"] for b in state["offered_balls"]]
+        self.assertEqual(resources[0]["launch_count"], 5)
+        self.assertTrue(resources[2]["resource_requirement_met"])
+        self.assertEqual(resources[3]["area_ready_target_ids"], ["enemy:0"])
+
     def test_every_runtime_ball_has_actionable_guidance(self) -> None:
         catalog_path = Path(__file__).resolve().parents[2] / "assets/data/player_status.json"
         catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
@@ -97,6 +124,12 @@ class BallAimGuidanceTests(unittest.TestCase):
 
     def test_guidance_keeps_resource_conditions_and_upgrade_amounts_current(self) -> None:
         # These boundaries change which shot a player can sensibly prepare.
+        chain = BALL_AIM_GUIDANCE["player_chain_impact"]
+        self.assertNotIn("最大2体", chain["effect"])
+        self.assertEqual(heavy_finisher_preview(4, 5, 1)[2], 2)
+        full_limit = heavy_finisher_preview(5, 5, 1)[2]
+        self.assertEqual(full_limit, 3)
+        self.assertIn(f"5消費なら最大{full_limit}体", chain["effect"])
         minion = BALL_AIM_GUIDANCE["player_minion_finisher"]
         self.assertNotIn("全消費", minion["role"])
         self.assertIn("射線記録がなければ消費しない", minion["activation"])

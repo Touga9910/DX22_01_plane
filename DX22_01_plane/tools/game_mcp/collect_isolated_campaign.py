@@ -179,11 +179,13 @@ def cleanup_children(children, streams):
 
 def run(args):
     target=getattr(args,'valid_runs_per_build',10)
+    managed_source_root = (getattr(args, 'managed_source_root', None) or PROJECT).resolve()
+    data_source_root = managed_source_root/'assets/data'
     builds = campaign_builds(getattr(args, 'comparison_build', None), bool(args.baseline))
     seeds_requested = campaign_seeds(getattr(args, 'seed', None), args.baseline,target)
     baseline_manifest = read(args.baseline / 'analysis.json') if args.baseline else {}
     variant = campaign_variant(getattr(args, 'validation_variant', 'fixed'),
-                               read(PROJECT / 'assets/data/balance_validation.json'),
+                               read(data_source_root / 'balance_validation.json'),
                                baseline_manifest.get('validation_variant'))
     deadline = campaign_deadline(getattr(args, 'deadline', None))
     output = args.output.resolve()
@@ -196,8 +198,7 @@ def run(args):
         assert (baseline['version'],args.version) in (('B0009','B0010'),('B0010','B0011'),('B0011','B0012'),('B0012','B0013'))
     elif baseline is not None and baseline['version'] != args.version:
         raise ValueError('Policy comparison requires the same balance version')
-    registry = read(PROJECT/'assets/data/balance_version.json')
-    managed_source_root = (getattr(args, 'managed_source_root', None) or PROJECT).resolve()
+    registry = read(data_source_root/'balance_version.json')
     exe = args.exe.resolve()
     assert registry['current_version'] == args.version
     if baseline is not None:
@@ -222,6 +223,8 @@ def run(args):
         exe_sha256=hashlib.sha256(exe.read_bytes()).hexdigest(),
         profile_progress_sha256=hashlib.sha256((PROJECT/'saves/profile_progress.json').read_bytes()).hexdigest(),
         managed_source_root=str(managed_source_root),
+        authored_data_hashes={p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                              for p in sorted(data_source_root.iterdir()) if p.is_file()},
         managed_source_hashes={name: hashlib.sha256((managed_source_root/name).read_bytes()).hexdigest()
                                for name in registry['managed_files']},
         isolation='One local game, MCP endpoint and save directory per build; identical authored files',
@@ -234,6 +237,9 @@ def run(args):
         for pattern in ('*.py', '*.json'):
             for source in policy_source.glob(pattern):
                 shutil.copy2(source, tool_root/source.name)
+        # server.py resolves its enemy definitions through PROJECT_ROOT.
+        # Keep that fallback under this exact frozen policy project as well.
+        shutil.copytree(data_source_root, output/'policy_snapshot/assets/data')
         metadata['policy_source_hashes'] = {
             source.name: hashlib.sha256(source.read_bytes()).hexdigest()
             for source in sorted(tool_root.iterdir())
@@ -259,6 +265,11 @@ def run(args):
         nonlocal stopped_early, stop_reason
         if stopped_early:
             return False
+        if policy_audit:
+            actual = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                      for p in sorted(tool_root.iterdir()) if p.is_file()}
+            if actual != metadata['policy_source_hashes']:
+                raise ValueError('Frozen policy snapshot changed during collection')
         stop_reason = campaign_stop_reason(deadline, output/'stop_requested')
         if stop_reason is not None:
             stopped_early = True
@@ -270,7 +281,7 @@ def run(args):
                 break
             folder=output/'isolated'/build
             (folder/'assets').mkdir(parents=True)
-            shutil.copytree(PROJECT/'assets/data',folder/'assets/data')
+            shutil.copytree(data_source_root,folder/'assets/data')
             for resource in (PROJECT/'assets').iterdir():
                 if resource.name=='data':continue
                 dest=folder/'assets'/resource.name
@@ -308,7 +319,7 @@ def run(args):
                 game_session.observe()
                 initial=read(folder/'runtime/game_mcp/game_state.json')
                 if initial.get('scene')=='title':
-                    expected=[b['id'] for b in read(PROJECT/'assets/data/player_status.json')['balls']]
+                    expected=[b['id'] for b in read(data_source_root/'player_status.json')['balls']]
                     actual=[b['definition_id'] for b in initial['catalog_balls']]
                     if actual!=expected:raise ValueError('Unlock catalog differs from fully unlocked baseline')
                     break
@@ -318,10 +329,11 @@ def run(args):
                 break
             port=args.first_port+index
             endpoint=f'http://127.0.0.1:{port}/mcp'
-            server=launch([sys.executable,str(tool_root/'server.py'),
+            server_command=[sys.executable,str(tool_root/'server.py'),
                 '--port',str(port),'--bridge-directory',str(folder/'runtime/game_mcp'),
                 '--build-profile',build,'--command-timeout-seconds','60',
-                '--maximum-state-age-seconds','120'],PROJECT,build+'_server')
+                '--maximum-state-age-seconds','120']
+            server=launch(server_command,PROJECT,build+'_server')
             batch=output/'batches'/build
             seeds=sorted(r['seed'] for r in baseline['runs'] if r['build']==build) if baseline else seeds_requested
             command=collector_command(sys.executable, tool_root, endpoint, build,
@@ -332,7 +344,8 @@ def run(args):
             collector=launch(command,PROJECT,build+'_collector')
             metadata['batches'].append(str(batch))
             metadata['workers'][build]=dict(game_pid=game.pid,server_pid=server.pid,
-                collector_pid=collector.pid,folder=str(folder),batch=str(batch),endpoint=endpoint)
+                collector_pid=collector.pid,folder=str(folder),batch=str(batch),endpoint=endpoint,
+                server_argv=server_command,collector_argv=command)
             status('starting')
         while True:
             if not startup_may_continue():

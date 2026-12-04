@@ -47,9 +47,8 @@ void AppendShotDecisionLog(
 			buildEvaluation.value("metrics", json::object()).value(
 				"damage", 0.0) },
 		{ "actual_damage",
-			facts.playerEnemyDamageKnown && facts.enemyEnemyDamageKnown
-				? json(facts.playerEnemyDamage + facts.enemyEnemyDamage)
-				: json(nullptr) },
+			pendingShot.value("total_enemy_damage", json(nullptr)) },
+		{ "damage_measurement_schema_version", pendingShot.value("measurement_schema_version", 1) },
 		{ "predicted_kills",
 			buildEvaluation.value("predicted_kill_count", 0) },
 		{ "actual_kills",

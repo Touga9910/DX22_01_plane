@@ -13,8 +13,9 @@ from enemy_turn_prediction import forecast_enemy_turn, attack_damage
 from wall_geometry import inset_wall
 from relic_rules import Relic
 from coupled_chain import project as project_coupled_chain
+from axis_ability_rules import effective_minion_consume, heavy_finisher_preview, heavy_generation_preview, minion_launches, reflection_contact_resources
 
-MODEL_VERSION = "build_tactics_v23_unverified_chain_inventory_only"
+MODEL_VERSION = "build_tactics_v26_heavy_generation_budget"
 LAUNCH_PHYSICS_BALLS = {'player_guard','player_heavy','player_pierce','player_refractive_pierce',
                         'player_pierce_finisher','player_minion_finisher'}
 DEFAULT_WEIGHTS = {
@@ -194,7 +195,15 @@ def collision_damage(raw, enemy, source):
     incoming = unit(sub(source, pos(enemy["position"])))
     if -incoming[1] >= 0.5:
         raw = max(1, math.ceil(raw * float(enemy.get("frontal_damage_multiplier", 1))))
-    return max(1, raw - float(enemy.get("defense", 0)))
+    return area_damage(raw, enemy)
+
+
+def area_damage(raw, enemy):
+    if raw <= 0 or enemy.get("defeated") or enemy.get("pocketed"):
+        return 0.
+    after_defense = max(1, raw - float(enemy.get("defense", 0)))
+    protection = max(0., _number(board_ability(enemy).get("protection_damage_reduction")))
+    return max(0., after_defense - protection)
 
 
 def candidate_paths(state, target, stats, shot_type, wall_index, shot_goal, pocket_index):
@@ -318,6 +327,22 @@ def _reflection_count(state):
     return _whole(state.get("table", {}).get("reflection_stacks", 0))
 
 
+def _reflection_contact_state(state, ball, stats, reflected):
+    definition = ball.get('definition_id', '')
+    reflection = _resource_state(state).get('reflection', {})
+    reflection = reflection if isinstance(reflection, dict) else {}
+    # A preview starts a new shot. BeginPlayerShot promotes pending setup and
+    # discards the old active value; it does not add both values together.
+    pending = reflection.get('pending_setup_bonus', state.get('table', {}).get('reflection_setup_pending', 0))
+    return reflection_contact_resources(_reflection_count(state), reflected=reflected,
+        bounce_category=ball.get('category') == 'bounce' or definition in _BOUNCE_BALLS,
+        generation_amount=_whole(stats.get('cushionStackGenerateAmount')),
+        generation_limit=_whole(stats.get('cushionReflectionLimit')),
+        consumption_limit=_whole(stats.get('cushionConsumptionLimit', 1), 1) if definition == 'player_bounce' else 0,
+        pending_setup=_whole(pending),
+        pinball_cost=_whole(stats.get('ricochetStackConsume', 6), 6) if definition == 'player_ricochet_finisher' else 0)
+
+
 def _trace_vector(value):
     # P0 traces may expose {x,y,z} or arrays [x,y,z].
     if isinstance(value, dict):
@@ -327,7 +352,7 @@ def _trace_vector(value):
     return (0.0, 0.0)
 
 
-def _minion_expectation(state, count_consumed, finisher, enemies):
+def _minion_expectation(state, count_consumed, finisher, enemies, launch_radius=2.4):
     """Estimate *future* minion hits on existing traces (not guaranteed damage).
 
     Uses PierceTraceRules' 1/4/7 launch thresholds and launch count. A direct
@@ -337,48 +362,47 @@ def _minion_expectation(state, count_consumed, finisher, enemies):
     traces = _resource_state(state).get("pierce_traces", [])
     if not isinstance(traces, list) or not traces or count_consumed <= 0:
         return 0.0, 0
-    launches = min(3, len(traces), (count_consumed + 2) // 3)
+    launches = minion_launches(traces, count_consumed, finisher, launch_radius)
     expected = 0.0
     predicted_hits = 0
-    for idx in range(launches):
-        trace = traces[-1-idx]
-        if not isinstance(trace, dict):
-            continue
-        origin = _trace_vector(trace.get("start"))
-        direction = unit(_trace_vector(trace.get("direction")))
+    remaining_hp = {e["target_id"]: max(0., _number(e.get("hp", 1))) for e in enemies}
+    bodies = [e for e in state.get("enemies", enemies) if not e.get("pocketed") and e.get("position")]
+    walls = state.get("table", {}).get("walls", [])
+    pockets = state.get("table", {}).get("pockets", [])
+    for launch in launches:
+        origin = launch["start"]
+        direction = unit(launch["direction"])
         if length(direction) < 0.5:
             continue
         # 5 is the fixed minion launch speed; simulate only a conservative ray.
-        first = first_contact(origin, direction, stopping_distance(5.0, {"friction": 0.02}),
-                              enemies, 0.5, ())
+        radius = launch_radius * launch["radius_scale"]
+        reach = stopping_distance(5.0, {"friction": 0.02})
+        wall = wall_contact(origin, direction, walls, radius)
+        if wall:
+            reach = min(reach, wall[0])
+        first = first_contact(origin, direction, reach, bodies, radius, ())
         if not first:
             continue
-        _, enemy = first
-        damage_bonus = 1 + int(count_consumed >= idx * 3 + 2)
-        damage_bonus += int(finisher and count_consumed >= 10 + idx * 2)
-        raw = max(0.0, damage_bonus - _number(enemy.get("defense")))
-        expected += min(_number(enemy.get("hp", 1)), raw) * 0.50
-        predicted_hits += 1
+        distance, enemy = first
+        if enemy.get("defeated") or enemy["target_id"] not in remaining_hp:
+            continue
+        if any((capture := ray_contact(origin, direction, pos(pocket["position"]),
+                                      radius + _number(pocket.get("radius", 3), 3))) is not None
+               and capture <= distance for pocket in pockets):
+            continue
+        raw = area_damage(launch["attack"], enemy)
+        applied = min(remaining_hp[enemy["target_id"]], raw)
+        remaining_hp[enemy["target_id"]] -= applied
+        expected += applied * 0.50
+        predicted_hits += int(applied > 0)
     return expected, predicted_hits
 
 
 def _effective_minion_stack_consume(state, stack_count, consume_limit, finisher):
     """Mirror PierceTraceRules::CalculateEffectiveMinionStackConsume."""
     traces = _resource_state(state).get("pierce_traces", [])
-    trace_count = min(3, len(traces) if isinstance(traces, list) else 0)
-    available = min(15, max(0, _whole(stack_count)), max(0, _whole(consume_limit)))
-    if trace_count <= 0 or available <= 0:
-        return 0
-    useful = min(available, trace_count * 3)
-    if finisher:
-        for index in range(trace_count):
-            attack_threshold = 10 + index * 2
-            knockback_threshold = attack_threshold + 1
-            if available >= attack_threshold:
-                useful = attack_threshold
-            if available >= knockback_threshold:
-                useful = knockback_threshold
-    return useful
+    return effective_minion_consume(stack_count, len(traces) if isinstance(traces, list) else 0,
+                                    consume_limit, finisher)
 
 
 def _future_discount(current_hp, max_hp, incoming_damage):
@@ -536,7 +560,7 @@ def _anchor_target_policy(state, ball, enemies, target, damage_by_id,
 def _special_score(state, ball, stats, enemies, target, path, hp,
                    damage_by_id, contacted_ids, pierce_followups,
                    pushed_distance, chain_collisions, incoming_damage,
-                   reflection_hit, predicted_shield, pushed_motion):
+                   reflection_hit, predicted_shield, pushed_motion, *, pierced_ids=None):
     """Return bounded, damage-equivalent P1 tactical benefits and diagnostics.
 
     Confirmed ability damage is handled in score_candidate.damage(). The score
@@ -565,35 +589,47 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
 
     if ball.get("category") == "heavy" or definition in _HEAVY_BALLS or stats.get("heavyDistanceStacks", False):
         divisor = max(0.1, _number(sy.get("heavy_stack_distance_per_stack", 40), 40))
-        remaining = max(0, _whole(sy.get("heavy_stack_gain_limit_per_turn", 10), 10)
-                        - _whole(sy.get("heavy_stacks_gained_this_turn")))
         # Heavy gains stacks from accumulated movement, including rebounds.
         # The estimate stops on enemy contact and never goes beyond 3 walls.
         travel = max(0.0, pushed_motion["travel"])
         living_distances=pushed_motion.get('living_enemy_distances')
-        requested=(sum(int(max(0,d)//divisor) for key,d in living_distances.items() if key!='player')
-                   if living_distances is not None else int(travel//divisor))
-        if requested and stats.get('heavyDistanceStacks', False):
-            requested += max(0, _whole(stats.get('eventStackGenerationBonus')))
-        generated = min(remaining, requested)
-        facts["heavy_stacks_generated_estimate"] = generated
+        distances = (living_distances if isinstance(living_distances, dict)
+                     else {target_id: travel})
+        heavy_generation = heavy_generation_preview(
+            contacted_ids, distances,
+            micro_per_enemy=(1 + _whole(stats.get('eventStackGenerationBonus'))
+                             if definition == 'player_lightweight' else 0),
+            distance_per_stack=divisor,
+            distance_bonus=(_whole(stats.get('eventStackGenerationBonus'))
+                            if stats.get('heavyDistanceStacks', False) else 0),
+            gain_limit=_whole(sy.get('heavy_stack_gain_limit_per_turn', 10), 10))
+        generated = heavy_generation['distance_generated']
+        micro_generated = heavy_generation['micro_generated']
+        facts["heavy_stacks_generated_estimate"] = heavy_generation['generated_total']
+        facts['heavy_distance_stacks_generated_estimate'] = generated
+        facts['heavy_generation_budget'] = heavy_generation
+        facts['heavy_generation_budget_scope'] = 'new_shot_begin_reset_micro_then_distance'
+        facts['heavy_distance_model_scope'] = ('projected_living_enemy_distances'
+                                              if isinstance(living_distances, dict)
+                                              else 'bounded_single_enemy_travel_estimate')
         facts["heavy_estimated_travel"] = round(travel, 3)
         facts["heavy_predicted_wall_bounces"] = pushed_motion["wall_bounces"]
         if generated:
-            exceptional = _valuable_stack_chain(state, "heavy", generated, heavy)
+            exceptional = _valuable_stack_chain(state, "heavy", generated, heavy + micro_generated)
             facts["exceptional_stack_setup"] |= exceptional
             has_spender = _present_ball(state, {"player_chain_impact", "player_collision_boost"})
-            resource_gain += _heavy_inventory_option_value(state, heavy, generated, future)
-            marginal = _marginal_heavy_consumer_value(state, heavy, generated, hp, damage_by_id, future)
+            resource_gain += _heavy_inventory_option_value(state, heavy + micro_generated, generated, future)
+            marginal = _marginal_heavy_consumer_value(state, heavy + micro_generated, generated, hp, damage_by_id, future)
             facts['owned_consumer_marginal_value'] = marginal
             resource_gain = max(resource_gain, marginal)
             reasons.append("敵の移動距離（最大3反射予測）から重量スタック生成を狙う")
 
     if definition == "player_lightweight":
         count = len(alive_touched)
-        facts["heavy_micro_stack_estimate"] = len(contacted_ids)
-        resource_gain += len(contacted_ids) * (0.35 if _present_ball(state, {"player_chain_impact", "player_collision_boost"}) else 0.13) * future
-        exceptional = _valuable_stack_chain(state, "heavy", len(contacted_ids), heavy)
+        facts["heavy_micro_stack_estimate"] = micro_generated
+        facts['heavy_micro_stack_requested_estimate'] = heavy_generation['micro_requested']
+        resource_gain += micro_generated * (0.35 if _present_ball(state, {"player_chain_impact", "player_collision_boost"}) else 0.13) * future
+        exceptional = _valuable_stack_chain(state, "heavy", micro_generated, heavy)
         facts["exceptional_stack_setup"] |= exceptional
         if exceptional: resource_gain += 0.9 * future
         setup += count * min(1.0, max(0.0, _number(stats.get("lightweightKnockbackMultiplier", 1.5)) - 1)) * 0.8 * future
@@ -610,12 +646,18 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
             if has_pair and has_heavy: reasons.append("重量3を消費して次ショットの敵同士衝突を強化する")
 
     if definition in {"player_pierce", "player_refractive_pierce", "player_pierce_finisher", "player_minion_finisher"} and stats.get("pierce"):
-        count = min(max(0, _whole(sy.get("pierce_stack_max", 15), 15) - pierce), len(contacted_ids))
+        generated_contacts = contacted_ids if pierced_ids is None else pierced_ids
+        start_consumed = _effective_minion_stack_consume(state, pierce, 15, True) if definition == 'player_minion_finisher' else 0
+        after_start = max(0, pierce - start_consumed)
+        count = min(max(0, _whole(sy.get("pierce_stack_max", 15), 15) - after_start),
+                    len(generated_contacts) * (1 + _whole(stats.get("eventStackGenerationBonus"))))
         facts["pierce_stacks_generated_estimate"] = count
+        facts["pierce_stacks_after_start_estimate"] = after_start
+        facts["pierce_stacks_final_estimate"] = after_start + count
         if count:
             has_spender = _present_ball(state, {"player_minion_finisher"})
             resource_gain += count * (0.45 if has_spender else 0.15) * future
-            exceptional = _valuable_stack_chain(state, "pierce", count, pierce)
+            exceptional = _valuable_stack_chain(state, "pierce", count, after_start)
             facts["exceptional_stack_setup"] |= exceptional
             if exceptional: resource_gain += 1.0 * future
             if count > 1: reasons.append("複数貫通でスタックと射線記録を増やす")
@@ -626,34 +668,38 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
         consume = _effective_minion_stack_consume(
             state, pierce, consume_limit, finisher_ball)
         predicted, launched = _minion_expectation(state, consume,
-                                                  finisher_ball, enemies)
+                                                  finisher_ball, enemies,
+                                                  _number(stats.get("radius", 2.4), 2.4))
         facts["pierce_stacks_consumed"] = consume
         facts["minion_predicted_hits"] = launched
+        facts["minions_launched_estimate"] = len(minion_launches(
+            sy.get("pierce_traces", []), consume, finisher_ball, _number(stats.get("radius", 2.4), 2.4)))
         finisher += predicted
         if consume and not launched:
             waste -= min(3.0, consume * 0.22)
         elif launched:
             reasons.append("既存トレースからのミニオン命中見込みを評価する")
 
-    if (ball.get("category") == "bounce" or definition in _BOUNCE_BALLS) and reflection_hit:
-        generated = max(1, _whole(stats.get("cushionStackGenerateAmount", 1)))
+    reflection_transition = _reflection_contact_state(state, ball, stats, reflection_hit)
+    if reflection_hit:
+        generated = reflection_transition['generated']
         facts["reflection_stacks_generated_estimate"] = generated
-        if generated:
-            resource_gain += generated * (0.45 if _present_ball(state, {"player_bounce", "player_ricochet_finisher"}) else 0.13) * future
-            exceptional = _valuable_stack_chain(state, "reflection", generated, reflection)
+        retained_gain = max(0, reflection_transition['remaining'] - reflection)
+        if retained_gain:
+            resource_gain += retained_gain * (0.45 if _present_ball(state, {"player_bounce", "player_ricochet_finisher"}) else 0.13) * future
+            exceptional = _valuable_stack_chain(state, "reflection", retained_gain, reflection)
             facts["exceptional_stack_setup"] |= exceptional
             if exceptional: resource_gain += 1.0 * future
             reasons.append("撃破・命中を維持しながら反射スタックを蓄積する")
 
     if definition == "player_bounce" and reflection_hit:
-        consumed = min(1, reflection, _whole(stats.get("cushionConsumptionLimit", 1), 1))
+        consumed = reflection_transition['wall_consumed']
         facts["reflection_stacks_consumed_estimate"] = consumed
         # Actual bonus damage was already applied to damage_by_id.
         if consumed: reasons.append("共有反射スタックを消費して強化命中する")
 
-    if (definition == "player_ricochet_finisher" and
-            reflection + int(reflection_hit) >= _whole(stats.get("ricochetStackConsume", 6), 6)):
-        consume = _whole(stats.get("ricochetStackConsume", 6), 6)
+    if definition == "player_ricochet_finisher" and reflection_transition['pinball_activated']:
+        consume = reflection_transition['pinball_consumed']
         facts["pinball_activation_estimate"] = 1
         facts["reflection_stacks_consumed_estimate"] = consume
         # A wall hit alone has NO reward. Only a contact occurring after
@@ -666,6 +712,8 @@ def _special_score(state, ball, stats, enemies, target, path, hp,
             waste -= 0.5
         reasons.append("壁反射後に敵へ再衝突できるピンボール経路を評価する" if possible else
                        "反射スタック6でピンボールを起動するが再衝突は未確認")
+    if definition in _BOUNCE_BALLS or reflection_transition['generated']:
+        facts['reflection_stacks_final_estimate'] = reflection_transition['remaining']
 
     if definition == "player_reflection_setup":
         amount = _whole(stats.get("reflectionSetupAmount", 1), 1)
@@ -810,7 +858,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     def damage(enemy, raw, source, directional=True):
         key = enemy["target_id"]
         resolved = (collision_damage(raw, enemy, source) if directional else
-                    max(1, raw - float(enemy.get("defense", 0))))
+                    area_damage(raw, enemy))
         amount = min(hp[key] - damage_by_id[key], resolved)
         damage_by_id[key] += max(0, amount)
 
@@ -819,11 +867,10 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     bank_gain = 0.0
     shared_reflection = _reflection_count(state)
     bank_reflection = path["mode"] == "bank"
+    reflection_transition = _reflection_contact_state(state, ball, stats, bank_reflection)
     # Bank bonuses require a real shared stack. Their damage is direct damage,
     # not a separate finisher bonus, avoiding double-counting.
-    bounce_empowered = (definition == "player_bounce" and bank_reflection
-                        and shared_reflection > 0 and
-                        _whole(stats.get("cushionConsumptionLimit", 1), 1) > 0)
+    bounce_empowered = reflection_transition['wall_consumed'] > 0
     precision = definition == "player_standard" and relic_owned(state, Relic.StandardBallScope) and path["mode"] == "direct" and power <= 4
     bonus = int(precision) + int(definition == "player_heavy" and relic_owned(state, Relic.HeavyBallCore))
     if definition == "player_bounce" and relic_owned(state, Relic.BounceBallSpring) and path["mode"] == "bank":
@@ -835,9 +882,12 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
                            if definition == "player_anchor_finisher" else 0)
     anchor_damage_bonus = first_anchor_stacks * (2 + min(
         2, _whole(_resource_state(state).get("player_anchor_stacks")) // 5))
+    initial_pierce_bonus = (_number(stats.get("pierceFinisherBaseBonus", 1), 1)
+        if definition == 'player_pierce_finisher' and stats.get('pierce')
+        and int(stats.get('pierceMaxUses', 1)) > 0 else 0.)
     damage(target, attack + bonus + (attack if path["mode"] == "bank" and relic_owned(state, Relic.BankShot) else 0)
            + (_number(stats.get("cushionBounceAttackBonus", 1)) if bounce_empowered else 0)
-           + anchor_damage_bonus, contact)
+           + anchor_damage_bonus + initial_pierce_bonus, contact)
     reliable_damage = {target["target_id"]: damage_by_id[target["target_id"]]} if robust_primary_contact else {}
     stationary_opening=all(length(pos(e.get('velocity',{})))<1e-6 for e in bodies)
     separated_opening=all(length(sub(pos(a['position']),pos(b['position'])))>=
@@ -845,24 +895,35 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         for n,a in enumerate(bodies) for b in bodies[n+1:])
     ordinary_area_board=all(board_ability(e).get('type','none') in ('none','') for e in enemies)
     reliable_first_area=robust_primary_contact and stationary_opening and separated_opening and ordinary_area_board
-    # ChainImpact: the actual game consumes once and affects the two *closest*
-    # other enemies. Do not reward everyone inside the radius.
+    # Initial AoE damage is separate from its unsimulated outward impulse.
+    # Only five effective Heavy stacks widen the nearest-target limit to three.
     chain_impact_hits = 0
+    heavy_consumed = 0
+    heavy_area_damage = 0.
+    initial_area_damage = {}
     heavy_stacks = _whole(_resource_state(state).get("heavy_stacks"))
     chain_radius = max(0.0, _number(stats.get("chainImpactRadius", 0)))
     if definition == "player_chain_impact" and chain_radius > 0:
-        stacks_used = min(heavy_stacks, _whole(stats.get("heavyCollisionConsumeAmount", 5), 5))
-        bonus_damage = stacks_used * _number(stats.get("heavyFinisherDamagePerCollision", 1), 1)
+        stacks_used, bonus_damage, target_limit = heavy_finisher_preview(
+            heavy_stacks, _whole(stats.get("heavyCollisionConsumeAmount", 5), 5),
+            _number(stats.get("heavyFinisherDamagePerCollision", 1), 1))
         center = pos(target["position"])
         nearby = [e for e in enemies if e["target_id"] != target["target_id"]
                   and length(sub(pos(e["position"]), center)) <= chain_radius]
         nearby.sort(key=lambda e: length(sub(pos(e["position"]), center)))
-        for other in nearby[:2]:
+        for other in nearby[:target_limit]:
             before_area=damage_by_id[other['target_id']]
             damage(other, attack + bonus + bonus_damage, center, directional=False)
+            applied_area = damage_by_id[other['target_id']] - before_area
+            if applied_area <= 0:
+                continue
+            initial_area_damage[other['target_id']] = applied_area
+            heavy_area_damage += applied_area
             if reliable_first_area and length(sub(pos(other['position']),center))<chain_radius-.001:
                 reliable_damage[other['target_id']]=damage_by_id[other['target_id']]-before_area
             chain_impact_hits += 1
+        if chain_impact_hits:
+            heavy_consumed = stacks_used
     if path["mode"] == "bank":
         spring_bonus = int(definition == "player_bounce" and relic_owned(state, Relic.BounceBallSpring))
         baseline_damage = min(hp[target["target_id"]], collision_damage(attack + bonus - spring_bonus + (_number(stats.get("cushionBounceAttackBonus", 1)) if bounce_empowered else 0), target, contact))
@@ -886,11 +947,13 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     if stats.get("anchor"):
         # The game transfers the impulse first, then stops the anchor at contact.
         outgoing = (0.0, 0.0)
-    if definition == "player_ricochet_finisher" and shared_reflection >= _whole(stats.get("ricochetStackConsume", 6), 6):
+    if reflection_transition['cue_stops']:
         # Successful pinball activation stops the cue ball; do not count
         # an ordinary-ball residual hit after activation.
         outgoing = (0.0, 0.0)
     hit_ids = {target["target_id"]}
+    pierced_ids = ({target["target_id"]}
+                   if stats.get("pierce") and int(stats.get("pierceMaxUses", 1)) > 0 else set())
 
     if stats.get("pierce") and int(stats.get("pierceMaxUses", 1)) > 0:
         # Each pierced contact consumes one use. After the last use one final
@@ -918,9 +981,11 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             last_contact = add(cursor, mul(direction, distance))
             impact_bonus = contacts if relic_owned(state, Relic.CollisionAttackUp) else 0
             finisher_bonus = 0.0
+            if use < int(stats.get("pierceMaxUses", 1)) - 1:
+                pierced_ids.add(other['target_id'])
             if definition == "player_pierce_finisher" and pierce_followups >= 0:
                 finisher_bonus = (_number(stats.get("pierceFinisherBaseBonus", 1), 1)
-                                  + max(0, len(hit_ids) - 1) *
+                                  + max(0, len(pierced_ids) - 1) *
                                   _number(stats.get("pierceFinisherMultiTargetBonus", 1), 1))
             damage(other, attack + impact_bonus + finisher_bonus, last_contact)
             reliable_damage[other["target_id"]] = damage_by_id[other["target_id"]]
@@ -1047,12 +1112,16 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
                     if (e["target_id"] != target["target_id"] and
                             length(sub(pos(e["position"]), pos(target["position"]))) <= aoe_radius):
                         damage(e, math.floor(finisher_bonus / 2), pos(target["position"]), directional=False)
+                        applied_area = damage_by_id[e['target_id']] - before_anchor_aoe[e['target_id']]
+                        if applied_area > 0:
+                            initial_area_damage[e['target_id']] = initial_area_damage.get(e['target_id'], 0.) + applied_area
                         if reliable_first_area and length(sub(pos(e['position']),pos(target['position'])))<aoe_radius-.001:
                             key=e['target_id']
                             reliable_damage[key]=reliable_damage.get(key,0)+damage_by_id[key]-before_anchor_aoe[key]
     risk = max(pre_risk, path_risk(post_origin, stop, radius, pockets))
     geometric_risk = risk
     chain_projection = None
+    area_motion_approximation = bool(initial_area_damage)
     prediction_input = None
     collision_shield_events = []
     geometric_controlled = set(controlled)
@@ -1071,6 +1140,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         if stats.get("anchor"): initial_outgoing = (0., 0.)
         contacts, chain_collisions, followup_hits, pierce_followups = 1, 0, 0, 0
         hit_ids = {target["target_id"]}
+        pierced_ids = ({target["target_id"]}
+                       if stats.get("pierce") and int(stats.get("pierceMaxUses", 1)) > 0 else set())
         launch_projection = bool(retained_blocker) or definition in LAUNCH_PHYSICS_BALLS
         bank_bonus_consumed = not launch_projection and path['mode']=='bank' and relic_owned(state,Relic.BankShot)
         if launch_projection:
@@ -1080,6 +1151,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
             reliable_damage.clear()
             contacts = 0
             hit_ids.clear()
+            pierced_ids.clear()
             remaining_pierce = max(0, int(stats.get('pierceMaxUses',1))) if stats.get('pierce') else 0
         last_spring_wall = 0
         reliable_pierce_route=bool(stats.get('pierce') and robust_primary_contact and stationary_opening)
@@ -1100,7 +1172,10 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
                         extra += min(3, max(0, event["player_wall_hits"] - last_spring_wall))
                         last_spring_wall = event["player_wall_hits"]
                     if definition == "player_pierce_finisher":
-                        extra += _number(stats.get("pierceFinisherBaseBonus", 1), 1) + max(0, len(hit_ids)-1) * _number(stats.get("pierceFinisherMultiTargetBonus", 1), 1)
+                        unique_pierces = len(pierced_ids | ({key} if event.get('pierced') else set()))
+                        if unique_pierces:
+                            extra += (_number(stats.get("pierceFinisherBaseBonus", 1), 1)
+                                + max(0, unique_pierces-1) * _number(stats.get("pierceFinisherMultiTargetBonus", 1), 1))
                     if not bank_bonus_consumed and event['player_wall_hits'] and relic_owned(state, Relic.BankShot):
                         extra += attack
                         bank_bonus_consumed = True
@@ -1112,6 +1187,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
                     followup_hits += bool(hit_ids)
                     pierce_followups += bool(hit_ids) and bool(stats.get('pierce'))
                     hit_ids.add(key)
+                    if event.get('pierced'):
+                        pierced_ids.add(key)
                     contacts += 1
                 if not event.get('pierced'):reliable_pierce_route=False
             else:
@@ -1190,6 +1267,13 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         # with certainty while those physical actors are absent from the world.
         reliable_damage.clear()
         controlled.clear()
+    if area_motion_approximation:
+        # The coupled world has no outward AoE impulse. Keep the initial hit
+        # and stationary first-contact area damage, but promise no later pocket
+        # or secondary-contact removal on that incomplete trajectory.
+        controlled.clear()
+        reliable_damage = {key: value for key, value in reliable_damage.items()
+                           if key == target['target_id'] or key in initial_area_damage}
     if retained_blocker:
         reliable_damage.clear()
         controlled.clear()
@@ -1199,6 +1283,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     killed = {key for key in nominal_killed if key in controlled or reliable_damage.get(key, 0) >= hp[key] - 1e-6}
     chain_only_kills = nominal_killed - killed if chain_projection else set()
     chain_confidence = (.8 if chain_projection.get('complete') else .35) if chain_projection else 0.
+    if area_motion_approximation:
+        chain_confidence = 0.  # Unmodelled impulses cannot certify attack prevention.
     chain_only_prevention = sum(attack_damage(e, float(stats.get("defense", 0))) for e in enemies if e["target_id"] in chain_only_kills)
     prevented_by_target = {}
     prevention_reasons = {}
@@ -1430,7 +1516,8 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
     special_metrics, special_facts, special_reasons = _special_score(
         state, ball, stats, enemies, target, path, hp, damage_by_id,
         contact_ids, pierce_followups, pushed_distance, chain_collisions,
-        incoming_damage, bank_reflection, predicted_shield, pushed_motion)
+        incoming_damage, bank_reflection, predicted_shield, pushed_motion,
+        pierced_ids=pierced_ids)
     # Anchor targets with existing marks are preferred. If no direct path to
     # the most marked target exists, reward finishing this shot at a position
     # that makes a direct next-turn approach possible.
@@ -1439,6 +1526,11 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         state, ball, enemies, target, damage_by_id, followup_stop, start,
         power, profile, quality, path)
     special_facts.update(anchor_facts)
+    if definition == 'player_chain_impact':
+        special_facts.update(heavy_stacks_consumed_estimate=heavy_consumed,
+            heavy_finisher_effective_estimate=heavy_consumed > 0,
+            heavy_area_hit_count_estimate=chain_impact_hits,
+            heavy_area_applied_damage_estimate=heavy_area_damage)
     if anchor_focus:
         special_reasons.append("既にアンカー印を付けた敵を再び狙う")
     if anchor_followup:
@@ -1525,6 +1617,7 @@ def score_candidate(state, ball, target, stats, path, power, profile, *, coupled
         "offense_budget": offense_budget,
         "prediction_input": prediction_input,
         "spawned_actor_approximation": spawned_actor_approximation,
+        "area_motion_approximation": area_motion_approximation,
         "coupled_chain": ({"complete": chain_projection["complete"], "contacts": chain_projection["contacts"],
                             "iterations": chain_projection["iterations"], "pocketed": chain_projection["pocketed"],
                             "player_pocket_time": chain_projection.get('player_pocket_time'),

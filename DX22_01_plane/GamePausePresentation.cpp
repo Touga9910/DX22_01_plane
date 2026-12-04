@@ -58,7 +58,7 @@ PausePresentationIntent GamePresentation::DrawPause(
 		settings.seVolume = static_cast<float>(sePercent) / 100.0f;
 		settingsChanged = true;
 	}
-	ImGui::TextDisabled("音声実装後に利用する設定値として保存されます");
+	ImGui::TextDisabled("SE音量は効果音にすぐ反映されます");
 
 	ImGui::SeparatorText("画面遷移");
 	settingsChanged |= ImGui::SliderFloat("フェードアウト時間", &settings.sceneTransition.fadeOutSeconds,

@@ -1,11 +1,79 @@
 #include "../RewardFieldLayout.h"
 #include "../RouteVisualPath.h"
 #include "../RunMap.h"
+#include "../WindowWorkAreaLayout.h"
 #include <cassert>
 #include <iostream>
+#include <utility>
 
 namespace
 {
+    void CheckWindowWorkAreaFit()
+    {
+        using namespace WindowWorkAreaLayout;
+        Rectangle converted{};
+        // Exact run5 observation: the old outside-window point conversion
+        // failed, leaving a physical bottom of 1074 below rcWork.bottom=1020.
+        assert(TryPhysicalWorkToLogical({0,0,1920,1020},
+            {100,100,1396,859},{125,125,1745,1074},converted));
+        assert(converted.left==0 && converted.top==1 && converted.right==1536 && converted.bottom==815);
+        const auto observed = Fit(converted,1280,720,16,39,100,100);
+        assert(observed.right-observed.left==1296 && observed.bottom-observed.top==759);
+        assert(observed.top==56 && observed.bottom==815);
+        assert(std::ceil(observed.bottom*1.25)<=1020);
+        // Startup observation includes a one-pixel rounded source origin.
+        assert(TryPhysicalWorkToLogical({0,0,1920,1020},
+            {130,105,1426,864},{163,131,1783,1080},converted));
+        const auto startup = Fit(converted,1280,720,16,39,130,105);
+        assert(std::ceil(startup.bottom*1.25)<=1020);
+        // A second monitor's origin must be anchored locally, not divided by DPI.
+        assert(TryPhysicalWorkToLogical({1920,-200,4480,1240},
+            {2016,-100,2816,350},{2112,0,3712,900},converted));
+        assert(converted.left==1920 && converted.top==-200 && converted.right==3200 && converted.bottom==520);
+        assert(TryPhysicalWorkToLogical({-2560,0,0,1400},
+            {-1920,128,-640,848},{-2400,160,-800,1060},converted));
+        assert(converted.left==-2048 && converted.top==0 && converted.right==0 && converted.bottom==1120);
+        for (const int percent : {100,125,150,200})
+        {
+            const auto scaled = [percent](int value) { return value*percent/100; };
+            assert(TryPhysicalWorkToLogical({0,0,scaled(1536),scaled(816)},
+                {100,100,1380,820},{scaled(100),scaled(100),scaled(1380),scaled(820)},converted));
+            assert(converted.left==0 && converted.top==0 && converted.right==1536 && converted.bottom==816);
+            for (const auto requested : {std::pair{1280,720},std::pair{1600,900},std::pair{1920,1080}})
+            {
+                const auto fitted=Fit(converted,requested.first,requested.second,16,39,100,100);
+                assert(fitted.left>=converted.left && fitted.top>=converted.top);
+                assert(fitted.right<=converted.right && fitted.bottom<=converted.bottom);
+                assert(fitted.right*percent<=scaled(1536)*100);
+                assert(fitted.bottom*percent<=scaled(816)*100);
+            }
+        }
+        const Rectangle beforeInvalid=converted;
+        assert(!TryPhysicalWorkToLogical({0,0,1920,1020},{0,0,0,720},{0,0,1600,900},converted));
+        assert(converted.left==beforeInvalid.left && converted.bottom==beforeInvalid.bottom);
+        assert(!TryPhysicalWorkToLogical({0,0,1920,1020},{0,0,1280,720},{0,0,1600,0},converted));
+        assert(!TryPhysicalWorkToLogical({0,0,0,1020},{0,0,1280,720},{0,0,1600,900},converted));
+        // The Win32 boundary supplies this HWND's logical coordinates once.
+        // 125% therefore keeps the requested 1280x720 client when it fits.
+        const auto fits = Fit({0,0,1536,832},1280,720,2,32,100,100);
+        assert(fits.right-fits.left==1282 && fits.bottom-fits.top==752);
+        assert(fits.top==80 && fits.bottom==832);
+        for (const auto work : {Rectangle{0,0,1920,1040}, Rectangle{0,0,1536,832},
+            Rectangle{0,0,1280,693}, Rectangle{-1536,48,0,880}, Rectangle{1600,-900,2880,-36}})
+        for (const auto requested : {std::pair{1280,720}, std::pair{1600,900}, std::pair{1920,1080}})
+        {
+            const auto rect=Fit(work,requested.first,requested.second,2,32,100,100);
+            assert(rect.left>=work.left && rect.top>=work.top);
+            assert(rect.right<=work.right && rect.bottom<=work.bottom);
+            const int width=rect.right-rect.left-2,height=rect.bottom-rect.top-32;
+            assert(width>0 && height>0);
+            assert(std::abs(width-requested.first*(static_cast<double>(height)/requested.second))<2);
+            assert(width<=requested.first && height<=requested.second);
+        }
+        const auto small=Fit({10,20,11,21},1920,1080,2,32,-100,-100);
+        assert(small.left==10 && small.top==20 && small.right==11 && small.bottom==21);
+    }
+
     float PointPathDistanceSquared(RouteVisualPath::Point p, const std::array<RouteVisualPath::Point,65>& curve)
     {
         float best=1.0e20f;
@@ -94,6 +162,7 @@ namespace
 /// </summary>
 int main()
 {
+    CheckWindowWorkAreaFit();
     using namespace RewardFieldLayout;
     for (const auto quad : {std::array<Point,4>{{{80,120},{1500,120},{1500,820},{80,820}}},
         std::array<Point,4>{{{200,180},{1400,120},{1500,800},{100,860}}}})

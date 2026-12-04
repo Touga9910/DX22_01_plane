@@ -1,9 +1,45 @@
 #include "../TableVisualMesh.h"
+#include "../TableVisualPlacement.h"
+#include "../json/json.hpp"
 #include <cassert>
 #include <iostream>
 #include <string>
+#include <filesystem>
+#include <fstream>
 
 using namespace TableVisualMesh;
+
+void CheckTablePlacement()
+{
+    using namespace DirectX::SimpleMath;
+    std::ifstream file(std::filesystem::u8path(__FILE__).parent_path().parent_path()/
+        "assets/data/player_status.json");
+    assert(file.is_open());
+    nlohmann::json data; file>>data;
+    assert(data["status"]["radius"].get<float>()==TableVisualPlacement::ReferenceBallRadius);
+    bool standardFound=false;
+    for(const auto& ball:data["balls"])
+        if(ball["id"]=="player_standard")
+        {
+            standardFound=true;
+            assert(ball["status"]["radius"].get<float>()==TableVisualPlacement::ReferenceBallRadius);
+        }
+    assert(standardFound);
+    const auto physical=Matrix::CreateTranslation(0,TableConfig::FIELD_HEIGHT,0);
+    const auto visual=TableVisualPlacement::World(physical);
+    for(const auto& vertex:BuildFrame())
+    {
+        const Vector3 point(vertex.position.x,vertex.position.y,vertex.position.z);
+        const auto before=Vector3::Transform(point,physical),after=Vector3::Transform(point,visual);
+        assert(before.x==after.x && before.z==after.z);
+        assert(std::abs(after.y-before.y-TableVisualPlacement::RenderOffsetY)<0.000001f);
+    }
+    const auto surface=Vector3::Transform(Vector3(0,0,0),visual);
+    assert(surface.y==TableVisualPlacement::FeltHeight);
+    assert(std::abs(surface.y+TableVisualPlacement::ReferenceBallRadius-
+        TableConfig::FIELD_HEIGHT)<0.000001f);
+    assert(physical.Translation().y==TableConfig::FIELD_HEIGHT);
+}
 
 /// <summary>
 /// 指定した盤面の座標を指定の高さより上で覆う三角形があるかを判定する。
@@ -50,6 +86,7 @@ void Check(const Mesh& mesh)
 /// </summary>
 int main(int argc, char** argv)
 {
+    CheckTablePlacement();
     static_assert(TableConfig::GetFieldWidth()==144 && TableConfig::GetFieldDepth()==72);
     static_assert(TableConfig::TABLE_OUTER_WIDTH==152 && TableConfig::TABLE_OUTER_DEPTH==80);
     const auto frame=BuildFrame(),felt=BuildFelt();

@@ -586,12 +586,24 @@ void BallRenderComponent::BindReflectionBuffer() const
     ID3D11DeviceContext* context = Renderer::GetDeviceContext();
     if (!context) return;
     const Vector3 eye = Camera::GetInstance().GetPosition();
+    float shininess = m_Shininess;
+    float environmentStrength = m_EnvironmentStrength;
+    if (m_UsesBilliardModel && m_BilliardNumber == 8)
+    {
+        // The black albedo needs a broader reflection, not a brighter diffuse
+        // color. Fade back to the common finish as the defeated ball turns gray.
+        const float aliveFinish = 1.0f - m_DefeatVisualProgress;
+        shininess *= 1.0f + (48.0f / 86.0f - 1.0f) * aliveFinish;
+        environmentStrength *= 1.0f + (0.30f / 0.18f - 1.0f) * aliveFinish;
+        shininess = std::clamp(shininess, 4.0f, 256.0f);
+        environmentStrength = std::clamp(environmentStrength, 0.0f, 1.0f);
+    }
     const ReflectionConstants constants{
         { eye.x, eye.y, eye.z, m_UsesBilliardModel ? 1.0f : 0.0f },
         {
             m_SpecularEnabled ? m_SpecularStrength : 0.0f,
-            m_Shininess,
-            m_EnvironmentEnabled ? m_EnvironmentStrength : 0.0f,
+            shininess,
+            m_EnvironmentEnabled ? environmentStrength : 0.0f,
             m_DefeatVisualProgress
         }
     };

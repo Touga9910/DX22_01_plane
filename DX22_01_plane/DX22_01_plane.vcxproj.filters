@@ -13,6 +13,9 @@
     <ClInclude Include="GoldUi.h">
       <Filter>ヘッダー ファイル</Filter>
     </ClInclude>
+    <ClInclude Include="RelicSymbolPresentation.h">
+      <Filter>ヘッダー ファイル\05_UI</Filter>
+    </ClInclude>
     <ClInclude Include="SettingsManager.h">
       <Filter>ヘッダー ファイル\00_Application\Setting</Filter>
     </ClInclude>
@@ -95,6 +98,9 @@
       <Filter>ヘッダー ファイル\00_Application\Utility</Filter>
     </ClInclude>
     <ClInclude Include="Application.h">
+      <Filter>ヘッダー ファイル\00_Application</Filter>
+    </ClInclude>
+    <ClInclude Include="WindowWorkAreaLayout.h">
       <Filter>ヘッダー ファイル\00_Application</Filter>
     </ClInclude>
     <ClInclude Include="ApplicationLifecycle.h">
@@ -236,6 +242,9 @@
       <Filter>ヘッダー ファイル\02_Gameplay\Stage</Filter>
     </ClInclude>
     <ClInclude Include="TableVisualMesh.h">
+      <Filter>ヘッダー ファイル\02_Gameplay\Stage</Filter>
+    </ClInclude>
+    <ClInclude Include="TableVisualPlacement.h">
       <Filter>ヘッダー ファイル\02_Gameplay\Stage</Filter>
     </ClInclude>
     <ClInclude Include="TableGeometry.h">
@@ -1488,6 +1497,9 @@
     <ClCompile Include="GameMcpJson.cpp">
       <Filter>ソース ファイル\08_Tools\MCP</Filter>
     </ClCompile>
+    <ClInclude Include="GameMcpAudioDiagnostics.h">
+      <Filter>ヘッダー ファイル\08_Tools\MCP</Filter>
+    </ClInclude>
     <ClInclude Include="GameMcpJson.h">
       <Filter>ヘッダー ファイル\08_Tools\MCP</Filter>
     </ClInclude>

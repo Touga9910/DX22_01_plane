@@ -544,6 +544,63 @@ def catalog_candidate(
     return catalog[0] if catalog else None
 
 
+def _known_terminal_event_money_is_unusable(state: dict[str, Any]) -> bool:
+    """Prove the remaining map is free preparation followed by Result exit.
+
+    Do not infer spending opportunities through missing nodes, cycles, shops,
+    ordinary rewards, or an event whose future choices have not been exposed.
+    """
+    graph = _as_dict(state.get("run_map"))
+    raw_nodes = graph.get("nodes")
+    if not isinstance(raw_nodes, list) or not raw_nodes:
+        return False
+    nodes: dict[int, dict[str, Any]] = {}
+    for node in raw_nodes:
+        if not isinstance(node, dict) or type(node.get("node_id")) is not int:
+            return False
+        key, children = node["node_id"], node.get("next_node_ids")
+        if key in nodes or not isinstance(children, list) or any(type(child) is not int for child in children):
+            return False
+        nodes[key] = node
+    active = graph.get("active_node_id")
+    if type(active) is not int or active not in nodes or nodes[active].get("destination") != "event":
+        return False
+    # Validate the complete published graph rather than treating a broken
+    # branch as an empty terminal path. Topological traversal also rejects cycles.
+    incoming = dict.fromkeys(nodes, 0)
+    for node in nodes.values():
+        for child in node["next_node_ids"]:
+            if child not in nodes:
+                return False
+            incoming[child] += 1
+    ordered = [key for key, count in incoming.items() if count == 0]
+    for key in ordered:
+        for child in nodes[key]["next_node_ids"]:
+            incoming[child] -= 1
+            if incoming[child] == 0:
+                ordered.append(child)
+    if len(ordered) != len(nodes):
+        return False
+    frontier, seen = list(nodes[active]["next_node_ids"]), set()
+    final_boss = False
+    while frontier:
+        key = frontier.pop()
+        if key in seen:
+            continue
+        seen.add(key)
+        node = nodes[key]
+        destination, children = node.get("destination"), node["next_node_ids"]
+        if destination == "final_boss":
+            if children:
+                return False
+            final_boss = True
+        elif destination == "boss_preparation" and children:
+            frontier.extend(children)
+        else:
+            return False
+    return final_boss
+
+
 def run_event_decision(
     state: dict[str, Any],
     profiles: dict[str, dict[str, Any]],
@@ -565,6 +622,7 @@ def run_event_decision(
     counts = Counter(str(ball.get("definition_id", "")) for ball in deck)
     upgrades = evaluate_upgrade_choices(state, profiles, build_id)["choices"]
     before_progress = build_progress_snapshot(state, profiles, build_id)
+    terminal_money_unusable = _known_terminal_event_money_is_unusable(state)
     candidates: list[dict[str, Any]] = []
     leave: dict[str, Any] | None = None
 
@@ -589,7 +647,8 @@ def run_event_decision(
             candidates.append({**base, "score": amount * (4 if hp * 100 <= max_hp * 60 else 2) - payment,
                                "reason": "recover_hp"})
         elif effect == "money":
-            candidates.append({**base, "score": int(choice.get("amount", 0)) - payment,
+            value = 0 if terminal_money_unusable else int(choice.get("amount", 0))
+            candidates.append({**base, "score": value - payment,
                                "reason": "safe_resource_trade"})
         elif effect == "upgrade":
             target = next((ball for ball in upgrades if int(ball.get("index", -1)) in targets), None)
@@ -644,7 +703,10 @@ def run_event_decision(
                     candidates.append({**base, "target_index": target_index, "score": score,
                                        "reason": "trade_improves_build_without_losing_completion"})
     useful = [candidate for candidate in candidates if float(candidate["score"]) > 0]
-    return max(useful, key=lambda candidate: float(candidate["score"])) if useful else leave
+    selected = max(useful, key=lambda candidate: float(candidate["score"])) if useful else leave
+    if selected is not None and terminal_money_unusable:
+        return {**selected, "money_value_scope": "known_terminal_no_future_spending"}
+    return selected
 
 
 def midboss_relic_candidate(

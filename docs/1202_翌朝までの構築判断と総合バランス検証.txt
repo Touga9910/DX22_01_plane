@@ -1,0 +1,755 @@
+作成日：2026年12月02日
+最終更新日：2026年12月03日
+終了目安：2026年12月03日07:00（日本時間）
+開始時：2026年12月02日22:23（日本時間）
+
+依頼の順序と目的
+1. ボール入手、敵の出現テーブルと進行度、MCPによる球ごとの狙いの理解を確認する。
+2. 軸の生成役・利用役・決着役を集める構築判断が、先のショップ・休憩・ボス・資金・生存を含め合理的か確認する。
+3. その後、UI視認性、SE、モデル、現実らしさとゲーム都合の物理の納得感を実機で確認する。
+4. 最後に通常ランを進め、得られた証拠に対応する総合調整と関連検証を行う。
+
+実装前の判断基準
+・見える変化：入手した軸の球を、役割と配置を読んで使い、必要なショップや休憩を経由して成立させる過程を追えるようにする。
+・強める柱：構築の選択、球・角度・威力・配置を読む狙い、一つのショットから広がる連鎖を優先する。
+・狙いの変化：生成役を集める段階、消費役を入れて発動を狙う段階、強化後の複数対象・壁・ポケットを使う段階が区別できるかを検証する。
+・危険：MCP方策の欠陥をゲームの弱さと混同しない。AIの勝率のみで面白さを断定せず、生成物など未確定の近似予測を確定撃破へ格上げしない。角度・威力不要の自動勝利へ寄せない。
+・成功条件：基準版を凍結し、同seed/buildの5軸各10有効ランを既定の比較枠とする。通常入手・通常配置と注入シナリオを分け、実機の取得・使用・生成・消費・戦果と判断理由を照合し、関連テストとビルドを通す。
+
+開始条件と保全
+・開始HEAD：44582b23041cb28b99843939638e1ae6fe4808ff、作業ツリーclean。
+・基準：B0020、管理47件、hash 1936ad740238123fb1f41cde9e3a2293fdef6bed070958d3a572ed4330b84649。
+・凍結原本：logs/day1202_overnight/baseline_B20/manifest.json。実行体、DLL、管理設定、C++/header、MCP Python/JSONの元/コピーSHA一致を確認済み。
+・ユーザーの保存ファイルと既存比較ログは保持する。検証ゲームは専用作業ディレクトリーとSessionで起動し、終了も所有プロセスだけを対象にする。
+・公開MCP接続は開始時に429を返したため、同じローカルMCP実装とゲームのfile bridgeを私有環境で使用する。
+・この資料へ各工程の観測、判断、修正、検証、未確認範囲を個別見出しで追記する。03日以降の更新では最終更新日を記載する。
+
+時間配分の目安
+・前半：MCPのルール整合・中長期構築判断・通常50ランの基準収集。
+・中盤：実機でUI/SE/モデル/物理の確認、観測した問題の限定修正。
+・後半：同条件のラン比較と実操作を続け、06:30以降は大きい仕様追加を避けて最終ビルド・保全・結果整理へ移る。
+・7:00を終了目安として、未完の比較や観測不足は完了扱いせず件数と制約を残す。
+
+MCP担当：役割と満充填評価の整合（実装前）
+・プレイヤーに見える変化：MCPの構築候補と球固有照準が、実際に資源を消費する球と生成する球、重量満充填の3対象、貫通満充填の5射出を区別して説明・比較する。
+・強める柱：生成役から利用役へつなぐ選択と、密集中心・保存射線・小分岐へ当てる狙いを支える。
+・取得前後・強化前後の狙い：貫通決着球の多体貫通強化とミニオン展開の資源利用を分け、満充填時にのみ増える範囲対象と左右分岐を評価へ反映する。
+・危険：未実装の物理巻込みや未知のミニオン着弾を確定撃破・確定被害阻止と呼ばず、灰球・防護0・範囲外で架空の戦果を与えない。凍結B20baselineと新MCP判断を混在させない。
+・成功条件と確認方法：既存Python回帰へ資源0/4/5、実損害0、3対象、15/痕3と痕不足、生成/利用の分類と未確定kill除外の具体例を追加し限定実行する。C++・数値設定・通常セーブ・収集原本を変更しない。
+
+MCP担当：第一段の実装と限定検証
+・貫通決着球は実際には貫通資源を消費しないため、BALL_ROLESをGeneratorのみへ訂正した。通常貫通球＋貫通決着球を所持してもミニオン消費役は未取得とし、その取得を不足役として評価する回帰を追加した。
+・axis_ability_rules.pyへ重量有効消費/2〜3対象と、貫通有効消費/射出位置・方向・攻撃・半径の純粋定義を置いた。重量は5の有効消費のみ3対象、0消費/0ボーナスは有効決着と数えない。範囲実損害が全件0なら消費見込みも0とする。
+・ミニオンは9〜14で従来の最大3体、15消費＋痕3本で最大5体（最新痕から左右12度、攻撃1、半径0.6の小分岐）を見込む。射線の灰球・壁・先行ポケットを障害として扱い、同じ低HP敵へ複数射線が向く場合も合計見込みをそのHPで抑える。射出数と有効命中数は別の欄にする。
+・現在公開された防護共鳴の軽減を衝突/範囲の実損害計算へ反映し、防護で0の敵を架空撃破しない。防護源の後続移動による再計算までは行わないため、その部分は現在値を使う保守的近似である。
+・範囲命中の外向き押し出しはPythonのcoupled worldへまだ実装していない。area_motion_approximationを明示し、静止した盤面の初期直接/範囲命中以外のポケット・二次衝突を確定被害阻止へ使わない。未知のミニオン着弾も従来どおり確定撃破へ数えない。
+・実貫通した接触IDを追跡し、回数を使い切った後の通常接触を資源生成から外した。生成は強化の1+eventStackGenerationBonusを使い、貫通決着球の追加ダメージは今回の貫通を含むユニーク数で計算する。+2/貫通2回/通常接触1回で生成6、初回3/次回5ダメージとなる回帰を確認した。
+・FastMCP get_game_stateのmcp_control.policy_identityへ、server作成時の実moduleパス/source SHA/ロード済み関数code SHA/MODEL_VERSION/build_profiles.json SHAを保存し、以後のファイル変更で実行中方策の識別を更新しない。MODEL_VERSIONはbuild_tactics_v24_full_axis_activation。凍結baselineと既存workerは変更していない。
+・関連5module（test_launch_prediction_revision/test_build_decision/test_ball_aim_guidance/test_build_shot_evaluator/test_shot_planner）87件成功、ログlogs/day1202_overnight/mcp_axis_alignment/targeted_suite.log。最終の実貫通生成・今回接触ボーナス修正後は関連2module44件を再実行し成功、generation_final.logへ保存した。非同期FastMCPがsandbox内で停止したため、自分の2 test sessionだけ終了して通常権限環境で実行した。ゲームや収集process操作は行っていない。
+
+MCP担当：限界効用と中長期予算（実装前）
+・プレイヤーに見える変化：強化候補は現在の球の強さではなく次段階で増える能力を比較し、機能する生成役と利用役が揃った状態と全指定球の収集完了を別々に示す。
+・強める柱：生成役の代替を認める構築選択と、ショップで不要球を削除するか先の利用役へ所持金を残すかという選択を支える。
+・取得前後・強化前後の狙い：貫通決着球の攻撃・多体貫通・生成強化が実際に増える段階を優先でき、既に痕生成とミニオン利用が揃えば通常貫通球の未取得だけで未成立と誤認しない。
+・危険：特定軸を無条件に選ばせず、未知のショップ在庫を既知と扱わず、最低デッキ・残存攻撃力・現在の回復/生存判断を保つ。削除のために将来の不足役取得費まで使い切らない。
+・成功条件と確認方法：同じ保存stateでP0/P1/P2を比較し、PF+1→+2の限界効用、通常貫通の代替、資源だけで痕を作れない支援、除去後の将来購入予算、休憩の排他的な回復/強化選択を既存Python回帰で確認する。元stateと各凍結方策、C++/ゲーム数値/通常セーブは変更しない。
+
+MCP接触予測の静的形状再利用（実装前）
+・プレイヤーに見える変化：同じ候補・誤差標本・接触予測を保ちながらMCPのショット判断待ち時間を短くする。
+・強める柱：物理と候補の品質を落とさず、球選択と狙いを比較する待ち時間を減らす。
+・取得前後・強化前後の狙い：変えるのは繰り返し計算の実行方法だけで、球ごとの資源・範囲・軌道や候補の評価結果は変えない。
+・危険：float32丸め、壁端・slop、接触・同時衝突の順序、tick/候補/標本/反復上限を変えず、動的な位置・速度を誤って静的計算へ混ぜない。
+・成功条件と確認方法：変更前coupled_chain/launch_physicsをSHA保全し、既存物理回帰と複数の実snapshotで全projectionの型・数値・イベント順を厳密比較する。cProfileと無profileの時間を別に記録し、凍結baselinepolicyとC++/ゲーム状態には触れない。
+
+ボール供給の改善案（実装前）
+・読取根拠：クリア報酬は全18種から3枠を独立同率で抽選し、ショップは3種重複なし。特定1種が3回の報酬までに提示される確率は約40%に留まり、入手・資金・使用機会はさらに別条件である。既存の通常4戦でも重量/貫通の蓄積を作れたが、消費型決着役を得られなかった。
+・見える変化：初期デッキから球を追加・強化して構築を選んだ後、候補3枠のうち1枠に、現在途切れている生成→決着の流れを補う球が現れるようにする。
+・強める柱：選択した軸を自分の入手・強化で成立へ近づけ、取得後に範囲・痕・壁・印を狙う選択と連鎖へ繋ぐ。
+・狙いの変化：生成役のみなら決着役、決着役のみなら独立した生成役を提示候補へ補う。所持だけで資源や命中を与えず、実際の蓄積・使用には同じ物理ショットを要求する。
+・危険：AIのbuild_profileを参照して有利な球を与えない。初期13球のままでは従来抽選を維持し、既存候補で不足を補える場合や対応球が未解放なら余分な置換をしない。複数軸を選んだ場合も一軸へ強制固定しない。
+・成功条件：通常の価格・候補数・未解放制約を維持し、実PlayerDeckで初期抽選一致、生成/決着の両方向、所持代替生成役、機能成立後の従来抽選、ショップ重複なし、seed再現とsave再開を検証する。実ランの提示→購入→使用まで追い、旧版の収集と分けて登録する。
+・構築を示す条件は、初期デッキより増えた定義の球、または初期段階を超える強化がある軸とする。序盤から自動的に初期Heavyへ固定しない。
+・この段階では敵HPや敵出現テーブルの数値を変えない。供給改善後の成長と既存テーブルの関係を観測してから、追加変更の要否を判断する。
+
+MCP接触予測の静的形状再利用（実装・検証結果）
+・主負荷はcoupled_chain.pyからfrom_launch時に委譲するlaunch_physics.pyにあったため、親担当の所有拡大GO後に同ファイルだけを変更した。coupled_chain.py自体、evaluator/構築方策/route/C++は本担当で変更しない。両原本はlogs/day1202_overnight/performance/optimization_beforeへSHA凍結した。
+・各project_launch内で壁端点のbbox、edge、長さ、TOI用tangentとenvironment用inwardを事前計算する。TOIのfloat reciprocal/multiplyとenvironment Normalizeのdivisionは異なる丸め経路として別に保持し、演算をまとめ直さない。2軸any(generator)は元と同じ短絡順の明示比較へ置換し、同body/remaining区間のsweep終点だけを壁間で共有した。壁補正後のbody位置、slop、端点、接触順、同時衝突の優先、tick/候補/標本/反復上限は変えていない。
+・既存test_launch_prediction_revisionへ端点の接線接触、端点外、壁の重なりslop内の接近/離脱、零長壁の9境界を追加。既存launch_prediction/automated_launch/coupled_chainの3module計37testが成功した。保存済みnative Heavyの2壁反射位置/速度と13回の敵同士接触の既存回帰も含む。ログはoptimization_validation/physics_regressions.log。
+・複数実snapshotを固定し、凍結B20 evaluatorと呼出側を共通のままlaunch関数だけを前後で差し替えた。通常戦のintermediate＋standard全204世界、実controlled Heavy開始盤面の3提示球×6敵×3威力（54照準照会）と保存native Heavy入力から発生した28世界、計232projectionと全スコア出力が完全一致した。通常盤面とcontrolled診断は区別し、空のtitle/報酬snapshotは正の検証件数へ含めない。
+・比較はdict/list/tuple/int/float/bool/str/Noneを再帰的な型タグで区別し、float.hexで符号付き0まで保持、配列とイベント順を維持した全内容のbyte一致で行った。物理elapsed、反復数、座標、速度、接触、pocket、壁反射、HP由来callbackも比較対象から除外していない。
+・同じ通常戦1stateで無profileを3回ずつ測り、前8.178/7.966/8.315秒（中央値8.178）から後4.087/3.987/3.788秒（中央値3.987）へ約2.05倍となった。cProfileは22.748→12.226秒、calls48,844,167→26,116,993。時間はプロファイラ/マシン競合の影響を受けるため、通常1run全体や後半の大盤面への保証としない。新しい入手・route評価の変更とも混ぜない。
+・前後の全projection、全評価、profile、無profile時間と集約はlogs/day1202_overnight/performance/optimization_validation/comparison.jsonへ保存。凍結baseline_B20/mcp_policyの89ファイルは前後SHA不変を確認した。launch最終SHAはb559bc4ecd7ed3723fdec31fa1dfadc79d0eaefb2245691b5d2f48a01cdbad65。担当差分のgit diff --check成功。ゲーム起動・元セーブ操作は行っていない。
+・破棄するストレス標本のprediction_input deepcopy遅延は呼出側evaluatorの所有と独立しているため、今回は提案に留めた。
+
+MCP担当：第二段の実装と検証
+・build_strategy_v2_functional_marginal_budgetを追加。従来のbuild_complete/completion_rate/個別IDの未取得一覧は保持し、functional_completion/functional_missing_roles/functional_requirementsを別に公開する。これは所持する生成・利用役の能力を表し、現在盤面での発動保証ではない。
+・貫通は通常/屈折/貫通決着/ミニオンのいずれかが痕を生成し、ミニオンが消費できれば機能上は成立とする。始点復帰などの支援から数値資源だけ得る場合は、痕生成役を満たしたことにしない。重量・反射・錨も生成役と利用役の代替群で評価し、補助消費と決着を区別したConsumer欄を追加した。
+・取得済みの球を強化する際に、新しい生成球の重複ペナルティや未取得役の加点を繰り返さない。next_upgradeと現statusの差分から攻撃、多体貫通、生成量、保持率、盾、範囲/閾値などを比較する。能力差分の比重はMCPの判断近似であり、実ダメージ予測や将来勝利の確定値ではない。次段階データがない旧snapshotには明示した互換fallbackを使う。
+・報酬の強化候補を支払える球へ絞っても、所持デッキ全体を構築評価から消さない。候補の価格差も含めて比較する。休憩所とルート評価は同じ能力差分を参照し、閾値5→4の改善を悪化と誤認しない。
+・到達可能な次のショップが3ノード以内にあり、まだ不足する役がある場合は、未知の在庫を確約せず1商品分20 Moneyを残す。不要球削除、任意球・非中核レリック購入、支払い強化はこの予算を使い切らない。今見えている必要役は削除より優先し、現在の中核レリックや危険HPの判断には例外を残す。初期13枚や必要役の追加を止めるC++のデッキ上限変更ではなく、MCPの任意追加/削除・予算判断である。
+・適応評価で明示profileがない場合、ショップだけstandardへ戻って構築の最後の生成/利用役を削除しないよう、同じ現在仮説を使う。レリック候補の実価格を評価結果へ保持し、ショップ予算で0 Moneyと誤読しない。
+・aim_guidanceでは従来の資源存在availableを残し、requires_resource/resource_requirement_met/有効消費/射出数/範囲条件を満たす敵IDを別に示す。痕なしの貫通15、反射5の連続跳弾、プレイヤー錨のみで敵印0の回収を準備完了と呼ばない。機能上の構築成立と今の発動条件を区別する。
+・関連9moduleの統合110件が成功（FastMCP非同期を含むため通常権限環境）、logs/day1202_overnight/mcp_build_planning/integration_suite.log。最後の適応ショップ修正後は関連pure4module53件を実行して全成功、targeted_build_route_final.logへ保存した。C++や数値設定、ゲーム起動・停止・通常セーブ・旧収集workerは変更していない。
+・既存audit_real_state_decisions.pyを同じ4原本へ適用し、real_state_decisions_P2_final.jsonへ5方針と適応評価を保存した。第一報酬の貫通決着球取得は維持。第二報酬はHeavy+0(instance3)強化から貫通決着球+1→+2(instance14)へ変化した。旧chosen_build_id=standardは球種名ではなく親和性の表示であり、旧原本の球はHeavyである。
+・実ショップ原本のオフライン判断追跡はMoney80/16枚→Standard削除で65/15枚→削除で50/14枚→既知レリック20購入で30/14枚→終了。次の未知Consumer購入用20を残す。記録はmcp_build_planning/shop_budget_actual_P2.jsonで、ゲームへ支払いコマンドを送った結果とは区別する。
+・休憩HP29原本では従来の回復から貫通決着球の無料強化へ変化した。予備HPは20、現在HP29、回復価値30に対して実能力差分に基づく強化価値48.94。危険HP/予備HP不足の回復優先回帰は維持したが、このHP29で強化を取る判断の人間的な妥当性は実プレイ比較で確認する。根拠のない一律回復固定や常時強化にはしていない。
+
+MCP担当：カテゴリ共通生成と準備の区別（第二段最終補足）
+・親担当の追加精査を受け、独立した準備球の未所持を基本機能の未成立と呼ばないよう補正した。全Heavyは移動距離生成、全Bounceは最低1の共通反射生成、全Anchorは最初の有効接触で最低1印、Minionも自球の貫通生成を持つ。BALL_ROLESのgeneratesと基本functional_requirementsへこの実装を反映した。
+・Heavy衝撃/連続跳弾/錨回収/Minionだけの所持でも基本の生成・利用は成立し得る。一方、独立して消費せず準備するSetupGeneratorの所持、現在のfinisher_resource_ready/overcharge_resource_readyを別に公開した。準備球不足はsetup_generator_neededとし、「資源生成0」とは書かない。
+・錨回収球単独は、消費後の共通1印を次の接触で単体回収できる。しかし同じ対象で毎回回収して1印へ戻すだけでは範囲5印へ貯めにくい。独立付与役・伝播による準備を狙う説明と、基本成立true/準備不足true/印1で単体資源条件true・範囲false/印5で範囲資源条件trueの回帰を追加した。
+・準備役の不足は別の取得価値と予算へ反映し、必要な準備役は任意追加のデッキ目標8を超えても取得できる。PF＋Minion等で既に独立痕生成と利用が揃う場合は、通常貫通球を追加必須に戻さない。資源条件のreadyは配置・実損害・未来の提示順まで保証する値ではない。
+・最終の関連9module113件がすべて成功。ログはlogs/day1202_overnight/mcp_build_planning/integration_final_common_generation.log。同一の4実原本の最終再評価をreal_state_decisions_P2_common_generation.jsonへ保存した。旧P0/P1と中間P2診断は保持し、通常ラン/勝率比較とは区別する。
+
+ボール供給の実装・独立レビュー・限定検証
+・PlayerDeck::RollBuildContinuationOffersを報酬とショップで共有する。元の抽選を先に行い、初期デッキより追加または強化した軸に独立準備役/資源決着役の不足があれば、未解放を除くカタログ内から最大最後の1枠を補う。初期Heavy1だけでは軸を固定しない。前2枠と、既に補完候補を含むときの抽選結果/乱数状態を保持する。ショップは重複を作らない。
+・カテゴリ共通最低生成を否定する処理ではない。Minion/連続跳弾/錨回収単独でも最低生成と利用は機能するが、消費せず先に充填する独立準備役を別に扱う。反射準備球もこの独立準備役に含む。
+・価格、報酬回数、初期デッキ、敵HP/数、発動威力は変更しない。購入可能な選択肢を補う変更であり、自動取得は行わない。完成後は従来の抽選へ戻る。
+・native test_turn_hand_rulesの実カタログ境界検証はR3まで成功。初期乱数維持80seed×報酬/店、5種類の準備→決着、既存Heavy強化、決着→準備、完成後停止、未解放、店重複、snapshot乱数再生を含む。ログはlogs/native_tests/OvernightContinuationR3。
+・独立レビューで反射準備球の分類漏れと、ショップ復帰時に見えない一時抽選を供給ログへ記録する点を修正した。保存offer/RNG復元は従来処理を維持し、復元中の一時rollだけをログへ加えない。
+・B0021は供給補助の登録候補、実行前レビューで診断修正を分けB0022へ登録。実プレイへ使用する最初の版はB0022。管理対象へ供給4ファイルを追加し計51件、hash 29c5ced54eb5ed9a08eedb31cf8966fbf36225abaead3b822873ac074edf11cf。
+・P2最終方策91ファイルをpolicy_P2_planning_optimizedへ凍結。B20旧方策の途中差替えは行わず、A=B20旧方策、B=B20/P2、C=B22/P2の共通完走seed/buildのみを別々に比較する。目標は各軸10有効を維持し、期限で不足した分を有効ランへ数えない。
+
+追加精査：購入した準備球を残したデッキ圧縮
+・プレイヤーに見える変化：同じ球の初期個体を削除して購入個体だけ残した後も、選んだ軸の継続候補が失われない。
+・強める柱：不要球を削る選択と、残す軸から決着役を探す選択の整合を保つ。
+・取得前後の狙い：購入したHeavyを残してデッキを圧縮しても、資源を使うChainImpactを探す方針を維持する。
+・危険：初期のHeavyだけで強制的に軸を決めない。履歴のない新規永続フラグは追加せず、既存の初期個体ID/定義と実所有個体を照合する。
+・成功条件と確認方法：初期Heavyと購入Heavyのうち初期個体を削除し、残数が初期と同じ1でも継続候補が出ることをnative回帰とsnapshot再生で確認する。
+・B22も未実行候補として保全し、上記追加修正を登録してから実機検証版を決める。A/B/C計画の方策は、独立レビューで見つかった消費後の貫通再生成・予約反射bonus・任意報酬支出を直すP3凍結後へ更新する。既存P2凍結は削除しない。
+
+MCP担当：P3 校正条件・将来予算・資源順序（実装前）
+・プレイヤーに見える変化：休憩/経路応答に参考統計の版・昇天・モードと現在条件の不一致を示し、任意の報酬追加で必要役の予算を割らず、消費後の再生成と反射準備による発動/停止を実ルールの順番で説明する。
+・強める柱：参考値の適用範囲を理解した回復/強化・購入の選択と、準備した資源を壁反射/貫通へつなぐ狙いを支える。
+・取得・強化前後の狙い：Minionの開始時消費後に自球が資源を作り直す価値と、反射予約を使って6へ届かせる経路を、次の手番と同じ資源へ二重加点せず読む。
+・危険：校正不一致を推測倍率で補正せず、回復量や安全閾値・ゲーム物理は変えない。未知の着弾/二次衝突は確定撃破にせず、必要な基本役/独立準備役の取得は将来予算フィルタで阻まない。
+・成功条件と確認方法：昇天0/B14/fixed/legacy校正と昇天4の不一致、任意Standard25購入と将来20留保、15消費後の1/2/3再生成、共有4+反射予約1→壁6→接触消費6→自球停止を既存Python回帰で確認し、P2凍結と進行中workerへ変更を混ぜない。
+
+供給版の最終登録
+・追加の購入個体保持修正はB0023へ登録した。管理51件、hash 765e5ce29dcefaae7064052e5cb5deec0be3aa3fbf5bb61e9f9f32b599ff63a7。B21/B22はいずれも実行前の候補で、通常ラン比較のC条件にはB23以降の確定入力を使用する。
+・native R4は全成功、購入Heavyだけを残した後の継続候補と既存save形式のID/RNG復元を確認した。独立読取レビューも指摘なし。R3の元抽選/役割/解放制約/店重複回帰も同じtestへ含む。
+・第1段の独立方策レビューはMinion消費後の自球再生成、反射準備bonus、壁生成で発動したRicochet自球停止の3件を検出した。未知Minion着弾の確定kill算入は無かった。P2は保持し、これらを直すP3で実際の比較を進める。
+
+MCP担当：P3 校正条件の明示
+・参考元はC++プロジェクト側logs/balance/1121_mcp_policy_after/analysis.jsonと全50件のsource_log原本を照合した。全件B0014、昇天0、固定validation、normal難度（敵HP1.0/攻撃加算0）、legacy/encounter、MCP intermediate、1001〜1010×5軸だった。
+・recovery_risk_reference.jsonへこの母集団metadataを追記し、recovery_reserve/health_projection/rest/routeにcalibrationを公開した。現在条件・確認できた不一致・未公開の現在項目・参考seedの再利用・in-sample注記を区別し、条件一致でも現在の生存確率が校正済みとは呼ばない。回復量・必要HP・倍率・リスク計算は変更していない。
+・実HP29原本のP3応答は昇天0→4のmismatchを明示し、必要HP20と無料強化の選択は維持する。raw MCPにない現在のbalance_version/controller_type/player_levelはunknownとする。B20等をローカルファイルや実行名から推定注入しない。既存audit runnerによる同4原本の再評価はreal_state_decisions_P3.jsonへ保存した。
+
+MCP担当：P3 任意報酬の予算
+・P2は支払強化・shop任意購入へ予算を適用する一方、クリア報酬の任意新球には漏れていた。6枚/30 Money/次Shop/利用役不足の入力で、任意Standard25購入をscore74.317で推奨し、reserve20の表示と矛盾して残金5になる構成反例を確認した。
+・この入力は現authoringの球データを使う関数入力反例であり、progress5でそのデッキと所持金に至る支出/収入履歴までは立証していない。「実到達可能」または実測ランの反例とは呼ばない。元fixtureのscopeもその旨へ訂正した。
+・任意新球はmoney-price>=reserveを満たす候補だけ評価する。必要な基本役と独立準備役は許し、実際の価格・affordable・所持金条件は引き続き守る。同じ反例のP3はextra_moneyを選ぶ。before/afterはmcp_policy_P3/reserve_counterexample_after.json、必要Minion/Anchor準備役は同じ30 Moneyから25購入を許す回帰で確認した。
+
+MCP担当：P3 資源順序と自球停止
+・Minionは発射前15の残量から生成空きを計算していたため、開始時15消費後の自球貫通を生成0としていた。開始消費後の残量から生成上限を計算し、1有効貫通で未強化/+1/+2の生成1/2/3、最終残量1/2/3を確認した。痕0なら消費0・満蓄積15のままであり、架空に空きを作らない。
+・純粋reflection_contact_resourcesでBeginShotの予約引継ぎ→最初の壁で消費/カテゴリ共通生成/予約加算→最初の敵接触でPinball消費を共有する。共有4+予約1は壁で6、共有5+予約0は壁で6となり、両方が接触で6消費して自球停止する。前ショットのactive予約とpendingを二重加算しない。
+・発動と停止を同じ遷移から読むため、発動したのに自球の残余0.6命中を加点する経路を除いた。実bank geometryで両条件の自球停止位置が最初の接触点になりfollowup_hits0、共有4/予約0の未発動対照では残余命中1となることを確認した。後続の任意壁反射やPinball巻込みは引き続き近似であり確定撃破と混同しない。
+・MODEL_VERSIONはbuild_tactics_v25_resource_order、構築側はbuild_strategy_v3_calibration_and_reserved_rewardsへ更新した。runtime policy_identityはsource/loaded-code SHAに加え、build/player profilesとrecovery reference JSONのSHAもserver作成時に固定する。
+・最終のFastMCP/予算/ルート/盾/照準/資源を含む14module163件が成功（25.439秒、exit0）、logs/day1202_overnight/mcp_policy_P3/integration_suite.log。先行pure80件と追加bank geometry1件も成功。P2凍結・稼働中before worker、C++・ゲーム数値・通常セーブは変更していない。
+
+新規before原本の休憩判断（読取）
+・Anchor seed1001の最初の正常受理record（b20_before_normal50/batches/anchor/all_runs.jsonl先頭）を独立確認。progress14のHP50では回復0で無料強化、progress15のHP44では回復6/value12に対して無料強化value31.309を選ぶ。後者は次のfinal_bossの旧p90=9+HP余裕6を使い、下限20に対してHP44を保っている。
+・この1ランは昇天0/legacy/encounterで7戦38shot、最終HP43で完走。最終ボスの記録被ダメージは2。現時点でこの休憩選択が過小な安全余裕のため失敗した証拠はなく、昇天4/HP29や他seedの安全性へ一般化しない。校正更新や閾値の推測変更には使っていない。
+
+MCP担当：B23私有制御試験2枝（実行前）
+・プレイヤーに見える変化：本番挙動は変えず、既存実機原本がないMinion消費後の自球再生成と反射予約による発動/停止を、独立した実機原本で確認する。
+・強める柱：資源を消費してから作り直す連鎖と、反射予約を壁経由の決着へつなぐ狙いを、読み取り予測の説明と一致させる。
+・取得・強化前後の狙い：Pierce+2の自然5回生成から15/痕3を用意し、Minion0で消費15/自己生成1を確認する。反射3→4＋予約1→壁6→接触消費6を同Sessionで観測する。
+・危険：高HP/高質量/攻撃0/5枚デッキ/私有CushionCharge生成3・上限1は診断用の人工条件であり、通常供給や難度・50ラン比較へ混ぜない。通常save、authoring本体、凍結P3を変更しない。
+・成功条件と確認方法：私有hidden Session1本だけをfile bridgeで操作し、before/afterとnative event・Moving中状態・本体actual exportを保存する。元save全SHAを照合し、所有確認付きtagged WM_QUITで正常cleanupする。保存済みexpected/actualは最終world snapshotなので、即時停止はMoving中のpinball対象と自球速度も併せて検証する。
+
+通常実機：B23/P3の独立手動判断ラン開始
+・私有folderはvisible_B23_P3_run3、MCP port8920、モデルv25/strategyv3。policy SHA 5b9e5627647af82b4f0d1b5edfa1dc1fbf902a7932b3554f8a6e267cdaf61528を実応答で確認した。Debug exeはbaseline_B23固定。seed1001、normal_play_1112、legacy、intermediate、Pierce方針、実際の昇天0。通常初期13枚、配置/資源/難度の上書きなし。rootが盤面と推奨を読んでMCP操作を送るもので、50ランcollectorの有効件数へは混ぜない。
+・run1は外部Python loop設定enabledをゲーム自動化flagと誤認した準備チェックで停止。auto_balance_loopはC++から参照されず、game_autoplay/validation falseを維持するチェックへ修正。run2はsandbox内FastMCP起動停止で未プレイ、所有gameはtagged WM_QUIT/exit0・元save不変で終了。run3はsandbox外で専用MCPが数秒で起動した。失敗folderを削除・再利用しない。
+・第1戦normal_002は6shot/6体撃破、HP50→49。初手の側面当てから1体ポケット＋別敵へ連鎖、以後の防御球で実際に2回のshield cue/ブロックを確認した。撃破を伴うbankも実行。未確定の全軌跡一致や人間の手入力とは呼ばない。
+・最初の報酬は元抽選のPF/CollisionBoost/Heavy。MCPはPFを25で購入（85→60）、次段能力差分でPF+1を15で強化（60→45）。次shopのConsumer購入予算20を明示し、実残金/instance14/+1も一致した。
+・現時点の実音声診断はdevice=true/asset15/missing0/backend_error0。衝突速度による音量差が実装されている一方、SEの聴感は未評価。rootがUIで観察した1600x900 windowの下部カード/フッターがタスクバーに隠れる点は後段の修正候補とする。
+
+通常実機：取得後の貫通照準確認
+・第2戦の第3shotでPF+1が提示された。生存3体のうち右側の2体が射線上に並び、MCPはPFを11.79点、Standard/Guardの最善を11.0635点としてPF/手前enemy:4/直射/power3を推奨した（battle2_eval3_pf）。
+・推奨の予測は実ダメージ6、生成4。実機b2_shot3_pf後は自球貫通2命中/実HPdamage6/calculated7/overkill1、生成4/最終4/痕2で、敵2体を撃破した。将来の未知Minion着弾や勝利の確定へは一般化しない。
+
+MCP担当：B23私有制御試験2枝の実機結果（12/2 23:55）
+・fresh原本は logs/day1202_overnight/p3_resource_order_fixture2。B23 Debug固定exe SHA834cf02b...2567、凍結P3のloaded v25関数を同beforeへ適用した。通常供給とは異なるHP500/敵HP1000/敵質量100/5枚固定デッキ/空break_balls/CushionCharge生成3はmanifestへ明記し、通常50ランや難度評価へ混ぜない。attack0を設定・MCPでも0と読めたが、敵phaseごとに1HP減少（500→491）を実測したため「無攻撃条件が成立した」とは扱わずmanifest.observed_conditionsへ訂正した。
+・Pierce+2を5回自然に通して3→6→9→12→15/痕3を準備。第6shotはMinion0を安全bank/power8で発射し、native run_20261202_235503_918.jsonでbefore15/consume15/generated1/after1、minions_generated5を確認した。同beforeのP3見込みも15消費/1生成/最終1/射出5。C++expected/actualは自球・敵の全body値と共通出力が厳密一致した。予測に残る停止済み小球5つは本体で破棄されており、この明示した寿命差だけを除いて比較した（verification.json）。
+・反射は第7shotで共有3、第8shotで共有4/pending_setup_bonus1を自然準備。第9shotのnative eventは壁で2生成（共通1＋予約1）、4→6、pinball_activation_attempted consumed6/activated true、残0。Moving中のpinball対象あり3frameを保存し、全て自球velocity=(0,0,0)だった。同beforeのP3もgenerated2/activation1/consume6/final0と一致した。
+・反射C++exportは自球/敵の全body値・接触数・資源値が厳密一致した。一方cushionsのpinball target/count/stageは、予測が最後の物理状態を残し、実測exportがGameShotEnd.cpp:91のEndPlayerShotで消去後に:110で再保存するため差がある。全snapshot完全一致とは呼ばず、verification.jsonへ差をそのまま保存した。
+・初回の直射power4.2は自球が敵到達前に逆走し、自己接触0/消費15/射出5/再生成0となった。失敗原本 p3_resource_order_fixture を削除せず保持した。C++exportは実際と一致し、P3はspawned_actor_approximation=trueのまま自己生成1を見込んでいたので、射出小球の物理相互作用を省く近似の具体的限界である。P3:1252でreliable_damageとcontrolledを消去しており、robust_primary_contact=trueでも確定撃破/確定攻撃阻止には算入しない。推定damage/resourceとsoftなchain推定まで正確と一般化しない。
+・2本は同時起動せず、所有PID11784/31608のtagged WM_QUITが各exit0。元saves全ファイルSHAと凍結P3全py/json SHAは各前後一致。manifest・request_events・native・before/after・C++exports・moving framesを保存した。authoring本体、通常セーブ、P3、既存cohortには変更/入力していない。追加のゲーム起動は終了した。
+
+最終更新日：2026年12月03日
+通常実機：構築成立と初ショップ・保存復帰
+・第2戦は4shot、累計2実戦10shotでHP49。報酬のRefractivePierce/Anchor/Minionから不足ConsumerであるMinionを25で取得（80→55）。次段の能力差分ではPF+2を47.827、Minion+1を17.945としてPF強化を30で選び、実PF+2/Minion+0・Money25になった。
+・PF＋Minionでfunctional_completion=true/setup_generator_needed=falseになった。旧missing_core_partsにはレシピ参照のRegularPierceが残るが、実際の購入/強化判断は機能役割を優先し、通常Pierce追加を必須にしなかった。
+・次のBattle/Shop分岐では統合価値でShopを選択。既知価格20のBankShotレリックを買い、無関係球や削除へ使い切る前に所有へ加えた（25→5）。在庫球はRicochet/Lightweight/PFで重複なし。実機はMFを第2報酬で取得できたが、最終的な供給差の比較はcollector C条件で分離して行う。
+・実UIでSave→Title→Continue→Saveを操作し、shop_reload_verification.jsonへ検証した。HP49/Money5、deck payload、deck RNG、全random、球3枠/レリック3枠のすべてが保存前後で一致した。私有saveだけを扱い、元saveを上書きしていない。
+・第2段UI/SEへ移行。作業領域内のwindow fitting、買えない価格の視認性、Break/minion影漏れ、発射/ポケットSEを対象とし、物理/数値/P4と凍結コホートは変更しない。球高さの修正は斜め画面で観察してから判断する。
+
+SE担当：発射打音と敵ポケット落下音（実装前、12/3）
+・プレイヤーに見える変化：発射時には実際のlaunch speedに応じた軽い打音を、受理済みの生存敵ポケット処理には短い落下音を鳴らし、発射・球同士の衝突・落下を聞き分けられるようにする。
+・強める柱：狙いと連鎖を強め、威力を決めて球を放った入力と、敵をポケットへ運んだ結果を音でつなぐ。
+・何を狙うかの差：球や成長の数値・物理条件は変えず、弱打と強打、通常衝突撃破とポケット決着を区別して、既存の威力/角度/ポケットを選ぶ判断の結果を伝える。
+・危険：効果音を足すだけで結果を過大に感じさせたり、多重撃破音やスクラッチ被弾音を重ねて連鎖の情報を潰す危険があるため、敵撃破はtargetKey単位で一音へ抑え、自球落下は既存被弾/盾音を使い、既存のミュート/16voice/priority/cooldownを維持する。
+・成功条件と確認方法：既存CC0 clackの出典/元PCM SHA/加工法を専用manifestへ残し、限定native音声テストで発射強度・敵ポケット・重複撃破/自球落下非追加・音量0・16voiceを検証し、PCMテストで再生成一致/形式/頭切れと余白を確認する。本体buildと実機診断はroot、聴感は未確認として分ける。
+・読取根拠：既存source/billiard_ball_clack_539854.wavはZa-Games、CC0、HQ MP3 preview由来PCM、SHA e2e14a8910278f3559d5f0a86d8e098fb8d7c4f78bc7221e9e93d2beaa9064e7（既存manifest記載）。ShotFiredは現在resetのみ、actual speedはGameShotStart.cppの発行直前にShotRelicRules.launchPowerへ保存済み。通常敵の新規ポケット撃破/ボス生存復帰だけがPocketFeedbackを発行し、灰球の除去は発行しない。自球はPlayerDamage/Shield吸収とは別にPocketFeedbackも発行するため追加の落下音を鳴らさない。
+・実装前方針補足：root確認によりPocketDropは敵/自球Scratch/自球Controlすべての実PocketFeedbackへ接続する。自球はshot内の専用重複判定、敵撃破は既存targetKey判定を共有する。自球の物理落下音と敵攻撃の被弾/盾音は役割を分け、Pocketから被弾音を追加要求しない（現行OnPlayerImpactはenemyAttackImpact hookのみ）。Minion独自の消滅音には拡張しない。CueはShotPowerRules.Minimum=1/Maximum=8を正規化して使用し、実範囲の弱/中/強と音量差を純粋回帰で確認する。
+
+最終更新日：2026年12月03日
+第2段UI担当：ウィンドウの作業領域・購入不足表示・補助球の影（実装前）
+・プレイヤーに見える変化：起動/解像度変更後のカード下端をタスクバー外へ収め、ショップで所持金不足を価格と短い表示から読み、Break/Minionにも可視中の影を付ける。
+・強める柱：画面端の入力不能を除いて選択を守り、購入前の判断と、補助球を使う狙い/連鎖の空間把握を助ける。
+・取得/強化前後の狙い：球の数値や購入条件を変えず、買える候補とまだ足りない候補を区別して計画できるようにする。
+・危険：グローバルDPI awarenessやUI/aim座標・設定要求値は変更せず、作業領域の物理座標を対象HWNDの論理座標へ一度だけ変換する。価格不足でも詳細/確認を開ける操作を残し、退避・使用済・破棄待ち球の影や球高さ変更は入れない。
+・成功条件と確認方法：100/125/150%相当の同一座標系・負のmonitor原点・装飾込みfitを純粋geometryで確認し、実BIZ18のshop不足表示と詳細閲覧を既存native UI testで確認する。本体build/起動/実画面はrootが担当する。
+DPI根拠：source vcxproj/非vendorコードにawareness指定なし。B23 exeのRT_MANIFESTをDATAFILEとして読み出し、dpiAware/dpiAwareness指定なしを確認（ゲーム起動なし、logs/native_tests/day1202_ui_stage2/embedded_manifest_B23.xml）。ImGui Win32 backendはEnableDpiAwarenessを明示呼出しない限り自動変更しない。
+Microsoft一次資料：GetWindowRectはDPI仮想化される。作業領域取得だけ一時的にper-monitor thread contextとして物理rcWorkを得て即復元し、PhysicalToLogicalPointForPerMonitorDPIで対象HWNDの座標へ変換する。AdjustWindowRectExForDpiにはGetDpiForWindowを使い、元の描画/入力thread contextでSetWindowPosする。
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowrect
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setthreaddpiawarenesscontext
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-physicaltologicalpointforpermonitordpi
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-adjustwindowrectexfordpi
+
+UI/モデル観察の補足（03日）
+・第3通常戦はearly poolのbrittle-wall配置（第1phase 4体、HP5/3/3/3）へ進行。真上と斜め視点を実UIで切替え、物理中心とフェルトが同じy=1のため球が低く見える点を確認した。
+・球やowner transformは動かさず、Ground/TableFrameの描画行列と布面投影だけを基準半径分下げる限定案をUI担当へ許可した。通常球の接地を主条件として、大小球/Minionの残差と影/照準を新buildで観察し、必要ならこの部分だけ戻す。
+・旧版の全5軸seed1001は完走済み。A受理7/目標50、共通1001のshots/最終HPはStandard43/40, Heavy43/38, Pierce41/36, Bounce56/49, Anchor38/43。旧Pierceは最後までMinion未所持、旧Bounceは第8戦で独立準備＋決着が初成立。原本はb20_before_normal50、独立表はb20_stage_entry_seed1001_final.json。5組だけで一般勝率や面白さを断定しない。
+・B20/P4は00:06:55に5軸収集開始。P4はP3の決定処理を保つ不変ペアcacheで、545 projection/evaluation一致/41tests成功、交互測定でdense7.83%・初戦2.11%改善。先行別processの約46%差は採用しない。
+
+SE担当：発射打音・PocketDrop実装結果（12/3）
+・最終実装はAudioFeedback.cpp/h、CombatAudioRules.h、GameCombatEventBridge.cpp、GamePausePresentation.cpp。ShotFiredの実速度は発行直前のShotRelicRules.launchPowerから渡し、ShotPowerRulesの1..8へ正規化した。1=Weak/3.2=Medium/8=Strongで、Cue音量は順に約0.240/0.420/0.552となる。速度のない旧reset専用呼出・非有限/負値から打音を捏造しない。
+・PocketDropはすべての受理済みPocketFeedbackから要求する。自球Scratch/HP0Controlはshot内で1度にし、敵の新規ポケット撃破は通常EnemyDamage撃破と同じtargetKey集合を使うため両配送順で二重音を抑える。非撃破ボスの装甲ポケット（HPdamage0も含む）も落下音を要求する。灰球除去とMinion独自消滅にはイベントを新設していない。Pocketから追加のHurt/Shieldは要求せず、既存の敵攻撃音経路を維持した。
+・追加assetはcue_shot.wav（80ms/peak0.55）とpocket_drop.wav（240ms/peak0.66）。既存CC0 billiard clackのみを使用し、前者は短い乾いたgrain、後者は低域化/低速化した3段grainへ加工した。新規録音/ダウンロードはなく、generator tools/generate_shot_pocket_se.pyとshot_pocket_manifest.jsonに作者、license、元PCM/preview SHA、加工係数、出力SHAを記録した。人間のcue/pocket実録音だとは称さない。
+・限定native test_combat_audio_feedbackはbuild/testともexit0、コンパイル並列1。device=1、max_active=16、preemptions=5、正式asset loaded17/missing0、再生6（4軸＋新Cue/Drop）。実1..8の強弱と単調音量、速度なしreset、敵撃破両順dedup、自球Scratch/HP0Controlの1/shot、Hurt/Shield非追加、ボス0damage、音量0、新categoryもglobal16を超えないこと、既存4軸を検証した。ログは logs/day1202_overnight/shot_pocket_native_build.log と shot_pocket_native_tests.log。
+・PCM関連7tests成功（test_shot_pocket_audio/test_player_impact_audio/test_axis_finisher_audio_assets）、ログ shot_pocket_pcm_tests.log。再生成のbyte一致、48kHz/16bit/mono、ピーク余白/両端0/短いattackと異なる減衰、source改変時の出力拒否、既存音源の再生成を確認した。
+・ポーズ設定の説明は「SE音量は効果音にすぐ反映されます」へ修正した。MCP/P3/P4/ゲーム数値/通常save、稼働中Sessionは変更・操作していない。本体Debug/Release統合buildと実機イベント診断はrootへ委ねる。音声backend再生成功と聴感は区別し、音質/音量バランス/聞き分けは未確認のまま残す。C++sourceはここで安定とし以後編集しない。
+
+第2段UI担当：卓面だけを下げる表示試案（追加GO・実装前）
+・プレイヤーに見える変化：標準球の下端がフェルトに接するよう、Ground/TableFrameの描画worldだけを基準半径2.4下げる。
+・強める柱：狙いの球と卓面の接地を読みやすくし、球の押し出し/壁反射の納得感を実画面で評価する。
+・取得/強化前後の狙い：球中心・入力・予測・overlayは動かさず、標準球の接地だけを主成功条件とし、大小球へ共通offsetを使う残差は分けて確認する。
+・危険：owner Transform/physics/FIELD_HEIGHT/壁/ポケット判定は一切変えない。球半径はplayer_status.jsonのstatusとplayer_standardで2.4を確認。大型球は沈みが残り、小型球は浮く。現rail相対高さ0.82のまま下げるため壁が低く見える可能性もあり採否はrootが判断する。Pocket feedback輪は球中心のUIとして残す。
+・成功条件と確認方法：共有presentation helperをGround/TableFrame描画と報酬の布四隅投影だけへ適用し、native geometryで実データの基準半径とx/z不変を確認する。rootが真上/斜め/通常/Minion/影/予測を実機確認し、不自然なら共通RenderOffsetYの変更部分だけを撤回できるよう差分を分ける。
+
+第2段UI担当：限定検証結果（12/3）
+・WindowWorkAreaLayoutは100/125/150%相当の同一論理座標、負のmonitor原点、1280/1600/1920要求、装飾・最小workに対するfitを既存test_lounge_layout_pathsで確認しpass。global awareness/要求設定値/Renderer/aimは変えていない。実OSでの125%起動とfullscreen往復はroot確認待ち。
+・ショップは球/未所持relicの不足時にplate/価格を区別し「所持金不足」を枠内へ表示する。確認/詳細を開く入力範囲と購入ルールは維持。実BIZUDPGothic18の1280x720/1600x900/1920x1080で、money5の全6商品の警告glyphがplate内、money20で球警告が消える価格境界と既存購入拒否/詳細/keyboard/gamepadがpass。
+・新glyph捕捉の初期失敗は、native harnessがRendererHasTextures未設定でatlasをLockedとしていたため、frame外CalcTextSizeAで作ったadvance-only20サイズがclosestとして使われたことを独立レビューで特定。製品DX11 backendは同flagを設定済みだった。test側GPU境界をdynamic texture request了承に合わせ、製品UIを迂回せず全glyphを実描画して確認した。
+・影はrender/actor enabled、owner active/破棄待ち、Breakのused/pocketed、Minion実Ball有無、有限座標・退避y<-100を判定して補う。球/卓面のphysical transformは変更しない。GPUの実影画像はroot確認待ち。
+・卓面試案はTableVisualPlacement::WorldでGround/TableFrame描画を2.4下げ、報酬布四隅も同FeltHeightへ揃えた。standard実asset半径、全Frame頂点のx/z不変、owner側行列不変と接地高さをtest_table_visual_meshで確認しpass（3212 frame/268 felt triangles）。大小球残差・railの低さ・Pocket feedback中心高は実画面採否待ち。
+・新helper2件をvcxproj/filtersへ既存分類で登録しXML解析で一意性・参照先を確認。限定build/testログはlogs/native_tests/day1202_ui_stage2。卓面試案だけの差分は同dir/table_height_trial.patchに分離し、shadow/Window/価格を維持して逆適用できる。source全体build/起動/実画面操作は行っていない。
+
+通常実機：射出条件と有効射線の区別
+・第3戦でPF+2の2体貫通により資源6/痕2を作った後、MinionとPFが同時に提示された。MCPはMinion2射出/予測命中0を評価し、消費を勧めなかった。
+・rootは比較用の探索としてMinion/手動power8を実行し、2射出、6消費、主球1生成、最終1、有効Minion命中0、2体ともfizzleを確認した（b3_shot4_minion_probe）。この盤面は痕が既に倒した右側へ向くため、発動可能というだけで使う価値は保証されない。HP49→46。推奨候補のpowerとは異なる探索であり、同一条件の予測精度統計とは呼ばない。
+・動いている瞬間のsky画像は45秒内の待受で取得できなかったため、射出数/消費/実効命中は保存telemetryを根拠とする。射出を画面で目撃したとは記録しない。新UI/SE buildのDebug/Releaseはいずれも成功（OvernightPresentation、内部B23/数値不変）。
+
+MCP担当：P5 基本機能と攻撃決着役の目標を分ける（実装前、12/3）
+・プレイヤーに見える変化：StopShield/CollisionBoost/通常Bounceで基本的な資源利用が可能になっても、選んだ方針のAnchorFinisher/ChainImpact/Ricochet/Minionが未所持なら、必要な攻撃決着役として取得と保持を評価する。
+・強める柱：選択と連鎖を強め、生成・汎用消費を揃えた後に、そのビルドが狙う資源決着へ進める構築判断にする。
+・何を狙うかの差：基本functional_completionや独立準備の不足判定は保持し、profileが要求するresource Finisher所有を別goalとして扱う。PF+Minionで旧RegularPierceも個別必須に戻したり、AF単独の最低機能を否定したりしない。
+・危険：軸球を無条件に買う定数加点では費用や不要重複が膨らむため、既存の必要core役の取得優先・deck圧力免除・将来予算・最後1枚保護を、まだ無いprofile決着役へ限定して適用する。shot物理/攻撃数値/稼働P4は変更しない。
+・成功条件と確認方法：C固定原本のAF拒否（資金105/155、Finisher0、AF score約24、共通生成重複-30、任意球deck圧力-175）をbeforeとして保存し、同じ実状態のoffline評価afterと、Heavy/Anchor/Bounce/既に決着役有・報酬/ショップ/予算/最後1枚削除の既存統合回帰を通す。構成反例と実原本に基づく評価は明示して分ける。
+
+MCP担当：A旧B20/v23とB B20/P4のseed1001構築比較（12/3）
+・受理済み実原本10本（各軸A/B各1本）だけを比較し、全てnormal_end/completed、同じB0020/hash1936ad...84649。正確path/SHAは a_b_accepted_source_index.json と a_b_seed1001_build_role_comparison.json に保存した。開始は全て通常13枚で保証供給のないB20。方策でルート/取得/抽選が分岐するため、後半の戦闘数・同じ提示・同じ物理配置を固定した因果比較ではない。1seed×5組から一般勝率や面白さを判定しない。
+
+軸 | A→Bの取得/構築 | A→Bの実使用と残る制約
+Standard | 最終11→8枚、標準5枚は双方維持、標準の強化level合計6→8 | 標準14/43shot→15/35shot。取得でデッキを膨らませず標準の育成へ寄った。
+Heavy | Aは4戦後ShopでChainImpact、Bは初戦報酬でCollisionBoostだがChainImpact未取得。最終13→10枚 | Heavy選択4→8、ChainImpact2→0、Boost0→1。共有重量の有料消費は双方0、各戦終端のログ残量合計18→7。Bの基本Consumer取得を攻撃Finisher達成とは呼べない。
+Pierce | PFは双方初戦後取得。Bは4戦後にMinion取得、Aは未取得。最終11→12枚 | PF4shotは同数、Bは屈折2shotも使用。共有貫通生成17→26、消費双方0。B Minionは6提示/0選択/0射出で、資源9+痕3の1提示でもPFを選んだ（MF score4.9008、選択PFとの差11.5942、MF小球命中見込み0）。取得だけで利用成立とはならない。
+Bounce | Cushion取得は双方2戦後Shop、RicochetはA7戦後→B4戦後へ前倒し。最終12→10枚 | Cushionは2shotずつ、Ricochet2→0shot、Pinballは双方0。反射生成/各戦終端ログ未使用5→10、消費0。Bの8提示のうち資源ありは最終bossの共有9の1回だけで、当該shotは候補比較記録が空。未到達/低評価と断定しない。
+Anchor | AはStopShield/AF/Anchor、BはStopShield/Originを取得。最終14→10枚、BはAF未取得 | 独立準備はA Anchor6提示/1選択→B Origin9提示/3選択。Bは「ほぼ準備を選ばない」とまでは言えないが、Origin後の同戦後続はGuard1回のみと戦闘終了2回で、後続Anchor消費へはつながらない。AF実発動0は双方。StopShieldの実印消費3→2/盾獲得6→2で、最終未使用の敵印/自印はnativeに最終actor状態がなく不明（0補完しない）。
+
+・表の「未使用」は各戦最終shotのnative報告残量を足した値で、一つのrun最終残高や永久消失量ではない。heavy/pierce/reflectionは該当数値の欠測0本だがevent由来の記帳scopeであり、未公開actor状態へ広げない。旧build_completeは個別ID制約のままなので、PF+MinionでRegularPierceが無いBを旧指標が未完成と呼ぶことと、生成/消費の機能成立は分ける。
+・Cは稼働途中で有効比較に入れていない。00:52のBounce/Anchor固定原本＋別時点の他3軸固定原本では、まだHeavy強化eventがなく、「汎用Heavy+1で他軸の準備取得が遅れた」実例はない。C Anchorはarea2 ShopでOrigin取得（Bはarea6）、C Bounceはarea3でRicochet取得（Bはarea4）へ前倒し。継続枠indexは自然に不足役が含まれる場合も付くため、置換回数とは呼ばない。設定/worker/source/通常saveへの操作なし。
+
+MCP担当：P5実装結果・実C再構成入力のbefore/after（12/3）
+・strategyはbuild_strategy_v4_profile_finisher_goals。profile既存core_parts内のChainImpact/Minion/Ricochet/AFだけをresource_finisher_goalsへ抽出し、owned/missing_resource_finishersとgoal_completionを追加した。旧個別ID情報とbasic functional_completionを保持し、goalは基本役割・独立準備・profile攻撃決着役の所持を表す（現在資源/狙い/発動保証とは別）。
+・未所持本命には既存不足coreの評価値と取得条件を用い、共通生成だけで生じたduplicate_generator_penaltyを免除。報酬のdeck圧力/Shop optional_room/将来予算から必要役を外さず、最後の本命1枚を削除から保護した。既に本命ありの場合の重複購入、PF+MinionへRegularPierceを再要求、AF単独のbasic機能否定は行わない。
+・実C area3/4は資金105/155、Finisher0、Origin+StopShieldでbasic=true。旧AF候補24.092/24.492、共通生成重複-30、optionalの最良球へdeck14→target8の圧力-175となりMoney38を選んでいた。新評価ではAF307.928/308.656を不足coreとして新球取得へ、圧力0・重複生成罰0。入力はC nativeのdeck/HP/money/offers/取得済みrelic＋同隔離assetsから再構成し、旧AF候補scoreは両方とも原本と厳密一致した。歴史上の完全game_stateを保存できたとは称さず、歴史run_map未収録と予算の別回帰を P5_C_anchor_before_after.json に明記した。
+・限定統合95tests成功（test_build_decision/build_profiles/route_value_decision/run_map_policy/shop_multiple_purchases/ball_aim_guidance/server_schema）、ログ P5_strategy_integration.log。Heavy/Anchor/Bounceの汎用Consumerとの区別、既所有反例、最後1枚保護、実価格未満の購入拒否、欠ける本命用の未来20予算・任意報酬/Shop支出抑止、PF+Minion代替とAF単独setup不足を確認した。これは純粋/統合回帰とoffline評価であり、P5による実プレイ発動は未確認。
+・編集はbuild_decision.py/test_build_decision.pyのみ。shot物理/model v25、P4 snapshot/稼働worker、ゲーム数値/通常saveは不変。rootのP5凍結と次cohort検証へ渡し、production sourceは安定後編集停止した。
+
+MCP担当：P6候補 本命決着役の不足を経路需要へ接続（実装前、12/3）
+・プレイヤーに見える変化：基本生成/消費が揃っていても、その方針の本命resource Finisherが無い間は、直近/先のショップへの取得価値と公開need signalへ不足を反映する。
+・強める柱：選択と連鎖を強め、今の盤面の安全と、後で決着役を揃える経路を同時に判断できるようにする。
+・何を狙うかの差：決着役取得後は追加のFinisher取得価値を0へ戻し、危険HPの即時休憩を保ち、Standardの汎用育成には新しい専用Finisher需要を発生させない。
+・危険：全functional判定をgoalへ置換すると基本機能/レリック相性/回復まで無用に変えるため、経路の不足述語とserverの必要役シグナルだけを直し、取得可能性や未来の在庫を確定扱いしない。
+・成功条件と確認方法：Origin+StopShield/Heavy+Boost/Cushion+Bounceで基本true/本命不足のroute acquisition値が正となり、所持後0、危険HPでRest優先、Standardでは0を既存純粋/統合テストで確認する。P5 snapshot/shot modelv25/物理/稼働worker/通常saveは変更しない。
+・読取補足：build_decision.py:1041のfunctional_completeはevaluate_relic_choicesに属し、代替レリック相性の上限用である。upgrade_choicesは次段能力差分を独立に計算するため、これを一律にgoalへ置換しない。
+
+MCP担当：P6候補の経路/need補正の結果（12/3）
+・route_decision.pyのFinisher不足は「基本Consumerが無い」または「profile本命resource Finisherが無い」とした。既存の取得価値20と未来ショップの割引をそのまま使い、所持後0、Standardの専用役需要0、金額不足時の取得価値0、危険HP時の即時Rest優先を保持した。
+・server.build_stage_choice_contextもembedded build policyまたは明示id付きの直接policyからbuild_progressを読み、基本役割/独立setup/本命の不足があれば任意deck目標8枚を超えていてもnew_ball needを返す。Standardは既定の任意deck需要のみ維持し、profileを持たない旧呼出の判定は変えない。公開contextにbuild_progressを添え、何の不足かを追えるようにした。
+・P5_C_anchor_before_afterのC再構成inventory/HP/moneyへ構成したroute graphを与えたoffline比較では、P5のFinisher取得価値はShop0/先Shop付きBattle0、新候補はShop20/Battle4.667。AF所持後は全て0、HP15ではRest優先。server new_ball needは14枚deckでfalse→true。これは実Cの歴史route graphを保存できたという意味ではなく、原本由来inventory上の構成経路試験であり、P6_route_need_before_after.jsonに範囲を明記した。
+・限定統合98tests成功、ログ P6_route_strategy_integration.log。Heavy+Boost/Origin+StopShield/Cushion+Bounce、本命所持後、Standard除外、危険HPとRest、embedded/direct id policyの公開needを追加確認した。build_decision.pyのP5 source SHA0a678d...2b855は一致、shot model v25/物理/worker/通常save/P4/P5 snapshotは不変。
+・strategy表記は意図したv4のまま、P6候補としてrootの別凍結へ渡す。source安定後、追加のproduction編集を停止した。歴史原本による取得判断の改善と、次cohortで実際に決着役を使用することは引き続き別の確認範囲である。
+
+SE担当：MCPカテゴリ診断の新2音公開漏れ（実装前、12/3）
+・プレイヤーに見える変化：実再生中のCueShot/PocketDropを、MCPのカテゴリ別requests/playedにも公開し、実発射/落下と診断の総計を一致させる。
+・強める柱：狙いと連鎖の検証を強め、発射とポケットの実処理が音で返ったかを読み取り情報から確かめられるようにする。
+・何を狙うかの差：球の狙い方や音の再生条件は変えず、既に発生している発射/落下音の観測漏れだけを直す。
+・危険：固定列挙へ2行だけ足すと将来も新カテゴリを落とすため、CombatSeCategory::CountとCategoryIdから本番JSONを作る小さなhelperを使用し、実再生カウンタと同じ全カテゴリを扱う。
+・成功条件と確認方法：既存native audio testから本番のJSON helperを呼び、全13カテゴリ、cue_shot/pocket_dropのrequests/played、カテゴリ合計と総計の一致を確認する。device再生はnative診断/親実機で分け、D凍結・再生処理・物理・managed・通常saveを変更しない。
+・根拠：root実機run4でloaded17/missing0/requests5/played5に対し、MCP categoriesは旧11種の合計3だった。GameMcpDiagnosticsState.cppの手書き列挙に新2カテゴリが無い一方、AudioFeedbackDiagnosticsの配列はenum Countの13種を既に扱っていた。
+
+SE担当：MCP新2音公開漏れの結果（12/3）
+・GameMcpDiagnosticsState.cppはGameMcpAudioDiagnostics.hの共通serializerを使用し、CombatSeCategory::Countの全13種をCategoryId付きで公開するようにした。再生処理やイベント条件は変更していない。
+・既存test_combat_audio_feedbackから同じ本番serializerへ実デバイスの診断値を渡し、13カテゴリ、cue_shot/pocket_drop各requests1/played1、カテゴリ合計requests6/played6と総計の一致を確認した。device=1、loaded17/missing0、16voice上限とpriority preemptionの既存確認も成功した。
+・限定native build/run成功。ログはlogs/day1202_overnight/audio_mcp_categories_native_build.logとaudio_mcp_categories_native_tests.log。git diff --checkも成功。新headerの本体project/filters登録と統合buildはrootへ引き継いだ。
+・この確認はnative実デバイス再生カウンタと本番JSON変換の確認であり、親の通常実ランでの新JSON読取と聴感確認は統合build後の別確認とする。D凍結、稼働ゲーム、物理/managed、通常saveには触れていない。
+
+【12/03 01:50 私有ランでの表示・SE・構築確認】
+・B23/P4の私有ランを新しいPresentation Releaseへ引き継ぎ、最初の中ボスを撃破。3通常戦15ショットの続きで、中ボスは4ショット、HP46を維持した。大型HP18はポケットで撃破し、通常ダメージとポケット撃破HPの集計差を予測誤差と混同しない。
+・俯瞰と斜め両視点を実画面で確認し、通常径球は卓面を描画だけ下げたことで球の丸みを確認できた。斜め視点のポケット撃破エフェクトも穴付近に表示。小径召喚体とBreak影は未確認。
+・新SEは実機loaded17/missing0で再生総数が増加したが、旧11種のMCP出力にcue_shot/pocket_dropが欠落。カテゴリ本体13種と出力列挙の不一致を修正し、限定nativeでカテゴリ総計一致と新2種各1再生を検証。本体最終build後の実ラン再確認を予定。
+・2店目で重複スタンダード6枚を有料削除して15→9枚へ整理。残したのは主軸の貫通過給球+2、ミニオン展開球、Heavy1枚、防御6枚。MCPの主軸/防御保護を確認。
+・同店のHeavy Impactor/Anchor Chain/Bounty Listがすべて既定standalone10・価格圧後score7で同点、先頭Heavy Impactorを推奨。現12レリック中、旧4種以外の8種が取得評価で未対応だったため、これは合理的判断の未完了項目として追加調査。親は以後の収入を試す目的でBountyを手動購入し、D/P6の自動選択と分離して記録。
+・その次は連続の強制ShopでMoney0、6商品の所持金不足ラベルが商品枠内に収まり、ボール削除費用15も読める実画面を確認。将来在庫の中身は事前に既知として扱わない。
+・全観測はタスク所有の私有saveで行い、元ユーザーの進行とは分離。
+
+MCP担当：P7 現行12レリックと取得条件の整合（実装前、12/3）
+・プレイヤーに見える変化：現行12レリックの取得推奨に実効果と所持球の条件を反映し、同じ値へ落ちていた専用効果なし候補と有用候補を区別する。
+・強める柱：選択と狙いを強め、取得後に実際に使える球・壁・停止条件と、先の戦闘で回収する収益の不確実さを説明する。
+・何を狙うかの差：plain専用効果を同軸の決着球へ誤って期待せず、今のデッキで機能する効果、将来の提示改善、先の戦闘収入を分けて選ぶ。
+・危険：未知の未来収益を確定価値としたり全新レリックをcoreへ昇格すると自動的な購入を招くため、既存点数を極力維持し、現在適用できる候補だけ削除予算へ接続する。
+・成功条件と確認方法：現12の明示対応、plain exactID制約、Bounty未来グラフmin/maxと非保証、Rack/Merchant条件、現在有用候補のreserveと球役不足予算維持を既存純粋/統合テストと保存実snapshot再生で確認する。D/P6、shot物理、球取得/route数値、通常save/workerは変更しない。
+
+UI担当：window実座標の観測と公開タイトル（実装前・12/3）
+・見える変化：公開window名をCAROMINOへ揃え、FPS表示は維持する。配置の成否は新しい1行JSON診断で判断できるようにする。
+・強める柱：カード操作を妨げる位置問題を、実monitor/作業領域とDPI変換の根拠から確認して選択を守る。
+・狙いの差：球や入力座標を変えず、起動/解像度変更時の要求・実client・physical外枠・可視枠を比較する。
+・危険：auto-hide taskbarをfit失敗と断定せず、固定余白を推測追加しない。既存DPI contextの即時復元と失敗fallbackを観測するだけで、物理/managed/P6を変更しない。
+・成功条件：startup/windowed/fullscreenごとのsingle-line JSONにmonitor/rcWork/window/client/DPI/context/変換・SetWindowPos成否を記録し、rootの次回実起動ログで1020/1080 work差を判断する。
+
+UI担当：12種レリックの共有symbol（実装前・12/3）
+・見える変化：shopのtype%3共通絵とmidboss報酬のRを、役割を区別する12種の軽量記号へ揃える。名前と説明は併記する。
+・強める柱：取得時の選択を強め、重量/貫通/反射/錨など、今の狙いを支える道具を見分けやすくする。
+・取得後の狙い：数値や効果を足さず、既存の攻撃・連鎖・回復・取得補助の意味を同じsymbolで辿れるようにする。
+・危険：外見だけで万能効果を誤認させず、装飾は既存の絵領域内だけへ描く。押下矩形/購入/報酬/MCPルールとD/P6は維持する。
+・成功条件：同じ共有presenterをshop/midbossへ使い、全12種が異なるgeometryを持つことと、低解像度の既存絵枠内に収まることをnative実描画で確認する。実機の最終視認性はrootが判断する。
+・追加訂正：中ボス後に親が選択した貫通過給機は、C++ではexact player_pierce専用で、所有中のPF/MFには適用されない。名前から派生球へも効くと判断した親の選択は誤りであり、有効レリック構築の成功例には含めない。MCP取得評価側の未対応8種の修正と合わせ、専用球IDを明示して検証する。
+・第5通常戦s2：最高点Heavy5.7177に対し、PF+2の5.4443を探索的に選択（manual power3/壁5 bank/敵4）。予測9damage/資源9/痕3に対し実測9damage/撃破3/資源9/痕3。ショット内HP46、敵行動後HP43。Bountyで初撃破Money+5も確認。痕が全て上側z17・左向き、残敵が別射線なので、召喚の有効性は資源だけで保証できない。
+
+MCP担当：P7 現行レリック取得評価の結果（12/3）
+・strategyはbuild_strategy_v5_current_relic_effects。relic_rules.pyの現行enumと同じ場所へ12種の名前/条件/exact対象IDを定義し、取得評価がこれを共有する。旧4種の基礎値22/21/14/18は維持し、新8種は従来neutral10を明示定義した上で現在の適用条件で限定した。
+・Scope/Heavy/Charger/Spring/AnchorChainはplain専用IDの所持枚数比を使う。同軸のPF/MF/ChainImpact/Ricochet/Origin/StopShield/AFを対象球と数えない。特にroot通常ランのCharger6取得時にPF/MFへの恩恵を期待した解釈は訂正し、C++上はplayer_pierceだけが上限+1/減速なしである。ゲームの物理/効果は変更していない。
+・Bountyは現在解決中のノードを除き、公開run_mapの子から全経路の明示combat機会min/maxを求める。敵撃破/生存を仮定した条件付き収入と、価格を回収するのに必要な4戦、repayment_guaranteed=falseを別に公開する。欠けた辺/循環/未知mapでは確定した将来価値を加えず、イベント由来の未知の追加戦闘は数えない。
+・Rackは5枚を超える選択肢と球種/強化段階の違いがある場合だけ、Merchantは購入後残金で球を別途買え、別種補充の候補が公開catalogにある場合だけ現在価値を認める。未知の未来資金/入荷を確定加点しない。廃止Guard Coreは旧入力alias互換を残し、現profile/core/priorityからは除いた。
+・現在有用で正の評価の新レリックに限り、既存の除去予算へ購入額を予約する。非coreレリックのaction値55は維持し、core430へ一律昇格しない。不足球のfuture reserve20を割る購入を認めず、その場合は新レリック分を二重予約して合法な15支出の圧縮を妨げない。
+・root保存原本visible_presentation_run4/snapshots/shop2_eval_money20.jsonをそのままP6/P7へoffline再生した。P6は5/8/9が全score7でHeavyを先頭、shopはGuard除去282/reserve0。P7はBounty4.5、Heavy−1.889、Anchor−3、Bountyをvalue55で選びreserve20とした。この原本のmapped未来機会は3〜7、条件付きMoney15〜35なので20購入の回収保証ではない。P7_real_shop_relic_replay.jsonに入力SHA/両結果/source SHAと範囲を保存した。これは新しい実機結果ではない。
+・限定pure45tests、統合107tests成功。ログP7_relic_pure_tests.log/P7_relic_strategy_integration.log。現12の明示対応と日本語/enum名、同軸variant除外、無料報酬、未来グラフ未知/循環、終盤、Rack/Merchant条件、削除reserveと不足球予算を回帰確認した。P7_relic_policy.diffはP6との差分レビュー用である。
+・P6凍結の全92py/jsonは前後SHA一致。D/worker/通常save/本体数値・物理/shotモデルv25は未変更。球取得/route/shotの評価式や数値を編集せず、レリック効果/必要レリック定義/除去reserve連携に限定した。廃止Guardをcoreから除いた結果は既存の構築仮説にも正規化されるため、全ての球候補scoreの完全不変を主張するものではない。P7の実機はrootの別private検証へ引き継ぐ。
+
+UI担当：診断/titleと共通relic symbolの結果（12/3）
+・Application.cppは公開タイトルCAROMINOへ変更し、同じWindowNameを使うFPS接尾辞は維持した。startup/windowed/fullscreenの適用ごとにlogs/window_placement.jsonlへJSON1行を出す。要求client/fit/SetWindowPos/failed_stage、monitorとrcWorkのphysical値（使用時・適用後）、logical変換結果、client、logical/physical外枠、DWM可視枠、DPI/context/復元と両角の変換成否/errorを記録する。fit式/固定余白/awareness方針は変えていない。実OSのrcWork診断は次回root起動ログ待ちで、auto-hide taskbarを障害と断定していない。
+・RelicSymbolPresentation.hをshop/midbossで共有し、攻撃コア＝3球＋上矢印、衝撃加速＝2球＋衝撃、Bank＝壁折返し、修理＝救急箱、精密＝照準器、Heavy＝ハンマー、Pierce＝障壁貫通矢印、Bounce＝ばね、Anchor＝錨、Bounty＝リスト/貨幣、拡張rack＝7球、Merchant＝店/補充矢印へ区別した。名前/説明/価格と元のclick矩形・購入・報酬ルールは維持する。
+・限定test_lounge_services_uiは12種のgeometryが全て異なり、32/48/84/132px、通常/所持済で枠内、Drawが入力item IDを変えないことを確認してpass。test_clear_reward_uiも本番DX11同様のdynamic font GPU境界stubへ合わせ、実BIZ18の全18球説明を維持し、midboss全12種が1003.2x564.6/1280x720/1920x1080で元絵領域内に収まることを確認してpass。既存mouse/key/gamepad/購入拒否/詳細/報酬/skip回帰も成功。
+・新symbol headerはmain vcxproj/filtersのUIへ一意登録、ASCII-only/参照先/diffcheck確認済み。ログはlogs/native_tests/day1202_ui_stage2/relic_lounge_*とrelic_reward_*。実機での形の理解・画面内の可読性・実際のwindow placementはrootの最終Debug/Release build後に判断する。D/P6/物理/managed51/通常saveへ変更なし。
+・rootのrun4斜め/真上の実画像で、標準径2.4球の丸み/接地が改善し枠/穴の著しいずれなしを確認したため通常径の卓面表示を採用。小径MinionとBreak影は実機機会待ちで、全径の接地や全場面を確認済みとはしない。
+
+MCP担当：P7 販売人の追加購入資金境界（修正前、12/3）
+・プレイヤーに見える変化：販売人は補充を発生させる球購入と、補充された球を買う追加購入の両方の資金がある時だけ現在の取得価値を持つ。
+・強める柱：選択を強め、補充された商品を実際に選べる予算と解放条件を示す。
+・何を狙うかの差：販売人を買った後に1球しか買えない状態を、2球分を選択できる状態と区別する。
+・危険：未知の未来資金や未解放catalogを使える扱いにすると購入価値を過大評価するため、公開された同額商品価格の2枚分と解放済み別種候補に限定する。
+・成功条件と確認方法：残金20/39では現在価値なし、残金40では候補ありの時だけ有効とし、未解放のみ/解放済み候補の境界を既存回帰へ追加する。D/P6と他の評価数値は変更しない。
+・販売人補正後の最終統合107testsも成功（同P7_relic_strategy_integration.log更新）。商品20×2回の資金40と、レリック20込み総60を明示し、総40/59不可・60可、未解放別種のみ不可/解放済み可を確認した。未知の異価格補充は評価しない。P7_relic_policy.diffと実snapshot再生JSONを最新source SHAへ更新し、当該shopのBounty選択とP6全92ファイル不変を再確認した。
+
+MCP担当：P7 賞金首の実報酬と構築用資金の分離（修正前、12/3）
+・プレイヤーに見える変化：専用最終ボスでも発生する実Money報酬は表示しつつ、Result直行後の残金をラン中の構築用の取得効用へ数えない。
+・強める柱：選択を強め、報酬が出ることと、得た資金を次の選択で使えることを分けて説明する。
+・何を狙うかの差：途中の通常/中ボス戦の収入を育成へ使う計画と、最後のボスだけ残っている状態を区別する。
+・危険：専用ボスの報酬そのものが無いと誤読したり全bossを除外すると実ルールと不一致になるため、EnemyBall撃破によるraw報酬は維持し、末尾final_bossの構築価値だけを除く。
+・成功条件と確認方法：末尾final_boss1戦はraw機会1/構築用0、途中battle/midboss/bossは維持する純粋回帰と保存実snapshotを再評価し、実C++経路とmetaMoney換算無しの範囲を記録する。
+・賞金首の実C++確認結果：装甲ボスもEnemyBallであり、HitBreakBall/ResolveBossPocket/TakeDamageの致死はDefeat→CompleteDefeatTransition（EnemyBall.cpp:384）→GameBattleEvents::EnemyDefeated→GameBattleBridge.cpp:452→GameDamageAndDefeat.cpp:378の賞金首へ到達する。BreakBall自体の退場では発生せず、ボス/取り巻きのEnemyBall撃破は戦闘中最初の1回として発生する。専用ボスは賞金が無い、という扱いにはしていない。
+・GameClearRewardFlow.cpp:168–173の最終ボスはCompleteFinalBossRun→Resultへ直行し、通常の有料報酬を出さない。RunResultSnapshot/ProgressionProfile::RecordRunに残金のmeta通貨換算もない。このためraw報酬機会のmin/maxは保持し、末尾final_bossだけ構築に使える機会から控除した。途中のbattle/midboss/bossは維持し、通常/中ボス後の有料報酬や後続shopに使える可能性を残した。
+・最終統合108tests成功（P7_relic_strategy_integration.log更新）。末尾final_bossだけならraw1/構築用0、途中battle/midboss/boss追加ならraw2/構築用1を確認。実snapshotはraw3〜7/条件付きMoney15〜35、構築用2〜6/条件付きMoney10〜30、Bounty score2（旧補正4.5から低下）となり、Heavy−1.889/Anchor−3より上で非core55の選択は維持した。回収保証は引き続きfalse。最新thin diff/source SHA/再生JSONへ更新し、P6凍結不変を再確認した。
+・第5戦s4：生存HP5の敵7とその左の敵6を狙い、PF+2 direct power3。資源9→15（生成6）、実測HPdamage7/撃破1。敵7をHP1で軌跡上に残す準備が成立。
+・第5戦s5：MFを選び、15消費/痕3から5体射出を実測。召喚による適用HPdamage1/有効命中1/撃破1、5体中4体は有効攻撃0。MCP予測は射出5/命中1で、この部分は一致した。自球は予測した接触が実際には成立せず、自己生成は0だった。親の探索選択をMCP推奨採用例とは混同しない。
+・計測の追加確認項目：同s5のlatest_shot_pierce_attack.sources.minion.applied_hp_damage=1なのにlatest_shot_combat_result.total_enemy_damage/decision.actual_damage=0。戦闘全体を名乗る範囲に召喚が含まれるかを別途精査中。
+・OvernightFinalUI Debug/Releaseの本体build成功（各0error、既存CP932 warning1512/1513）。実機の最終版へは次の安全な区切りで引き継ぐ。
+
+UI担当：MFカード本文の限定要約（実装前・12/3）
+・見える変化：手札カードのMF本文だけを、痕と蓄積1/4/7による1/2/3体、15消費と痕3の左右分岐5体、自球貫通で再生成する短い要約へ整理する。
+・強める柱：選択と狙いを強め、射出数と痕の配置を読む条件がカード下端の長文に埋もれないようにする。
+・取得・強化後の狙い：資源だけで召喚できると誤認させず、痕の本数と方向を準備し、最高蓄積で左右分岐を狙う流れを残す。
+・危険：共通GetShortDescriptionは図鑑とイベントでも使われるため変更せず、カード専用関数へ限定する。右詳細の10～15強化・有効消費・上限・貫通情報、球物理とD/B23管理SHAを保持する。
+・成功条件と確認方法：実BIZUDPGothic18と本番BattleHandLayoutの1280/1600/1920・5/7枚・通常/hover幅で、既存本文との折返し数/最終font/占有高さを診断測定し領域内を確認する。既存native文言テストでMF要約と非MFの互換を確認し、最終実画面はrootへ引き継ぐ。
+コード精査担当：HP損害の分類未確定時の計測漏れ（実装前、12/3）
+・プレイヤーに見える変化：ミニオンや能力で敵HPを減らしていても総実測0になる診断漏れを直し、能力の成果を汎用結果と専用結果の両方で読めるようにする。
+・強める柱：連鎖と選択の検証を強め、実際に敵HPを減らした結果から構築と狙いを評価できるようにする。
+・何を狙うかの差：通常衝突を先に起こしていないミニオン/能力の有効打も捨てず、分類できる通常/敵同士の損害と分けて観測する。
+・危険：専用ミニオン合計を後足しすると既に一般損害に含む命中を二重計上するため、RecordEnemyDamageの実HP差分だけを正規入口とし、分類未確定の差分を別の桶へ1回保存する。
+・成功条件と確認方法：分類無し/有りのミニオン、通常と能力の混在、明示非衝突損害、未知null維持をnative logger回帰で確認し、shot/latest/decision/stageの同一総量、measurement schema2、managed51のSHA一致を確認する。D原本/worker/ゲームplay処理は変更しない。
+
+UI担当：MFカード要約の結果（12/3）
+・PlayerBallText.hはB0023 managed51対象外。GetCardDescriptionを追加し、BallCardPresentation.cppの本文1箇所のみで使う。MFのカードだけ「痕＋蓄積1/4/7：1/2/3体」「15消費＋痕3：左右分岐5体」「自球も貫通して再生成」の3段落へ整理した。共通GetShortDescriptionは図鑑/Eventでも使われるため原文を保持し、右詳細termsの10～15強化、有効消費、痕上限/速度/射出説明も保持した。
+・実BIZUDPGothic18を使う隔離native診断で、BattleHandLayoutの1280x720/1600x900/1920x1080、5/7枚、通常/hover、全3upgradeの36条件を測定した。1280・7枚通常は旧本文が最小font7.5816で5行37.908px、有効高さ35.712pxを約2.2px超過する。新要約はfont8.6704で4行34.6816px、shadow1px込みでも35.6816pxで収まる。1280・5枚通常は5→4行、hover5→3行、1600/1920の大きい枠は3行。新文の占有高さ/幅条件とfont悪化なしを全36件assertした。
+・既存test_player_ball_textはbuild成功、実行は旧player_chain_impact文の「周囲2体、5消費で3体。命中した周囲敵を押す。」に句点後改行がないため既存ExpectSentenceBreaksで失敗した。今回の新要約が原因ではなく、HEAD原本と現headerから追加helperだけ除いた内容のSHA一致で既存本文全体の不変を確認した。勝手に他球の文章や検査条件を変更して通過させていない。
+・隔離native診断では18球×3upgradeのカード要約条件/非MF完全互換も独立にpassし、証跡はlogs/native_tests/day1202_ui_stage2/mf_card_fontのmeasure.csv、text_diagnostic.log、verification.json、各build/test logに保存した。これは実fontの寸法測定であり、実ゲーム画像の確認とは分ける。
+・balance_version.py statusはB0023/managed51/hash765e5ce29dcefaae7064052e5cb5deec0be3aa3fbf5bb61e9f9f32b599ff63a7一致、diffcheck成功。ソース安定後の本体buildと実画像はrootへ引き継ぎ、D/P6/物理/通常save/ゲーム入力には触れていない。
+UI担当：ChainImpactの既存文末改行欠け（実装前・12/3）
+・見える変化：「周囲2体、5消費で3体。」と「命中した周囲敵を押す。」の間へ改行を1つ加え、効果の範囲と押し出しを別文として読めるようにする。
+・強める柱：狙いと連鎖を強め、周囲対象数の変化と実命中時の押し出し条件をカード内で見分けやすくする。
+・取得・強化後の狙い：重量5消費で対象3体になる既存の条件と、命中した周囲敵を押す既存効果はそのまま表示する。
+・危険：文を増やすと狭い7枚手札で縦に溢れる可能性があるため、文章内容や他球の文言は変えず、原因の改行1箇所だけを修正して実font寸法を測る。
+・成功条件と確認方法：全player_ball_text suite通過に加え、ChainImpact全3upgradeと1280/1600/1920、5/7枚、通常/hoverで旧/新の折返し高さを既存隔離診断へ追加し、MFと区別して記録する。D/B23管理SHAと物理・通常saveは不変とする。・P7（現12種レリック取得評価）の凍結manifestはpolicy_P7_current_relic_effects/snapshot_manifest.json、91file、SHA C7C038A1AE92D6BC9A602D94A090AB31F0D8002E4E16963B5074468E8F748A26。実ショップ再生、Merchantの2購入資金と未解放除外、Bountyのraw収入と終端後に構築へ使えない資金の分離をroot/独立reviewで確認。
+・P7と一致する本番Python全MCP unit suite：417tests/58.273秒/OK。テスト内の架空comparison runは実ゲームの収集数へ含めない。DはP6の50ラン収集として引き続き不変、P7で50本を収集したとは報告しない。
+
+UI担当：ChainImpact改行の最終結果（12/3）
+・rootの追加GOによりPlayerBallText.hの原因1箇所だけへ改行を追加した。文章の語句、対象数、消費条件、他球の説明は変えていない。MFカード専用helperを除き、この改行を戻すとHEAD原本と全header内容が一致することをassertした。
+・全test_player_ball_textを再build/実行してexit0「player ball text tests passed」を確認。前段で記録した既存文末検査の失敗はこの最小修正により解消した。
+・隔離実BIZ18診断をChainImpact全3upgrade・1280/1600/1920・5/7枚・通常/hoverの36条件へ追加し、MF36と合計72条件すべてが本文枠内。ChainImpactは旧文が自然折返ししていた位置へ明示改行を入れるため、全36条件で折返し行数/最終font/高さが変更前後で同一だった。1280・7枚通常の代表は4行30.6816px／有効35.712px、font7.6704でshadow1pxを含めても余裕あり。
+・chain_text_build.log/chain_text_test.log、chain_measure.csv、chain_text_diagnostic.log、chain_final_verification.jsonとchain_managed_check.logを同mf_card_fontフォルダーへ保存。B0023 managed51/hash765e5ce2...ff63a7とdiffcheckは最終状態でも一致/成功。追加の本体build・ゲーム起動・UI操作は行っていない。
+コード精査担当：HP損害の診断補正結果（12/3）
+・実原本のcampaign_phase_mid_pairs shot5はplayer/enemy hit0、generic damage0、enemy_damage_events空なのに、minion専用applied_hp_damage1/撃破1だった。実HP減少は専用側に残り、分類無しを理由にRecordEnemyDamageが捨てていたことが原因。後で通常接触があるshotは既存分類に既に含むため、minion総量の後足しは行っていない。
+・変更はBalanceLogger.h/.cpp/Events.cpp/Shot.cpp/ShotResults.cpp/Stage.cppとtools/test_balance_logger.cppのみ。RecordEnemyDamageはshot内の実HP差分を1回保存し、分類が無い場合はunattributed_enemy_damageへ残す。総量の第3桶other_enemy_damageはunattributedと既存non_collisionの和で、non_collisionは互換用の内訳として保持する。totalはplayer_enemy+enemy_enemy+otherの3桶を足す。
+・decision.actual_damageは保存済みtotal_enemy_damageをそのまま使い、既存のボスポケット等の明示非衝突損害も同じ総量へ揃えた。shot/latest/stageも同じ桶を公開し、MCPは既存getterのまま新診断を返す。専用pierce/minion telemetryは重なる別視点なので合計へ二重加算しない。
+・measurement_schema_version=2をrun/shot/latest/stageへ、measurement.schema_version=2をrunへ記録した。外側schema_version/data_schema_version4はadditive互換を保つ。旧原本のこの版無しはlegacy1の計測であり、D旧exeの集計と新診断の総量を同一条件とみなさない。
+・衝突分類については既存のlast_recorded_contact_contextを維持した。分類の文脈が一度立つとshot末尾まで残るため、能力/ミニオンの由来が直前のplayer/enemy分類へ入る限界は残っており、由来分類の精度全体を直したとは主張しない。Enemy同士の両側損害が同じ文脈を使う既存処理を変更していない。未観測の衝突損害はnullを保つ。
+・native test_balance_loggerは487 checks/12 run artifacts成功。Minionのみgeneric/専用各1（総量1）、文脈有りのMinion2（総量2）、Area3+直接2+Enemy両側1/4+明示非衝突5（総量15、ledger15、decision15）、3shotsのstage18を確認した。既知Area3と未観測接触の混在はtotal/decision/stageがnullのままを確認した。
+・ログはlogs/day1202_overnight/damage_measurement_native_build.logとdamage_measurement_native_tests.log、隔離成果はdamage_measurement_native_fixture_20261203_021851/fixture_cases.json。最初のdefault sandbox linkはLNK1101 MSPDB140版不一致、Hostx64/sandbox外の単独再試行で成功した。最初の失敗は同build logを再試行で上書きしてしまったため、残ったtool出力由来のdamage_measurement_mspdb_first_failure_transcript.txtとして区別して保存した。追加fallback buildは不要となり実行していない。
+・damage_measurement_verification.jsonに原本選択/SHA、native結果とsource SHA、管理対象照合を記録し、damage_measurement_logging.diffに限定差分を保存した。managed51の全ファイルSHAは変更前後一致し、B0023登録hash765e5ce29dcefaae7064052e5cb5deec0be3aa3fbf5bb61e9f9f32b599ff63a7も不変。ゲームplay/物理/AI方策/D原本・worker/通常saveは変更していない。root全diff reviewと本体incremental build後の私有実機確認へ渡す。
+
+MCP担当：P8候補 重量範囲の公開説明1行（実装前、12/3）
+・プレイヤーに見える変化：連鎖衝撃球のeffect文でも有効5消費時最大3体を明示し、同じentryのtarget/follow_upとの矛盾を解消する。
+・強める柱：選択と狙いを強め、満充填時に3体を含む密集地点を狙えることを説明する。
+・何を狙うかの差：有効消費量に応じた範囲攻撃と5消費時の対象拡張を区別して読む。
+・危険：無条件最大3体とすると資源未達の期待を上げるため、有効5消費の条件を文言へ残す。
+・成功条件と確認方法：既存aim説明テストの1境界だけを拡張し、説明の3体条件と公開resourceの4消費2体/5消費3体が一致することを確認する。P7凍結、metadata/score/shot physicsは変えない。
+・P8候補の公開説明1行は『有効消費量に応じて近くの敵へ範囲攻撃（5消費なら最大3体）』へ修正。既存target/follow_upと共有純粋ルールheavy_finisher_previewの4消費2体/5消費3体へ合わせた。current_resourceへ新しいmetadataは追加していない。既存test_guidance_keeps_resource_conditions_and_upgrade_amounts_currentの1境界を拡張し、targeted 1test成功（P8_chain_guidance_text.log）。他のscore/physicsは未変更、P7原本不変。ソースSHAはP8_chain_guidance_text_source.jsonに保存した。
+
+【12/03 02:30 本命不足加点の一貫性修正・実装前意図】
+・見える変化：軸の基本的な消費手段を既に持っていても、まだ持っていない本命の必殺球を購入できるようにする。
+・強める柱：選択と狙いを強め、補助的な資源消費だけで希望の構築が完成したと扱わない。
+・取得前後の狙い：Origin＋StopShieldからAFへ、Cushion＋通常BounceからRicochetへ、Heavy＋CollisionBoostからChainImpactへ、準備と本命決着の組を狙える状態にする。
+・危険：必殺を無条件で多重購入したり、生成役なしで必殺だけを優先すると自動的/不安定な構築になるため、既存の生成役なし条件と重複抑制は保ち、未取得の指定本命だけ不足加点の対象とする。
+・成功条件：純粋な再現例でAF410/Repair430の不整合を解消し、3資源軸の代替Consumer＋指定Finisher未取得/所持済み/生成役なしを確認。実例の未観測と構築例を分離し、P6/P7凍結やD原本は変更しない。
+
+UI担当：実ログで確定したwindow DPI変換失敗の修正（実装前・12/3）
+・見える変化：起動と解像度変更で、実monitorのrcWork内へ外枠を収め、下部カードがtaskbarへ隠れる条件を取り除く。要求解像度の設定値は保持する。
+・強める柱：手札と価格・決定ボタンを画面内へ保ち、選択と狙いの入力を妨げない。
+・何を狙うかの差：ゲーム内の球・aim・UIscaleではなく、既存DPI awarenessのままOS外枠の位置と必要な縮小だけを調整する。
+・危険：monitor隅をPhysicalToLogicalPointForPerMonitorDPIへ渡す方式は実run5で両変換falseとなりfit未適用だった。単純な全座標DPI除算や固定60px控除はmulti-monitor原点を壊すため使わず、同じHWNDのlogical/physical外枠の対応から同monitorのwork矩形をaffine変換し内向きに丸める。採取中の位置/monitor/DPI変更は検出して古い対応を使わない。
+・成功条件と確認方法：実run5のwork[0,0,1920,1020]、window logical[100,100,1396,859]／physical[125,125,1745,1074]を純粋nativeへ固定し、1280x720を保持して外枠bottomがwork以下になることを確認する。100/125/150/200%、負原点と別DPI monitor、invalid対応も既存nativeで確認し、実起動後loggerのconversion_method/同context復元/physical outer containmentはrootが私有再起動で判定する。D/P7/物理/通常saveは不変。
+・一次資料：Microsoft Learn GetWindowRectはDPI virtualized、DWM extended boundsはDPI非調整であることを明記する。SetThreadDpiAwarenessContextは戻り値で元contextを復元する。これを用いて同じGetWindowRectを2contextから採取する案であり、affine extrapolationは本修正の実装判断として扱う。
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowrect
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setthreaddpiawarenesscontext
+https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-physicaltologicalpointforpermonitordpi
+UI担当：window外点DPI変換の修正結果（12/3、実機はroot待ち）
+・run5 loggerのstartup/windowedはwindow-awareness0/unaware、workphysical[0,0,1920,1020]に対しmonitor隅の変換が両false/error0、fit_success=falseだった。windowedのlogical外枠[100,100,1396,859]に対応するphysical外枠[125,125,1745,1074]は作業領域下端を54px超えており、auto-hide正常と扱えない具体的不具合として訂正した。
+・同一HWNDのGetWindowRectを元contextと一時PM contextで採取し、物理monitor rcWorkを同じ窓のlogical座標へ原点込みでaffine変換する純粋helperへ置換した。work両端は内向きceil/floorとし、monitor座標を単にDPIで割らない。元thread/windowのawarenessは維持し、query後は元contextへ復元、同窓の前後Rect/monitor/DPIが変わった場合は古い対応を使わず失敗を記録する。
+・実run5の値を既存test_lounge_layout_pathsへ固定するとlogical work[0,1,1536,815]となり、client1280x720を保ったouter[100,56,1396,815]が選べる。125%でphysical bottom上限1019となり1020以内。startupの丸め原点、100/125/150/200%、負monitor原点、別DPI monitorの非零原点、1280/1600/1920要求、invalid外枠も純粋nativeで確認してbuild/run exit0。既存map/field testsも成功。
+・Application loggerはconversion.method=stable_window_rect_affine、sample_window_physical/sample_window_stableを追加し、実採取したwindow/visibleのphysical外枠が実rcWork内かをboolで公開する。SetWindowPosは元contextで既存経路から行う。要求設定値・game UIscale・aim・physics・P7/D・通常saveは変更しない。
+・差分と根拠はlogs/native_tests/day1202_ui_stage2/window_affine_fix/window_affine.diff、verification.json、build.log/test.log、run5_before_window_placement.jsonlへ保存。Win32実呼出の最終成否は純粋testだけで成功扱いにせず、root所有の次build/relaunchのstartup/windowedログと実画像でphysical外枠のcontainmentを判断する。・最終UI+P7を私有saveからCONTINUEし、HP33/Money85/progress9/5戦を実機復元。新プロセスのaudio17asset/missing0、実中ボスの最初のポケットshotでcue_shot requests1/played1・pocket_drop requests1/played1を確認。音別公開漏れが実ランでも解消した。
+・ただしwindow loggerは125%表示でfit失敗を確定：外部のmonitor角点に対する変換APIがfalse/error0、物理work1920x1020に対し可視window下端1065。固定余白でごまかさず、同一HWNDのlogical/physical矩形から原点込みでworkを変換する修正を進め、後続実機で再検証する。
+・本命不足加点のP8構築例回帰は101tests/OK。Origin＋StopShield、Cushion＋通常Bounce、Heavy＋CollisionBoostの基本Consumerがあっても未取得の指定攻撃Finisherには既存不足役加点92を付ける。所持済みは加点を消し、生成役なしの既存first-generator115は維持。P7/D方策を上書きしない。
+
+MCP担当：18球のC++→MCP狙い方coverage監査（12/3、読取）
+・logs/day1202_overnight/ball18_cpp_mcp_coverage_matrix.jsonへ18球×生成/独立準備/基本消費/攻撃finisher/狙い/条件/専用relic/限界を整理した。現catalog18、公開aim18、構築role18のID集合は一致する。名前を知ること、条件を読むこと、完全な物理/多shot判断ができることを区別した。
+・主要条件は対応：Minionは痕start/direction固定、最新順3本・有効消費1/4/7と10〜15、15/痕3で左右12度の小分岐込み5launch。Ricochetは6消費/自球停止を共有反射遷移で扱う。Anchor AoEは印5/+2は4、StopShieldのbasic消費とは構築goalを分ける。Heavyは速度の独立発動閾値ではなく、生存敵ごとの累積距離40とshot上限10を読む。派生球へplain専用relicを拡張しない。
+・確定した量の不足はLightweight+1/+2のmicro生成2/3をlen(contacted_ids)=1/敵とする点と、距離生成との共有cap10未統合。rootが別v26候補を許可したため、この監査自体では数量を修正せず後続タスクと分離する。plain Anchorの停止後再接触+1（AnchorChain）もshot evaluatorに無く、初回接触へ適用される効果ではないことを添えて報告した。
+・その他の近似範囲：Pinballの起動は読むが衝突段階3→2/速度保持.9→.98の後続実物理をshot payoffへ直接展開しない。5種のcross-axis支援はroles/説明にはあるが、共通+1/shot上限2の数量遷移をshot推定へ展開しない。CollisionBoostの3未満baseline1.10は説明するが準備価値の加点は3消費成功側だけ。これらを全て新たな実損害バグとは断定しない。
+・実原本とsource確認は別欄：通常run4はStandard/Guard/Heavy/PF/MF選択と生成/消費の原本がある。MFは開始15/痕3/有効15消費/5生成、専用HP実損害1/撃破1。制御P3 fixtureはMinion消費後self生成1、反射4+予約1+壁1→6消費と自球停止の対応があるが、高HP/質量/deck/生成3の私有条件であり通常供給/難度へ混ぜない。旧Heavy実機原本は5消費でhit2であり、この原本で3命中を確認したとは記載しない。旧Anchor制御は8印消費/AoE3撃破の原本がある。全18球の実機全条件を検証済みとはしない。
+・Minionの物理actor/動く敵との相互作用、AoE外向きpushの二次衝突はPython全物理未モデル。spawned_actor_approximation/area_motion_approximationで確定撃破・攻撃阻止へ過剰に入れない制約を確認した。低HPやポケット即撃破で準備対象が先に消えること、必要球の次提示確率/同一対象の維持までを保証しない。
+・監査の新たな大量test/ゲーム操作は無し。別途許可されたP8公開文言1行だけを修正して既存1境界を実行済み。D/P7 snapshot/ゲームplay sourceは不変。rootのP8macroは別の狭い独立レビューへ回す。
+
+UI担当の独立読取：P8本命決着役の加点と既存6構築例の再生（12/3）
+・rootのbuild_strategy_v6_missing_profile_finisherをread-only確認した。needs_resource_finisherは既定false、実際の不足goal判定からcallerが渡し、生成役がある分岐だけで既存92を1回付ける。生成役なしの既存115、取得済goal=false、他profile/球の既定動作を保持し、tuple注釈も実戻り値3要素へ一致する。追加の具体的回帰は見つからなかった。
+・保存済みP7_anchor_repair_vs_finisher_corner.jsonの6構築例を、別Python processで凍結P7と現sourceへ同じ条件で再生した。OriginのみのHP50/20/10は全てAF502→AF502で結果行全体が一致。Origin+StopShieldのHP50/20/10はRepair430→AF502へ変わり、AFのmissing-role加点0→92だけが目的どおり戻った。Repair自体のscore/内訳とfuture役割予算は前後一致した。
+・これは実MCP catalog形状を使うconstruct-only比較で、実ランの購入実績や人間の合理性評価の成功例ではない。balance担当がD受理Anchor1001/1002を確認し、条件を満たす同時在庫の実例は未観測だった。危険HPの6例も取得優先の確認であり、救命が常に保証されるとは主張しない。
+・P7凍結py/json全92件の前後SHA一致、元6case JSONのbyte不変をassertした。比較JSONはlogs/day1202_overnight/P8_anchor_repair_vs_finisher_replay.json。production/source/testを変更せず、既存101integration結果の再実行やゲーム起動・UI操作は行っていない。
+MCP担当：v26 Lightweight強化量と新shot共有予算（実装前、12/3）
+・プレイヤーに見える変化：軽量球の異なる敵ごとの重量生成を強化段階1/2/3として読み、距離生成と共通のshot上限10に収めて比較する。
+・強める柱：選択と狙いを強め、複数敵へ接触する育成利益と、上限到達後の追加接触の違いを判断へ反映する。
+・何を狙うかの差：軽量球+1/+2で複数の敵へ接触する価値を、未強化の1個生成と同一視しない。前shotの生成数10が次shotの生成余地0だとは読まない。
+・危険：移動量まで完全再現したと主張したり資源を確定攻撃力へ変えると過大評価するため、共有helperはmicro→距離の数量/上限だけを扱い、幾何・敵移動の既存近似と未モデル支援を明示する。
+・成功条件と確認方法：新shotで重複敵を除くmicro1/2/3、micro+距離合計10、旧state.gainedThisTurn10でも新shotに6/10生成可能を既存pure回帰で確認する。私有native fixtureのLW+1複数接触と+2 cap境界を実イベント/HP/距離付きで保存し、同じcontact/distance量のPython helperと照合する。D/P7/作者データ/通常save/角度候補数/physicsは変更しない。
+
+UI担当：中ボスレリック選択段だけのcompact表示（実装前・12/3）
+・見える変化：レリック選択中だけ、選べない強化/ゴールド枠を外し、1448×970から1448×680の専用寸法で同じ布面内へ3候補と受取を収め、名前と全文説明を大きく読む。
+・強める柱：選択を強め、12種のsymbolだけでなく効果全文を比べて取得する判断を支える。
+・取得後の狙い：各候補の効果・対象球・発動条件を残し、レリックを受け取った後は従来のボール購入/強化/ゴールド段へ戻る。
+・危険：レリック＋通常追加報酬を同時確定する流れへ変えない。現Presentationの!relics条件、GameClearRewardFlowのrelic取得後return、ApplyClearRewardUpgradeのrelic段拒否から2枠が現在無効と確認した。物理・MCP・入力flow・B23managedを維持し、全体Canvasや通常報酬の寸法は変えない。
+・成功条件と確認方法：BIZ18実fontと布投影presetの1280/1600/1920×真上/斜め×全12長文の72条件で本文font/文字頂点と枠内を確認し、既存mouse/keyboard/詳細/受取後の通常報酬・skip回帰を実行する。Gamepadは本体の既存Inputキー変換を保持する。実画面の最終判定と本体buildはrootが行う。
+・事前比較：現1280TopDownのpanel580.678×419.533nativeはroot画像約725×525physicalと一致し、Impact本文9.724px。本文21をそのまま使い幅294/高さ112へ広げ、680高でfitし直す案では全12本文13.871px（Merchant5行69.357px/有効73.981px）となる。font22は長文が再縮小され12.330pxになったため、既存21を保つ方を採用する。・Window affine修正の実機成功（private run6）：startup/windowed両方でfit_success/sample_window_stable/context_restored=true、conversion.method=stable_window_rect_affine。work物理1920x1020に外枠[65,65,1685,1014]・可視枠も完全内包。client1280x720を維持。旧run5の可視下端1065/fit失敗から改善した。実機原本をwindow_affine_fix/actual_run6_window_placement.jsonlへ保持。
+・第2中ボスを4shot/HP33→32で撃破。P7は無料レリック候補をImpact64.794/Heavy専用1.111/Merchant0と分離し、Impactを採用。屈折貫通球を新規取得後、親は次の召喚準備と将来Rest回復の両立を探るため+1強化15を選択（MCP推奨extraMoney38への探索差分）。論理ラン6戦32shot、HP32/Money90/progress10で再保存し、旧process12044はownedWM_QUIT exit0/元save不変確認。
+
+UI担当：中ボスcompact報酬の実装結果とsourcefreeze（12/3）
+・レリック選択段だけRelicCanvasHeight680を追加し、GameUiBridgeの布内fitと描画Canvasが同じ高さを使う。無効な強化/ゴールド2枠を描かず、3候補のhit領域はdesign330×287を保ち、同じ選択と受取イベントを用いる。受取ボタンだけy550～662へ移動し、表示とhitは同一座標に揃えた。受取後の通常970高・購入/追加報酬の順序・MCP処理は変えていない。
+・実描画nativeで1280/1600/1920×真上/斜め65度×全12長文の72条件を確認した。既存font21/幅294案は1280斜めで11.366pxとなり基準未達だったため、カード内の本文幅314（左右8design余白）/高さ112/font22.25へ限定調整した。全文を再縮小せず、1280で真上14.6971／斜め12.0428、1600で18.5976／15.0157、1920で22.3205／18.0182 native pxとなる。各カードに実glyph頂点があり、全UIが布内fitに収まることをassertした。
+・test_clear_reward_uiは各72条件のクリック候補選択/受取、無効bonus非選択と、既存の通常購入・強化・ゴールド・skip・詳細modal・Enter・順序を含めbuild/run成功。GameUiBridgeを含むtest_ball_selection_ui、配置のtest_lounge_layout_paths、OS入力をstubしたtest_input_runtimeもbuild/run成功した。Input層のkeyboard/gamepad切断再接続を確認したが、今回reward専用の新gamepad操作を実装したと主張しない。
+・source変更はRewardFieldLayout.h、GameUiBridge.cpp、GameRewardPresentation.cpp、test_clear_reward_ui.cppの4件と本資料。B0023 managed51/hash765e5ce2...ff63a7不変、diffcheck成功。根拠はlogs/native_tests/day1202_ui_stage2/reward_font_audit/compact_verification.jsonと*_build.log/*_test.log。物理・MCP方策・通常save・実ゲーム起動/操作は触れず、実画面はroot最終build後に確認する。
+・別件windowの最終実証：rootがrun6のstartup/windowed両方でfit_success/stable/context_restored=true、method=stable_window_rect_affine、physical外枠[65,65,1685,1014]がwork[0,0,1920,1020]内、visibleも内側、client1280×720保持を確認した。旧run5のvisible bottom1065から実ログで改善した結果であり、UI担当がゲームを起動/操作したものではない。
+MCP担当：v26 Lightweight数量補正の結果と私有実動作（12/3）
+・axis_ability_rules.pyに新shotの数量共有helperを追加し、build_shot_evaluator.pyをbuild_tactics_v26_heavy_generation_budgetへ更新した。異なる敵へのmicroは1+eventStackGenerationBonus（未強化/+1/+2で1/2/3）、次に生存敵ごとのfloor(distance/40)と条件付き距離bonusを残余枠へ入れ、合計shot上限10を守る。旧state.heavy_stacks_gained_this_turnは前shotの値なので新shotの予算から引かない。根拠はGameShotStart.cppのOnPlayerShotFired→HeavyCollisionRules::BeginShot（gainedThisTurn=0）と、GameCollisionSynergy.cppのGenerateOncePerEnemy→HeavyCollisionRules::EndShotの順序である。
+・既存の単価/評価係数、角度/候補数、launch/coupled物理は変更していない。v25と異なる数値は強化micro量、距離との重複予算、新shot開始の予算だけ。heavy_stacks_generated_estimateはmicro+距離の合計へ揃え、micro/distanceの内訳とnew_shot_begin_reset_micro_then_distance scopeを追加した。距離は従来の予測であり完全一致とは主張しない。
+・targeted4 tests成功後、test_launch_prediction_revision/test_guard_setup_revision/test_build_shot_evaluator/test_target_survival_revisionの69 testsをsandbox外で実行し26.136秒/OK。前gained10でも新shot生成6/10が使えること、重複敵の除外、micro6+距離要求6→合計10、+2要求12→micro10/距離0、距離未達でbonusを付けないことを含む。ログはv26_lightweight_quantity_pure.logとv26_lightweight_tactical_tests.log。default sandboxのasync/socket待ちは所有venv親子だけをCIMで確認して停止し、部分ログを別保存した。
+・本体exeはroot提供の最新DebugをDLLと共にv26_lightweight_binary_DebugへSHA一致コピーし、私有CWD/hidden1本ずつでfile bridge操作した。作者データ/通常saveは触らず、元save・P7凍結全py/json・managed51の前後SHA一致を各manifestで確認した。全所有Sessionはtagged WM_QUITでexit0、hard killなし。Releaseは--debug-battleが_DEBUG限定のためTitle到達のみで、実shot確認とはしていない。
+・成功した私有配置はcue(-50,0)、敵x=-10/10/30/50・z=±2.8交互、敵radius0.5/mass0.05/friction0.2/HP1000、playerHP500、LW+1/+2のみのdeck、power2.7、break無しである。これは複数接触を分離する人工条件で、通常供給/難度や50ランへ含めない。要求attack0も無敵ではなく、実HP500→498→496を原本へ残した。
+・v26_lightweight_fixture_glancingのshot1はLW+1の実unique4→micro2×4=8、C++prediction Heavy8/実Heavy8、v26事前candidate8と実contact/distanceを入力した数量replay8が一致した。同runのshot2は移動後の盤面で1uniqueしか接触せず、多接触assertは未達のためrun全体を成功扱いしない。ただしbeforeの前gained8に対しLW+2の実生成3、Heavy8→11、C++expected/actual11・v26量3が一致し、新shot予算resetの実根拠として分離して保存した。
+・freshのv26_lightweight_fixture_glancing_capはLW+2の実unique4→要求12、付与3+3+3+1=10、超過2を確認。C++prediction/actual/公開stateは全てHeavy10、v26事前candidate10と実contact/distance数量replay10も一致し、checks_passed=true/正常cleanupだった。どちらも全敵生存/未pocket・敵距離40未満を確認したため、micro+距離が同時にcapへ当たる枝はpure/source確認でありこの実機確認に含めない。
+・失敗原本も保持：v26_lightweight_fixtureはReleaseのTitleのみ、fixture_debugは私有preset z50がfield外でeditorのみ、fixture_horizontalは+1の1接触2生成までは一致したが複数接触未達だった。事後stateを目標へ書き換えていない。成功/失敗/原本SHA/現sourceSHAと既存近似の限界はlogs/day1202_overnight/v26_lightweight_final_verification.jsonへ索引化した。18球matrixは元v25監査を履歴として保持し、follow_up_v26に今回の限定修正と私有数量証拠を追記した。
+・既存敵移動の幾何近似、cross-axis支援のshot共通2とint最大保有枠、Minion動的actor/AoE押出しは今回の全一致対象外。私有fixtureでquantityが一致したことから全18球/全trajectory/通常バランスが検証済みとはしない。rootのP8macro v6は生成役あり分岐の既存92をmissing本命Finisherにも1回適用する狭い差分として読取確認し、追加の具体的回帰は見つからなかった。window affine差分も復元・安定HWND/monitor/DPI確認と原点込み内向き丸めを読み、具体的懸念は見つからなかった。
+UI担当：最終経路が既知のイベントMoney評価（実装前・12/3）
+・見える変化：イベント後が無料のボス前準備と最終ボスだけだと完全に確認できる場合、ラン内で使えないMoneyのためにHPを払う選択を推奨しない。
+・強める柱：選択と狙いを強め、最終戦へ残すHPと実際に使える資源を区別する。
+・取得後の狙い：途中の店/通常・中ボス報酬/未知イベントが残る場合は従来の取得価値を保ち、確定終端だけHPを守る。
+・危険：欠けた辺・循環・未知graphで将来支出がないと推測しない。判定は公開された全graphとactive以後だけに限り、gamble等の未知効果を通貨専用と勝手に分類しない。ゲーム規則/P7/Dは変えない。
+・成功条件と確認方法：実run6保存snapshotでP7のHP6→Money12(score3)からcandidateのleaveへ変化し、既知terminal/非terminal/unknown/missing edge/cycle/無料camp/複数枝の境界を既存collector testへ追加して回帰確認する。全P7凍結SHAと実snapshot bytesを保持し、実ゲーム操作は行わない。
+UI担当：終端Money評価の修正結果とsource安定（12/3）
+・C++根拠はRunController::RestHeal/UpgradeBallとGameRestActions::RestUpgradeBallに支出がなく、ボス前準備は無料の回復か強化、GameRouteFlowの次が最終ボスのみ、GameClearRewardFlowの最終ボス撃破後はResult直行であること。ProgressionProfileにもMoneyのmeta通貨換算やMoney実績はない。この実経路の12Moneyにラン内の支出用途を確認できなかった。
+・collect_fixed_balance_runs.pyだけに、完全公開graphの重複ID/子型/欠辺/cycleを拒否し、active Event以後の全到達枝が非leaf BossPreparationとleaf FinalBossだけで最終ボスへ到達する証明を追加した。その時だけmoney効果の便益0としHP費用は残す。途中Shop/通常・中ボス/boss/rest/未解明Event/unknownは従来値を保ち、Money以外の効果やgambleの分類・ゲーム規則は変更しない。
+・未変更の実event6_final_eval.json（HP32/50、Money5、node59→62→63）を別processでP7とcandidateへ再生。P7はHP6→Money12をscore3、candidateはchoice2のleaveをscore0で推奨した。これは保存実stateのpure replayであり、ゲームへ候補操作を送信していない。回復を選ぶ前提ではleave32→47と換金26→41の6HP差が残る。
+・追加4境界testsは0.012secで成功。既存collector全moduleはdefault sandboxでasyncioのsocketpair.acceptに停止したため、faulthandlerログを残し、コマンド/開始時刻/親子を照合した自分のtest PID37140→26804だけ停止した。fresh sandbox外再実行で49tests/1.683sec exit0。ログ内のcomparison_run_acceptedはmock fixtureの出力で実ラン収集数へ含めない。
+・根拠はlogs/day1202_overnight/terminal_event_gold.diff、terminal_event_gold_replay.json、terminal_event_gold_tests_escalated.log、terminal_event_gold_boundary_tests.logとsandbox停止記録。P7凍結py/json全92件と実snapshot bytes不変をassertし、code_audit独立guard読取も追加穴なし。編集はcollector/test_collectorの2sourceと本資料のみ、D/P7/ゲーム操作は不変。source安定をrootへ報告し、P8全体freeze/全suiteへ引き継ぐ。
+コード精査担当：最終ボス8番球の黒さと終端金銭guard（12/3、読取のみ）
+・run6のprocess.logにはLOADED #8/TEXTURE #8 Ball8.jpgが実記録され、作者assetと私有runtimeのBall8.jpgはSHA94e76b4b...2e72aaで一致した。PS shaderも両方SHA8ed226b3...f2e4ed4で一致し、missing texture/shader fallback警告は無い。元Ball8.jpgを閲覧すると白い8ラベル以外はほぼ純黒であり、黒は意図した8球の素材で、texture欠落を示す状態ではない。
+・BallRenderComponent.cpp104がboss_coreへ8を割当て、同678〜689は番号球の元色を守るためEnemyBall側のピンクtintを通常時白へ置き換える。したがってEnemyBall.cpp193の色を明るくするだけでは黒いtexelは明るくならない。欠落時には同680〜681でmagenta markerになる設計であり、実観測の黒球とは異なる。
+・立体感が弱くなる読み取れる要因はbilliardBallPS.hlsl31〜33でbattle灯使用時のstudio key/fillを除いて暗いambientRoomだけにする点と、黒textureの拡散反射が0に近い点。環境反射は同92で環境0.18×Fresnel（正面0.04）まで弱まるので、正面の基礎反射はRGB約0.0003〜0.0017となる。白/colored球は拡散光自体にグラデーションが残るが、黒は狭い直接鏡面に依存する。
+・ただし同97はalbedoとは独立した直接鏡面を加え、共通既定は強度0.55/光沢86（battle exponent約53）・material Specular0.75である。bossだけ鏡面を無効にする分岐は見つからない。このため『白highlightまで消える単一バグ』や法線異常をsourceだけで確定したとは言わない。実frameを再現したrender test/画素採取は今回行っていない。
+・床−2.4はGroundRenderComponent.cpp124/TableVisualPlacement.hだけの表示行列に適用され、EnemyBall.cpp306の球world・カメラ/Lightや球shader法線には入らない。床との見え方やshadowの接地感には影響し得るが、黒albedo/反射欠落の直接原因ではない。
+・最小presentation-only候補はBallRenderComponent内で実8番球だけ既存Specular/Shininess/Environmentパラメータを使い、鏡面を少し広げる＋弱い環境反射を上げる試行である（例：光沢86からより低い値へ、実画像で上げ幅を決める）。物理/EnemyBall.cpp/tint/HP/armorを触らず、黒と白8ラベルを保つ。輪郭の見え方が不足する場合だけ、別段としてdark-albedo向け広いfill反射をPSへ追加する案がある。未実装/未試聴ではなく未描画確認の候補として扱う。
+・別依頼のterminal_event_gold.diffも独立読取した。全nodeの型/重複ID/欠辺、全graph cycleを拒否し、active Event以後の全到達枝が非leaf BossPreparationからleaf FinalBossだけの場合に限定する。空経路/未知/他Event/Shop/通常/中boss等では従来価値を保持し、追加の具体的guard穴は見つからなかった。UI担当へ所見共有済み。追加実行/worker操作/ソース編集なし。
+コード精査担当：実8番球だけの反射材質試案（実装前・12/3）
+・プレイヤーに見える変化：黒い8番ボスの狭い映り込みを少し広げ、黒色と白い8ラベルを維持したまま球面を読み取りやすくする試案を作る。
+・強める柱：狙いを強め、黒い円と台面の境界を認識して角度/接触位置を判断しやすくする。
+・何を狙うかの差：戦闘上の能力や数値を追加せず、同じボスの球面・輪郭を見て既存の狙いを行えることを目指す。
+・危険：光を強め過ぎると白い球やメタル球に見え、他球や撃破灰球の統一感を壊すため、実8番だけの反射係数へ限定し、完成した灰球では元値へ戻す。
+・成功条件と確認方法：BallRenderComponent.cppのみの小差分とし、既定の鏡面強度0.55/material Specular0.75は維持、光沢86→48・環境0.18→0.30相当を候補にする。戦闘exponent53.32→29.76で半値角約9.2度→12.3度（面積約1.8倍）、環境寄与約1.67倍となるがピークを上げない。0設定/disable/他球/texture/EnemyBall/core51不変を読取り確認し、rootのmainbuildとSkyTopDownの同条件実画面で採否を決める。・反射試案のsourceはBallRenderComponent.cpp BindReflectionBufferだけ12行追加/2値参照置換で安定した。実FBX8番だけ生存率1-defeatProgressに比例してshininess係数48/86、environment係数0.30/0.18を掛ける。鏡面強度は従来値のまま、0設定と有効/無効flagは維持し、完成した灰球は従来の共通材質へ戻る。他番号は元値を直接通す。
+・mainbuild前の読取検証ではsource SHA c86f41df006a4c7d40da61879b86c2bd100cea71325b9dc5324d9f0cdc8d8038、BOM保持、diffcheck成功、Ball8.jpg/shaderの前後SHA一致、managed51/hash765e5ce2...ff63a7一致。専用の反射材質native testは既存に無く、renderer_failureはdevice/resizeのみのため無関係な再実行は行わない。本体compileと実画像比較はroot担当で未完、採用確定ではない。
+・比較用logs/day1202_overnight/boss_material_comparison_fixtureは準備だけで未起動。current authoring性能のbossHP54/armor1を(0,20)、白cue(0,-20)、色球2を左右へ置いた静止presentation fixtureで、五つのStandard deck/no Breakという人工配置をmanifestへ明記した。boss_material_comparison_fixture.py --exe <stable Debug絶対path>でexe/DLLを私有copyしowned visible Sessionを1本だけ起動、auto shot無し、close_requested markerで所有WM_QUITを送る手順をrootへ渡した。実起動する場合は先にrootへ合図し、通常visibleと混同しない。Releaseには_DEBUG開始機能が無いため使用しない。・P8の全426tests/56.583秒/OK。91ソース前後SHA一致、凍結manifest SHA5CD3A9D1DFD092F6167415CC04E562A3C6851164370359E04E860BC9028DAE3C。結果はP8 full_suite_verification.jsonへ別記し、元manifestを上書きしない。
+・root実ラン終盤：Money5/HP32でShop51を選ぶP7根拠は直近購入価値0でも将来Rest54が到達可能で、score2.915対battle−15.366。実際に無料Restで屈折+2へ強化し、最終CampでP7は回復価値30>MF強化23.679を選びHP47へ。購入/無料強化/回復を異なる段階で評価できた例。
+・最終Event59のP7はHP6→Gold12をscore3で選ぶが、この先は無料Camp62とFinal63のみで金の使途なし。親は実操作をleaveにしHPを保持、P8は全graphで支出不能を証明できる時だけMoney価値0へ修正してpure実state再生でもleave。未知graphや通常reward/Shop/Eventが残る時は旧価値を維持。
+・Boss実機ではHeavyによる取り巻き押し込みで装甲2→1・本体HP60→54が予測と一致。P7の2射目も装甲1→0/HP54→48、Break2へ一致。戦闘全体ダメージ9には別の取り巻きHP減少3も含むため、本体見込み6とは同じscopeで比較する。
+・root GO後、03:27台にstable新Debug（私有copy SHA d15272b1...51da9f6）から比較visible Sessionを1本だけ起動した。PID22548、native stateでbossHP54/max60/armor1/phase1/(0,1,20)、白cueと通常色球2を確認し、通常boss処理によりminion3も自然追加された。初期stateをinitial.jsonへ保持した。auto shot/マウス/keyboard入力はしていない。
+・終了markerを待ち、03:30台の180秒上限で所有tagged WM_QUITによりexit0、通常saveの全SHA不変。P8凍結91filesも終了後にexpected SHA全一致。rootの撮影結果/採否はまだ受領しておらず、改善実証済みとは記録しない。completion_verification.jsonへ正常cleanup、採否pending、準備時helper SHAと1200→180秒上限変更後の実行source記録を区別して保存した。・root通常ラン実完走（03:38）：同一論理runをpresentation更新で私有save復元したrun3〜6として39shot/7battle、Ascension0、HP43/50、Money10、final_boss_defeated=true/phase completed/Result victory。Skyでラン完了・39shot・Ascension0を実確認し、run6をtagged WM_QUIT exit0で終了、original_saves_unchanged=true。復元回数を有効run数へ加算しない。
+・最終boss shot6のMFは資源9から3minion、2体が有効命中でHP2。専用pierce telemetryは計HP5（player pierce3＋minion2）、generic combat計6で本体HP6→0。残普通enemy5 HP5が存在したため戦闘継続し、shot7 RFP+2で撃破後にResultへ。native候補はshot6のencounter_cleared=trueを誤表示しており、coreKill/battleClearと普通enemy incomingの予測分離をコード担当が修正中。物理/敵HPの変更とは区別する。
+・8番材質試案はprivateDebug静止fixtureのTopDownで広い反射と球面を確認し限定差分を暫定採用。Obliqueの最後の画像は未確認、180秒上限で所有fixtureが正常終了。次の通常高難度ボスで再確認する。mainDebug/Releaseは試案込みで成功、私有binary_manifestを保持したが次の予測修正後に再packする。
+
+コード精査担当：B24候補 ボス本体撃破と戦闘終了予測の分離（実装前・12/3）
+・プレイヤーに見える変化：phase戦でボス本体を倒しても通常敵や次phaseが残ればencounter_clearedをfalseとし、本体撃破の成果とは別に公開する。
+・強める柱：狙いと選択を強め、ボスを落とすショットと全戦闘を終えるショットを区別し、残敵への備えを判断できるようにする。
+・何を狙うかの差：本体撃破の価値は保持しつつ、まだ残る通常敵や後続phaseを無かったことにせず、残敵の実行予定攻撃とshieldを安全性へ反映する。
+・危険：legacyは本体撃破で勝つ既存ルールなので全モードへ残敵条件を課さない。専用minion退場をbattleClearへ付け替えるとphase残敵下で退場が漏れるため、既存どおりcore撃破へ連動する。物理/HP/敵数/能力値を変えず予測metadata/scoreだけを直す。
+・成功条件と確認方法：本番予測の値helperを既存nativeから直接通し、legacy/phase最終/非最終、通常敵残存、専用minion退場、Wait/ChargeStart/ChargeAttack/stun、通常敵とminionの二重計上無し・shield控除を確認する。GameBattleBridgeからcontrollerのmode/phase情報だけcaptureし、B23/D/P8コピーを保護したまま現sourceのみB24へ登録、root Debug/Release後に新ランへ渡す。・boss metricsのscope補足：native minion_boss_hitsはprediction.breakBallHitsのaliasで、ボス専用neutral/Break系を指す。MFのPierceMinion個体数・有効命中とは同じ指標ではない。direct_damageも本体HP差からfixed/pocketを引いた残差なので、MF子球由来を含み得る。今回確定した不一致はphase戦で残普通敵がいるのにencounter_cleared=trueとなる点であり、minion_boss_hits0だけをMF2命中の予測誤りとは扱わない。
+・B24実装はBallShotPrediction.cpp/h、GameBattleBridge.cpp、GameBossAI.cpp、既存test_shot_prediction_combat.cpp。Inputへcontrollerのphaseモード/phase番号/総数と未確定phase予告のboolだけをcaptureし、WorldKeyにも追加した。本体coreDefeated、全戦闘battleCleared、専用minion退場、残通常敵、pending_phasesを別値にした。legacyは従来どおりcore撃破で勝利、phaseは最終phaseかつ残通常敵0が必要で、専用minionはcore撃破で退場する。
+・Phaseの敵行動はEnemyPhaseActionRules::Previewを再利用する。ただしBattleController::UsesPhaseAttackTimingはstageType Bossを除外するため、今回の実boss内通常敵のWaitは確定済みとしてそのまま読む。元rawのenemy:5 timer2/Waitで今回incoming0だったこと自体は矛盾ではない。予告を合成できるphase未確定状態だけtimer/charge/stunを読み、その他はcommitted actionを維持する。
+・PostShotEnemyTurnDamageは現在盤面の生存/未pocket攻撃予定を各1回合計し、core撃破で退場する専用minionを除外、通常敵の攻撃は最低1、共通shieldを最後に1回控除する。bossはEndBossShotと同じCompleteShotを値copyで適用し、break/中断時の攻撃0を守る。既存軌道/HP損害処理は変更していない。次phaseの敵は現在shotの敵ターン後に生成されるためこのincomingへ加えず、scope=current_board_actions_after_minion_retirement_excludes_future_phase_spawnsとpending_phasesを公開する。
+・本体撃破のkill加点100はcoreDefeatedへ残し、encounter_clearedとfatalの戦闘終了判定をbattleClearedへ分離した。minion_boss_hitsは専用boss-minion/BreakBall衝突の既存aliasであり、PierceMinionの実命中と同じではない。direct_damageもbossHP差からfixed/pocketを引く残差で、PierceMinionの損害を含み得る。この修正でこれら既存欄の意味を変更したとは言わない。
+・native B24BossCompletionR1/test_shot_prediction_combatはbuild_exit0/test_exit0、13.766秒で成功。legacy core撃破＋通常敵残存、phase最終の通常敵残存/全滅、非最終の次phase待ち、専用minion退場と二重加算防止、shield、最低damage1、Wait timer1/2・ChargeStart/ChargeAttack/stun・確定Wait、phase数のWorldKey反映を本番helper経路で確認した。新ゲーム/追加fixture/広いsuiteは起動していない。
+・B23 registry/historyをlogs/day1202_overnight/b24_prediction_registrationへbyte保全し、予告契約を担うBallShotPrediction.hもmanagedへ追加して52件、B0024/hash81d77e1bd3c2f2734c66806cc8e6894c50fd23c700477dfa90322ae1bdd06c0fへ正規bumpした。scope文追加はbump前で、登録後03:45:43にも現hash一致、P8凍結91files全SHA一致、diffcheck成功を確認した。B23/D/P6実行中の私有copyには書込み/操作していない。
+・索引はb24_prediction_outcome_verification.json、狭いsource/test diffはb24_prediction_outcome.diff、native原本はlogs/native_tests/B24BossCompletionR1。rootのDebug/Releaseは03:45頃の同一sourceを使って開始済み。Charge中断や盤面能力の動的攻撃変化を新たに完全simulateしたものではなく、既存のcaptured-action近似の範囲を越えた保証はしない。
+・別件の最新render/UI/audio/logger独立棚卸しでは追加の具体的回帰は見つからなかった。Rewardの680/970寸法は布fitとdrawで同一分岐、hit/受取座標も一致。shop不足表示は購入確認の既存拒否を維持する。新4headerは本体project/filters双方へ登録済み。HP genericは3桶sumで専用Minionを後足しせず、明示非衝突はother内訳として1回だけ計上する。音4ファイルもbalance担当が独立読取し、Cue/Pocket dedup/16voice/priority/muteの追加不具合なしと報告した（新テスト実行ではない）。・B24のroot mainbuildはDebug（新double-label OvernightFinalUIDebugZ7DebugZ7）233.244秒・0error、Release（OvernightWindowVerifiedReleaseZ7ReleaseZ7）215.471秒・0errorで完了と受領した。既存文字コード等のwarningは残る。UI担当の独立読取でもcore/phase/escort/最低damage1/sharedshield/cacheの追加blocking回帰は無いと確認され、captured-actionの動的中断近似は別の限界として合意した。
+・完了通知後にfreeze_b24_build.py --executeを実行し、logs/day1202_overnight/baseline_B24/manifest.jsonへ保全した。managed52＋assets/data全20の和集合62、root C++/h411、project2、関連を含むflat native test source97、shader10、audio23、両configurationのexe/DLLについてsourceのcopy前/後とコピー先の全SHA一致を確認した。B23のinputs61は同じ和集合で、B24は追加headerにより62である。作者saveはhashだけを記録しコピーせず、前後不変だった。
+・凍結manifest SHA d7f437ef54d6138989c7966e3dfa26889775147f60c61602d44b362ba9017dbd。Debug exe e6767c84454ab74d84483b5442c6c6ba5dcbe811e51eb7ef03083dd990434416、Debug DLL eb997324c27b69cf84c43f87465d136555d2dfacea7b9ab23553ee9b6d7a75ab。Release exe a7c36590537894df4079f78e707457ea930ea77c610d6bb208858840ad6bdc57、Release DLL f92198d466f502756dc8d7ade06d5aaeb18ef27cf00d309b1c37aa030f617393。Releaseはrootの新immutablecopyと一致した。
+・P8は別凍結91files/manifestSHA5cd3a9d1...8dae3cを参照し、freeze前後に全expectedSHA一致。旧D/B23/P6原本や実行copyは変更していない。rootが次のAsc4をB24/P8の別run7として開始するため、B23/D比較へこの修正や新診断を混入させない。
+コード精査担当：UI STARTとMCP開始のarea数照合（12/3、読取のみ）
+・新UI run7が通常area1～15/Prep16/Final17に対し旧root/DがFinal15に見えた点を、同じフィールドで照合した。旧run6 final_boss_eval6原本はrun_map.version5/area_count15、Prep node62/area16、Final node63/area17であり、新run7と同じ範囲だった。run_progress.area_progress=15をFinalのmap areaと取り違えた可能性は、実原本で解消した。
+・D seed1001の受理全5軸でも、native run_context.run_mapはversion5/area_count15/通常node.area1～15/Prep16/Final17。各原本を1回readして以前の受理sourceSHAと一致をassertした。seedによってnode数/ID/経路は変わるが、通常エリア数に差は無い。索引はlogs/day1202_overnight/ui_mcp_start_area_semantics_audit.jsonである。
+・UIはTitleScene→GameSceneCommands::StartNewRun()、MCPはGameMcpRunCommands→Game::StartNewRun(...)を呼び、どちらもRunProgressController::Reset→RunMap::Generate(default15/version5)へ入る。RunMap::Snapshotはnode.floor+1をmap areaとして公開する。一方GameRouteFlowとRunProgressControllerは通常ルート完了数/PlayerStatus.progressを15へcapし、Prep/Finalでも難度進行値15を維持する。開始経路による短縮やgoal解釈の不具合は見つからず、source修正は不要である。
+・run7のnative開始headerにbuild_profile空/mcp_shot_policy not_applicableが残る点は、UI START時に既定引数を記録したためで、後からMCP側set_build_profileを呼んでも歴史headerは更新しない。現在のAnchor/P8はMCP state/loaded identityと私有wrapper証跡で確認する。別の実条件としてD/MCP開始はActiveAscension0、UIhuman開始は選択Asc4であり、seedもD1001とUI通常乱数で異なる。map extent差が無いことから難度/全入力まで等しいとはしない。
+・本確認は読取と索引/資料追記のみ。元native/D原本・run7・B24/P8・通常save・worker・ゲーム入力を変更していない。
+コード精査担当：最終ボスでの資源準備の将来価値（12/3、読取のみ）
+・結論：P8通常評価が持つ資源準備得点はboss_state中のショット選択には渡らない。server.py1090～1129はボスがいる間、通常build_shot_evaluatorを使わず、native GameBossAI候補＋boss_shot_policy.pyの再評価へ切り替える。デッキを希望軸へ収集できることと、最終ボスでその資源を複数手で仕込んで使えることは、現在別の能力範囲である。今回の読取だけでnative/方策/閾値を変更しない。
+・nativeの将来価値は主に『次の専用取り巻きを押し込める幾何Opportunity』と、CushionCharge限定のPendingNextShotCount×0.4である。主要点数はそのshotのbossHP減少、armor×3、Break開始6、本体撃破100、shield適用後の被害罰則である。Heavy生成量/在庫、Pierce蓄積と痕方向、Anchor印/予約と所持consumerを、次shotの利用価値へ加える項目は無い。ReflectionSetupの予約量にも一般的な資源option得点は無い。既に成立する能力の現shot結果は共有予測のHP/接触等へ入るので、finisherの実処理全体を知らないという意味ではない。
+・boss_shot_policyはnative結果の安全性を強め、幾何setupを最大2へ制限し、純粋な進展無しshotへ-2、公開候補のdamage/shotからtempo露出を最大-6まで見積もる。これは残bossHPを早く削る見通しで、資源の生成→次提示でconsumer選択→同じ印対象や痕へ再接続する多手探索ではない。ball_synergiesやdeck資源から閾値準備価値を追加せず、preferred軸の優先定数も入れない。同点1e-6内だけ安全な候補を優先する。
+・通常Python v26は所持consumer、限定的な閾値越え、小さい在庫option、印対象の維持/射線、予約反射、痕起点のMinion見込みを評価する。ただしこれも将来handを実simulateするものではなく、未来割引は最大0.55、Heavyの仮想未来damageは0・在庫optionは最大0.5、資源/準備得点も上限付きである。次の球提示確率・数shot後の敵生存・MF15/痕3へ向けた配置計画を保証しない。通常評価の能力をそのままボスの能力と説明しない。
+・候補生成も制約が異なる。nativeはboss直接、専用取り巻き押込、壁反射、一般再配置を最大128/offer試し、native採点上位12/offerだけをPythonへ公開する。資源を仕込む専用の将来射線や印対象に向けた候補探索ではなく、Pythonが後から再評価してもnative段階で落ちた候補は復活しない。単に資源への加点を後付けすれば多手構築が成立する、とは言えない。
+・ボス固有の優先には実ルール上の根拠もある。戦闘開始でHeavy/Reflection/Pierce/Anchorと痕はresetされ、最終戦でも資源は最初から準備する。装甲中の直接damageは防御後1/4切上げ/最低1、専用取り巻き押込は4damage＋armor減、Break中のpocketは最大HP25%（HP60なら15）。Heavyの押す物理とGuardのshieldは同じ大きな攻略進展を低い被害で作り得る。この優先自体を不具合や球の強過ぎと即断しない。
+・D/B23/P6の受理20ボス原本集計を再計算し、130shots中Heavy/Guard系82（63.1%）、boss本体HP1200のうち専用取り巻き押込264＋pocket367＝631（52.6%）を確認した。これは選択shot窓への帰属で、選んだ球の固有attackだけの損害や単独因果ではない。20件は軸別3/5/4/4/4で、50件完走やAsc4人間操作の母集団ではない。
+・強発動0と全資源利用0は異なる。D Anchor seed1003 boss shot3には1印回収/direct bonus2/aoe=falseの実例が1件あり、強発動（AnchorはAoE成立）集計には含めない。同shot窓の本体damage28は間接効果込みなのでbonus2の因果全量ではない。MF選択3件は全てconsumed0/count0/fizzle1で、正の射出とはしない。基本Bounce/StopShield等も攻撃Finisher強発動集計とは別である。この定義をbalance担当へ共有した。
+・根拠JSONはlogs/day1202_overnight/boss_resource_future_value_audit.json（source SHA、D20集計SHA、各経路の範囲、単体錨回収と空MFの原本箇所を収録）。次の判断材料は、実際の同ボス盤面で資源before/after/readyを読み、準備で払うHPと後続consumerの到達・提示確率・対象/痕維持を比較すること。rootの実Anchor/Asc4で、正当な装甲/押込優先と本命準備不足を観察する。推測加点で弱いshotを強制する実装や追加test/ゲーム操作は行っていない。・新規通常UI STARTのrun7はB24/P8・Anchor方針、seed1808534960/Asc4/初期HP40、敵HP倍率1.1・攻撃+1、初期13枚(Standard6/Guard6/Heavy1)をnativeheaderとstate両方で確認。MCP start_new_runを使わず選択済み難度4を保った。D/P6/Asc0や旧混合39shotランとは比較条件を分ける。
+・map番号の確認：旧root/Dも新UI STARTも通常15＋Prep16＋Final17で同一。PlayerStatus.progress15とrun_progress.area_progress15は通常エリア完了上限であり、Finalのmap17とは異なる。開始経路による短縮ではなかった。code/balance各独立照合索引を保持しsource変更なし。
+
+コード精査担当：run7通常戦最大8shot補助script（実装前・12/3）
+・プレイヤーに見える変化：既に起動した私有run7の通常戦だけをP8共同推奨に従って最大8shot進め、報酬・施設・中ボス/ボス・未知状態で操作を止める補助をtasklogs内へ用意する。
+・強める柱：狙いと選択を支え、rootが実画面と取得/構築判断を観察する間も、記録された実評価と実行要求を対応付ける。
+・何を狙うかの差：球を共同推奨で選択した後、指定power/type/wall/pocketをmanual要求として送り、設定済みhuman errorと実際に返った射出内容も残す。施設や将来の取得判断をこのscriptへ移さない。
+・危険：別のゲーム/workerへ送信、fallbackの無断再試行、誤った同一shot判定、施設の自動選択を避けるため、PID/exeSHA/B24/P8全file/endpoint所有/bridge/current native runを先に確認し、unknown/errorは即停止する。ゲームやserverの起動/終了、profile/seed/physics/save設定変更は行わない。
+・成功条件と確認方法：script作成とofflineの停止条件/引数/board変更検出だけを確認し、現時点ではMCP接続や入力を実行しない。後日rootレビュー後に--executeを付けた時だけ、既存client/decodeを使い、全MCP request/response envelope・境界raw snapshot・射出argsをfresh診断folderへ保存する。報酬/施設/ボスで停止し、失敗時も既存ゲームをkill/cleanupしない。
+【12/3 run7 通常戦限定補助script・準備完了】
+logs/day1202_overnight/run7_normal_shots.py を tasklogs に作成。本番source・P8snapshot・通常save・稼働プロセスは変更しない。明示 --execute 時だけ既存run7へ接続し、最大8shot、normal stage限定、報酬/施設/中ボス/ボス/未知action/盤面変化で停止する。select_ball形は ball index/id と target_id_after_selection を照合し、fire_shot形のみ全shot fieldを照合する。選択後は再評価・選択確定を検証する。
+--self-test はexit0。実保存asc4_b2_eval1/3によるP8全91ファイル・実loaded identity・joint recommendation shape照合も成功。test_run7_normal_shots_offline.py はfake transportだけで、正常1shot→報酬で停止、boss時0call、select失敗/未知action/選択後盤面変化でfire無しの5例を確認（exit0）。結果はrun7_normal_shots_offline_checks.json。MCPへの接続/ゲーム入力はまだ未実施で、rootレビュー後のmax-shots1確認と区別する。
+API既存human_errorは変更しない。fire_shotは既存fallbackを内部で実行し得るため、要求経路/ideal aimとの差は応答後に検出し、原本を保存して次を止める。その1shotを事前取消する保証はない。1200秒はshot loop開始時のsoft budgetで、途中RPC180秒/静止待ち120秒は超えて完了し得る。rootが唯一の操作者として手放した時間だけ使用する。
+Windows sandbox内ではasyncio初期化が無出力停止したため、同じ自分のoffline test PID15476/38784だけをcommand lineで識別して終了し、sandbox外のfake testを実行して成功。ゲーム/server/収集workerは終了していない。以降async testは同じsandbox問題を繰返さない。
+helper SHA256:44435e7d9567563b96a63110d551d6636fc2165202a2d7b510f6541a118a0558。ui_audit独立readでも追加blocking問題なし（実行/接続無し）。
+
+【12/3 球半径と布面の接地・読取監査】
+根拠索引：logs/day1202_overnight/ball_grounding_read_audit.json。実保存boss_material_comparison_fixture/initial.jsonのboss radius6/centerY1に対し、TableVisualPlacement::FeltHeightは−1.4。球底−5なので布より3.6下（直径30%、理想球の球冠体積21.6%）。これはTopDown画像の30%が隠れるという意味ではない。通常半径2.4は接地、実強敵2.6は0.2沈む。分岐ミニオン1.44（2.4×0.6、ソース由来で当該radiusの実runtime観測ではない）は底−0.44で0.96浮く。各actorのDrawは物理centerY1をそのままtranslationし、FBXはmodel base radius1へ正規化される。
+候補はTableVisualPlacementのReferenceBallRadiusを使い visualCenter=physicalCenter+(0,visualRadius−2.4,0) を純粋helperで共有し、実actor本体Drawに明示適用する方法。BallRenderComponent::DrawMesh全呼出へ無条件適用するとTitle/召喚予告ghost/別scale VFXにも及ぶため避ける。EnemyOverlayのHP/予告/hover/ring、Feedbackのbody予約とactor追随テキスト/VFXも同じvisualCenterへ揃える必要がある。Ground shadowは既に球中心を布からmodelRadius上と仮定しており、補正後の本体とは一致しやすい。
+入力上の注意：PlayerBallAim.cpp:130はマウスを物理自球centerの平面へunprojectする。敵モデルだけ上げて見た目の中心を狙うと、斜め画面の実XZ照準はその敵中心からずれる。HP ring/hoverを移すだけでは解決しない。物理平面やMCP座標は維持し、目視照準への局所変換を採用するかまで別途判断する必要がある。またboss6/通常2.4がXZ8.4で物理接触する時、描画高低差3.6を付けると3D中心距離9.139で球面に約0.739の隙間ができる（2D物理のまま完全な立体接触にはならない）。実Draw call変更を明示する場合はmanaged EnemyBall.cppも範囲に入るため、未承認のまま本体変更しない。
+現B24の斜め静止fixtureを先に見る手順：既存boss_material_comparison_fixture.pyに--folderは無くFOLDER固定、使用済manifestは再起動を拒否する。モジュールをimportしてFOLDERだけ未存在fresh tasklogパスへ上書きし、--prepareと--exeを別呼出でmainへ渡せば、本体source編集無しで再利用可能。B24 frozen binary/Debug exe+DLLを私有コピー、owned visible1本、最大180秒/close_requestedで正常終了、初期静止のみ・自動shot無し・root唯一操作。今回は手順確認だけで、prepare/起動/入力は行っていない。
+
+【12/3 run8 UI更新後の既存ラン補助script拡張・実装前5意図】
+意図：run7既定を維持しつつ、新しい私有run folderとUIのみ更新されたB24 binaryを明示指定し、同じ通常戦限定の補助を安全に再利用する。
+強める柱：ユーザーの通常プレイの照準・構築確認を進めながら、異なるrunや方策への誤入力を防ぎ、原本を残す。
+狙い：run-folder/exe/exe-sha/binary-manifest/expected-game-pidをidentity/preparation/freezeと照合し、P8全91・B24・Anchor Asc4・normal-only guardを保つ。
+危険：可変pathによる別process/古いbinary/誤manifest接続や、run8のport変更を固定8920が取り違える点。全pathをtasklogs配下へ限定し、custom exeにはhash/manifest明示を要求し、portはそのrun identityと実listener所有から採用する。
+確認：既定run7の実保存identity照合、custom fresh synthetic run/manifestの成功、path逸脱・binarySHA不一致・依存DLL不一致をofflineで拒否、既存fake transport停止5例の維持を確認する。ゲーム接続・入力・source/physics/P8変更はしない。
+
+
+2026年12月03日追記：通常報酬800とレリック無料枠の可読性改善（実装前の意図）
+見える変化：通常報酬の未使用縦余白を詰めて970から800へ収め、役割・条件を大きく2行まで読めるようにし、無料レリックは値札模様のないplateにする。
+強める柱：候補の役割・発動条件と購入価格を見分けてビルドを選べるようにし、「選択」と「狙い」を支える。
+取得・強化前後の狙い：提示候補の生成・利用・決着条件は元の全文を保ち、取得で何が可能になるかを読む表示を改善する。球性能・価格・物理・SE・MCP方策は変更しない。
+危険：文字だけを大きくして自動縮小が再発すること、条件と値札が重なること、描画とHITがずれること、Relic680から通常800への2段操作が変わることを避ける。
+成功条件と方法：通常3候補＋追加2枠＋skip、Relic680のflowを維持し、実BIZUDPGothic18で18球×強化段階×対応解像度/視点の役割・条件がnative12px以上で全文収まるか確認する。既存mouse/Enter/詳細/購入/gallery回帰を実行し、main buildと実画面はrootが行う。managed52のSHA不変も確認する。
+根拠：run7中ボス報酬のRelic680は自然進行Obliqueでrootが読める大きさと実クリックを確認した。一方通常970へ戻ると約593×430physical/カード約159pxとなり役割・条件が小さい。無料レリックの空値札はreward_background.pngに焼き込まれ、本文source領域y405..517と値札y440..505が重なっている。
+観測補助：run7中ボス1のAnchor+1はstatus3/P8予測3/実3で一致し、共有支援の未モデル例ではない。次のGuard撃破で3印中1を自動回収、自球錨0・変換ゲージ1/5、Consumer/AF不在のため将来便益は未実証。Repairはshot3の接触3回で39→40の回復1。詳細はlogs/day1202_overnight/run7_build_observer/midboss1_anchor_and_repair.json。
+
+【run8指定対応・オフライン確認結果】
+helperに--run-folder/--exe/--exe-sha/--binary-manifest/--expected-game-pidを公開。既定run7/A7/PID22496は維持。custom exeにはhashとmanifestの明示を必須化し、全指定pathをtasklogs配下へ限定する。manifestはregistered_managed_hash=B24とbinary.ReleaseのEXE/DLL全hashを検証する。P8全91/loaded profile/Anchor Asc4/normal-onlyは維持し、custom runのMCP portはlive_identityと実server/listener所有を照合して決める。新run8の実接続はまだ確認していない。
+--self-test exit0。test_run7_normal_shots_offline.pyはdefault run7の実保存identity成功、custom synthetic binary/manifest成功、tasklogs外・custom hash未指定・custom manifest未指定・EXE hash不一致・DLL hash不一致の拒否と既存fake輸送5例が全成功（sandbox外、ネットワーク/ゲーム入力無し）。結果run7_normal_shots_offline_checks.json。
+最終helper SHA256:2cbc16ed54c861fef9b9641403e520c6fcbf8e1c2516094d5a1fc95f27677344。UIR2 freezeは既存baseline_B24と同じregistered_managed_hash/binary.Release形式を含める契約。元のP8/本体C++/managed52/通常save/稼働ゲームは変更していない。
+
+【12/3 長時間評価応答と生state鮮度の区別・実装前5意図】
+意図：密集盤面で評価に30秒を超えても、評価開始時snapshotを現在の生stateと混同せず、安全に通常shot補助を継続できるようにする。
+強める柱：MCP評価の重い盤面でも正しい推奨を使い、古い盤面へ入力しない。
+狙い：評価応答だけはRPC timeout相当180秒まで許し、直後に30秒以内の生runtime snapshotを必ず取得し、評価前/応答/直後の盤面key一致を要求する。
+危険：鮮度緩和が生stateへ波及する、または評価中の敵/手札/HP/資源変化を見逃すこと。生stateの既定30秒は保持し、評価専用関数の中だけ180秒を適用する。
+確認：fresh raw成功、40秒raw拒否、40秒evaluation成功＋fresh raw一致、180秒超evaluation拒否、fresh rawでも盤面が変われば拒否をofflineで確認し、既存停止5例を維持する。root実接続first1はget1call/shot0で止まった原本を保持し、この確認はゲームへ接続しない。
+補足意図：選択後のget_game_stateはinclude_evaluation=falseへ変更し、最初のfull joint candidate/argumentsを保持する。同じ盤面・hand instance・実選択の一致をfresh rawで検証できる場合、選択確認のために全5球評価を再実行しない。候補数・予測深度・physicsは維持し、fire側の既存manual再評価とfallback/ideal aim差検知は保持する。offline輸送の2回目getから評価欄を除いても発射まで進み、evaluation flagsが[true,false]となることを確認する。
+
+【長時間評価guard修正の限定検証完了】
+生stateは既定30秒、評価応答のみ専用validate_evaluationで180秒。評価直後のfresh rawを保存し、評価前/応答/直後のboard_keyが全て一致することを要求する。選択確認はinclude_evaluation=falseでfresh30秒を維持し、元のfull candidate/argumentsと実hand/選択を照合する。新しいfull joint searchは1shot1回、fire側の既存manual探索/人間誤差/fallbackは変更していない。
+offline6鮮度例（fresh raw成功、40s eval＋fresh同盤面成功、40s raw拒否、181s eval拒否、fresh盤面変化拒否、eval後rawも古い場合拒否）、custom path/binary6例、fake停止5例が全てexit0。fake normalのget flagsは[true,false]で、2回目の応答にbuild_shot_choices/recommended_actionが無くても確認できた。--self-testもexit0。原本run7_normal_helper_first1はget1call/shot0/select0/fire0のまま保持し、その後rootが自分で実行したB4shot1とは区別する。こちらから実接続/ゲーム入力は無し。
+
+【12/3 runtime JSON共有ロック対策・実装前5意図】
+意図：native publisherがgame_state.jsonを更新する瞬間の一時共有ロックで、安全な補助処理が不要に終了する問題を抑える。
+強める柱：通常プレイの実状態を保ちつつ、入力前後の原本記録と整合確認を継続する。
+狙い：runtime JSONのread/parseだけをPermissionError・JSONDecodeErrorに限定し、25ms間隔/最大2秒だけ再取得する。
+危険：MCP書込みを再送して二重shotや二重selectにする、生stateの鮮度や盤面変化を見逃す、永続異常を隠すこと。MCP RPCは再試行せず、読取後のfresh30s/board一致と2秒上限を維持する。
+確認：一時PermissionError/不完全JSONからの回復、永続errorの2秒打切り、FileNotFoundを再試行しない、古いstateの拒否、MCP失敗時select/fireを自動再送しないことをofflineで確認。旧remaining B4は2shot/11callsの停止原本を保持し、修正テストではゲームへ接続しない。
+
+【runtime読取retry・限定検証完了】
+read_runtime_snapshotを入力前raw保存とshot静止待ちの2箇所だけで利用。PermissionError/JSONDecodeErrorだけ25ms間隔・最大2秒、取得後は従来のfresh30sとboard一致確認を維持。identity/static readやMCP RPCには適用していない。
+offlineは一時PermissionError回復、不完全JSON回復、永続PermissionErrorの2秒上限、FileNotFoundを1回で失敗の4例成功。鮮度6例/binary6例と既存停止にMCP select transport timeoutの1回停止を加えた6例も全exit0。select RPC timeoutはget→select各1回だけで、再送/fire無し。--self-testもexit0。原本run7_normal_helper_b4_remainingは2shot/11calls/PermissionError安全停止のまま保持。ゲームへの接続・入力は実施していない。
+
+【通常報酬800/無料Relic plate・独立読取確認】
+ui_auditのGameRewardPresentation.cpp/RewardFieldLayout.hをlogs/native_tests/day1203_reward800/beforeと比較。Normalカード194/追加報酬523/skip686高さ96の描画・Hit・Highlightが一致し、GameUiBridge側のcloth FitとDraw側が同じmidBossRelicSelectionActiveで800/680を分岐する。Relicは既存235カード/550受取と2段flowを保持し、freeplateだけcode-native描画へ差替え、ball枝だけ価格を描く。galleryの早期return/強化可能条件、購入modalの未購入・所持金条件、右click詳細・Enter選択は既存経路を維持。追加の明確な回帰は見つからなかった。私からsource編集・追加test・ゲーム入力なしであり、実glyph324/Relic72条件の成功はui_audit実施結果として区別する。確認SHA：cpp4193dbde918cafbca2fdfbca7958510d8c4e88417514bb74b4bd180dc7120a52/header94f0318ece06a7d37994c4a85089fdff4e855109186e3510fe8101b7ebaa0862。
+
+【12/3 B24_UIR2 presentation-only freeze・実行前記録】
+意図：通常報酬800/無料Relic plateの実画面再開確認に使うB24 UI_R2を、既存B24本体規則と区別して再現可能な私有snapshotへ保全する。
+強める柱：読みやすい候補選択の実プレイ確認と、調整前後の根拠を保持する。
+狙い：規則/物理/方策を変えず、親のDebug/Release成功後のバイナリ・managed52/data union62・source411・関連資料入力を同時点で固定する。
+危険：古いexeやbuild中の中間出力を混ぜること。親の両pass通知後にのみcopyし、source/binaryのcopy前/後/私有copyの全SHAと旧baseline_B24のmanaged/data一致を要求する。
+確認：登録B24hash、P8全91、通常save非変更、全copySHA一致をmanifestへ保存し、helper用registered_managed_hash/binary.Release mapを維持する。通常ランやD/P6は操作しない。
+
+【12/3 B24_UIR2 freeze完了】
+logs/day1202_overnight/baseline_B24_UIR2/manifest.json、SHA256 d4efb5eef6c7e8ce63678d46813297685e9ad0bf5198365700e4c4e80e95c927。親のDebug49.221s/Release53.251s・0error通知後にfreeze_b24_ui_r2.pyで保全。managed52/data20 union62/source411/projects2/native_test_source97/shader10/audio23、Debug/Release EXE+DLLはcopy前/後/私有copyの全SHA一致。旧baseline_B24 input全62と一致、旧manifest不変、P8全91/通常save非変更。
+Release EXE52b35c3f87ddd19bb1a17125c00e357da9b60ac6f837aa144ee50d4dd8bf3d03、DLL f92198d466f502756dc8d7ade06d5aaeb18ef27cf00d309b1c37aa030f617393。Debug EXE45e9dfedc9301e749317d5a75b1164ccd1f2b67b56855d9ef9bb4213e1b6e12a、DLL eb997324c27b69cf84c43f87465d136555d2dfacea7b9ab23553ee9b6d7a75ab。helper用registered_managed_hash/binary.Release mapを保持し、rootのnative_B24_UIR2_release immutablecopyとのEXE/DLL照合もoffline成功。freeze後のmanifestは変更しない。旧B24/D/P6を変更せず、私からゲーム起動/終了/入力無し。
+
+2026年12月03日追記：報酬800の検証結果
+通常報酬800を反映し、Relic680と2段受取flowは維持した。無料Relicはcode-nativeの無地plateへ置換し、球購入用の焼込み値札画像を描かない。通常は3候補194..481、追加2枠523..650、skip686..782へDraw/Hit/Highlightを共に移動した。役割26.5/32高、条件26.5/58高の2行を確保し、実glyphの余白を見て役割位置111・条件位置146（カード上端から）へ調整した。GameUiBridgeは元から共有CanvasHeightを参照しており、この改訂では変更不要だった。
+実BIZUDPGothic18、実authoringをproduction Loaderで読み、18球×0/+1/+2×1280/1600/1920×真上/斜め=324条件を確認。役割・条件の最小native fontは12.1917px、全文が自動縮小なしで収まった。実glyphでカード内余白・意味段落間の分離・値札枠より上の条件表示を確認した。Relic12種×同6条件=72も通過し、無料枠で値札bitmap提出0を確認した。
+既存test_clear_reward_ui（mouse/Enter/詳細/購入/gallery/bonus順序/2段flow）、test_ball_selection_ui（Bridge compileと手札・読取操作）、test_lounge_layout_pathsは全てbuild/run0。Bridge単体projectに必要な既存DirectXTK include/libパスを明示した。既存文字コード警告は残るが、今回のcompile/link failureは解消済み。初回glyph検出器がカード外6pxの見出しを旧12px余白で拾った点はカード内部に限定して修正し、条件段落の折返し内の行間と意味段落間の3px余白を区別した。途中ログも全保持した。
+managed52はB24/81d77e1b…06c0fの全SHA不変。code_auditの独立読取も追加の明確な回帰なし。main build・ゲーム起動・実画面操作は担当側で実施していない。rootが新binaryで通常800の実寸・HITとRelic無地枠を確認する。証跡：logs/native_tests/day1203_reward800/verification.json、presentation_diff.patch、各build/runログ。
+
+
+2026年12月03日追記：私有ラン補助の明示中ボス許可（実装前）
+見える変化：rootが起動する限定shot補助だけに--allow-midbossを追加し、明示時のみ非最終中ボスを既存get/select/fire経路で進められるようにする。ゲーム本体の操作UIは変えない。
+強める柱：「選択・狙い・連鎖」の実プレイ検証を支える補助であり、方策を変える機能ではない。
+取得・強化前後の狙い：P8が選んだ球・手動power指定の狙いをそのまま実行する既存契約を保ち、ビルド性能や評価重みは変えない。
+危険：flagが最終ボス・施設・未知stageを通すこと、別PID/別policyへ接続すること、再送で重複shotになることを避け、元のidentity/盤面比較/最大8shot/no RPC retryを維持する。
+成功条件と方法：offlineでdefault midboss拒否・flag付きmidboss許可・boss_stateあり/最終phase/報酬/施設/unknownはflag付きでも拒否する。担当側は実接続・ゲーム操作をせず、rootがstable版をmax1から使用する。
+
+中ボスflag検証結果：既定midboss拒否・明示時midboss/midBoss許可、final stage/final phase/boss_state（空object含む）/報酬/店/休憩/unknownの停止をoffline13境界で確認し、既存self-testも成功した。identity/P8/state/盤面/候補/manual/JSON読取の9保護関数ASTは変更前と同一。RPC再送・ゲーム接続は追加/実行していない。source SHA e4659bf944077f5983c784bb6caef55f27679e130c11d226111de6a437f258f7。証跡：logs/day1202_overnight/helper_allow_midboss/verification.json、change.diff、self_test.log。rootが明示flag/max1から実使用する。
+
+【12/3 run8 他軸Ricochet取得判断・読取診断】
+原本：visible_B24_UIR2_P8_asc4_anchor_run8/snapshots/UIR2_midboss2_after_bank_UI.json。primary Anchor+2/AF+0、RFP+0/MF+0、Heavy+0/Guard×2の7枚、HP37/Money50。実clear_reward.optionsはRicochet取得45.728、AF+1強化37.743、money26（38は別state）である。
+採点はRicochet immediate18（attack12+mass2+restitution4）＋standalone由来4.725＋alternative_synergy7.003＝29.728、new_ball優先16、deck7/目標8で圧力0＝45.728。primary不足役/支援/future_synergyの加点は0。代替Bounce仮説は所有Bank Shotを含むcommitment.2087から点を得るが、閾値到達・次提示確率・何shot準備できるかを計算していない。run8_ricochet_reward_read_audit.jsonへ原本採点と構成入力を分離して保存。P8純粋関数の読取再生ではreflection0→6へ複製入力だけ変えても採点は同一、Bank Shot所有だけ外す構成例でも44.912でRicochet優先（Bank由来は0.816点分）。実ゲームでこの構成変更を行ったわけではない。
+AxisSupportRulesの反射支援は、CollisionBoostで重量の有効消費が成立する時（GameShotStart197）、またはStopShieldで錨を消費してshieldGain>0となる時（GameCollisionSynergy267）に、Bounceカテゴリ所持と共通上限2/shotを満たして+1。この7枚には両源が無い。Ricochet自体はBounce最低保証で有効壁反射1/shotを生成できるので生成0ではないが、現資源0/予約0から他源を取得しない場合、6へ届くには少なくとも6回のRicochet有効壁shotが必要。GameBattleStart41で共有反射は戦闘開始時resetされる。Bank Shotは反射後の初撃を強める全球向けレリックで、資源供給源ではない。カテゴリが増えるだけで支援効果が増えると解釈しない。
+したがって、この推奨は共有支援を根拠にAF強化より高価値と判断したものではなく、汎用/他軸開拓/新球優先の加点が閾値・独立準備・主軸の次強化を越える取得モデルの限界である。RicochetにはimpactAttack1（Guard0）と自力壁生成があり、完全な無効球/strict dominatedとは言わない。一方、paid新球25は取得時にaffordable/reserveでfilterされるだけで、強化15の−9点に相当する価格差はnew_ball scoreへ引かれない。取得後も追加報酬1つは選べるため、RicochetとAF強化を常に排他的な取引とは説明しない。
+改善候補は、主profileの必要Finisher補完を保ちながら、任意の他軸Finisherの開拓加点を、実在する独立準備/条件付き支援/現在資源と区別し、取得コストとデッキへの追加の限界価値を同じ比較へ明示すること。今回はsource/P8/physics/数値を変更せず、実原本の最善行動や一般勝率を断定しない。
+
+【12/3 P9 取得時の支援・到達見通し・実装前5意図】
+プレイヤーに見える変化：取得候補へ独立準備・条件付きcross支援・現在資源・自力生成の根拠を公開し、成立済み主軸の強化より準備のない任意他軸Finisherを汎用点だけで優先する場面を抑える。
+強める柱：狙った構築を集め、その資源を実際のショットで使う選択と狙いを強める。
+取得前後の狙い：不足する本命Finisherの優先92と最低生成による基本機能は維持し、他軸へ広げる時は実在の準備/条件付き供給や基本発動へ届く自力準備を確認する。
+危険：専用generator必須へ戻してPF自己生成/MF最低射出/汎用構成の探索まで拒むこと、次戦resetされる残資源を取得の保証にすること。filterは主軸setup/F成立時の任意他軸resourceFに限定し、現在値は持続scopeと分け、cross支援は条件付きと表示する。
+成功条件：保存run8原本の前後比較、主軸F/AF+generator/PF/MF・AF準備不足/全汎用/実支援あり/価格reserveの回帰と既存統合を通す。P8/D/P6/shotv26/native/physics/数値は変えず、strategy v7をP9候補として別凍結する。新球購入と追加報酬選択は別段階であり、実P8runとofflineP9を混ぜない。
+
+
+run7→run8同一論理ラン集計（2026年12月03日、実装前の意図）
+見える変化：私有実機ランの再開前後を重複なく集計し、暫定と完走を報告で区別する。
+柱：取得・強化・除去の実操作と、選択した球が生む連鎖の記録を照合できるようにする。
+狙い：資源を所有・生成・消費した段階と、通常接触で倒した段階を分け、何を狙えたかを誤読しない。
+危険：ログ上の大ダメージだけを大発動や面白さとみなさず、推測理由と重複イベント加算を避ける。
+成功条件：prefix4戦23shot、native識別子、保存SHA、最新stateの実Asc4と完了条件を照合し、停止・parse失敗は有限回で終了する。
+
+【P9取得時判定・完了/凍結】
+変更はMCP build_decision.py/test_build_decision.pyのみ。strategy build_strategy_v7_acquisition_preparation、shot v26/native/物理/価格点数/既存主軸不足Finisher92は保持。主軸setup/Fが既にあり、任意の他軸resourceFを取得する場合だけ、独立準備・条件付きcross供給・リセットされない現在資源・基本発動に届く一回の自力準備を区別して取得適格を公開する。不可候補も理由付きで残し、reward/shopは適格候補を再選択する。reward/shop残資源は次戦resetされるため取得根拠としない。全汎用探索・主軸AF・PF・MF基本射出を拒否するルールへ戻していない。
+build判断50test/0.135s、全MCP432test/57.577s pass。新6回帰は任意他軸Rico冷始動とreset資源、独立setup/正しい条件付きcross、受け手カテゴリだけで供給しない、MF/PF/汎用探索、AF単体回収とAoE準備の区別、shop/価格reserveを含む。既存本命F92/削除保護/role readiness等も全通過。
+P9_actual_reward_replay.jsonに実保存3状態をoffline再生。取得前はP8 Ricochet45.728→P9 AF+1(instance15)37.743、P9側Rico候補はoptional_finisher_needs_preparation。購入後deck8ではP8/P9ともextraMoney38、次Shop既存Rico削除264も同じ。実run8はP8で進行し、P9を使った完走ではない。新球と追加報酬は別段階であることを保つ。
+凍結先policy_P9_acquisition_preparation/snapshot_manifest.jsonは全91files、P8との差は上記2filesだけ。全copy前/後/私有copySHA一致、P8全91不変、B24登録hash不変、D/P6は非変更。現在の供給評価は所有経路の可能性を扱う近似であり、将来draw/geometry/敵寿命の成功率を保証しない。
+
+run7→8集計の検証結果：task-only summarize_run7_run8.pyを追加。重複衝突、異runの同shot番号、null維持、非最終の勝利除外、parse再試行、永続lockの有限停止などself-test11項目成功。実読は6戦開始28shot、Asc4・prefix・policy・最新state戦数一致、最終stage未完につきprovisional。取得操作はsnapshot応答okとstate差分を別枠に残し、理由注釈を除外。generic damageはnative各shotの実測（null維持）、能力damage/heal/activationはshot_events由来の別欄とし、global eventsやhelper再保存を加算しない。production・通常save・MCP・ゲーム入力は変更なし。最終state取得後に同scriptを再実行する。
+
+【P9親レビュー補正・最終r2候補】
+親の指摘により、scene=battleでclear_reward_activeが無い実schemaでもgame_state=clear_rewardなら現在資源を将来取得の根拠にしないよう修正。取得経路source（reward/shop）を明示し、これらはgame_stateの見え方にかかわらず次戦reset扱い。直接診断でも既知aiming/moving stateだけを現在盤面の候補とし、未知/報酬stateを許さない。reflection6＋実clear_rewardでflag無し、および構成aiming stateでも取得sourceから来た場合を拒否する回帰を追加した。
+最初のP9 snapshotは候補原本として保持し、最終候補はpolicy_P9_acquisition_preparation_r2へ別凍結。全MCP432test/55.584s pass（P9_r2_full_mcp_suite.log）、保存実3stateのoffline再生結果は変更なし（P9_r2_actual_reward_replay.json）。P8全91不変、変更はstrategy/testの2files、shot/native/physics/価格は無変更。PFはRESOURCE_FINISHERS対象外、MFだけ痕を基本射出条件として扱い、AFの単体回収と範囲成立を区別する。
+
+run7→8最終照合：logical_run7_run8_summary.json SHA0770854e2c3e767d21fab557522a7ecce0f46648e1f02a482e649b097a9cc496、script SHA5a29bb257562f5fa2eace9950ed9154c457002868edcd90cc9fef7bfea62822b。completed_verified、6戦32shot、HP29/50・Gold5、全照合true。raw7 SHA594e35b88741756d53116b408e2e7f1124a0e79836feb5e1fadc167ba0bacb62、raw8 SHA96ad1e3a6c00d1a25e9c990c93d9d55c7a6f618e977ccbffb286c63088fe938f、終了snapshot SHA7700f5b6b8ad8e02ebaddf950e9ea95db99f9828fdfafe126c7686ce437d2827。実読後のraw SHA再照合一致。
+最終boss5shotはGuard/Heavy/AF+2/AF+2/AF+2、shot damage5/12/30/28/6。AFの30/28はshot全体の実測であり、単体回収消費1・bonus2を各1回、aoe_activated=false・範囲damage0。全ランの錨範囲発動0、錨単体回収2。Guard17/Standard6/Heavy4/Anchor1/AF4射、RFP/MF/Ricoは未射出。MF17とRico18は購入後に除去、主Anchor14+2/AF15+2は残存、RFP16+0/Guard10+0/Heavy3+0の最終5枚。所持レリックは衝撃加速・Bank・緊急修理。終了stateの自球錨0/回収ゲージ2/重量0/貫通0痕0/反射0。これを主軸の範囲発動成功や追加球による阻害の因果とは扱わない。
+HPは開始40＋Repair4－stage実被害3－event1支払い5（40→35）－event2支払い7（37→30）＝最終29で一致、shot時最低28。generic enemy damageはknown156/31shot＋null1件であり、欠損を0と置かず完全総量を断定しない。native headerとsave統計のdamage定義差も同一総量へ混ぜない。run9はUI/P9専用再開でこの完走/Dへ追加しない。
+
+【run8 P8 / run10 P9 実ショット初期差の読取確認】
+run8_run10_first_two_shots_read_audit.jsonへ必要項目だけを保存（全raw出力/コピー無し）。最初の発射前はplayer/enemies/手札/資源/phase/table/難度の比較で差0、native run/stage/route/autoplay seedも一致。最初2shotの提示5球と選択Guard11→Guard10も同一、ショット側5module（evaluator/planner/launch/coupled/ability rules）のP8/P9r2 SHAも完全一致。
+ただし実発射はshot1から異なる。理想aim(0,14.6)/requested power3でも、P8横誤差−0.016430/actual power2.996124に対しP9横誤差−0.049766/3.053469。shot2開始位置はP8(−0.167149,23.575714)、P9(−0.528532,24.017166)へ分岐し、shot2の横誤差/実powerも異なる。設定は共にintermediate/aim0.02/power0.05。shot3は手札同一だがplayer/enemiesの盤面が異なっていた。
+原因根拠：server.py920でdeterministic_shot_randomはNone初期化され、1458でMCP start_new_run(run_seed)成功時だけseed付きRandomへ設定される。UI CONTINUEはこのMCP toolを通らない。shot_planner.py19/981はrandom_source無しでrandom.SystemRandomを使い、別serverの人間誤差標本は一致しない。これはsource/logの経路推定でありプロセス内部の読取りではない。native bridge GameMcpBattleCommands98–134は受け取ったfloat方向を正規化しpowerをclampして発射し、この経路で別の人間誤差RNGを加えていない。
+従ってshot3のAF対Anchor候補差をP9取得filterによるショット評価の変化と扱わない。保存同一stateの取得判断再生を厳密な前後比較とし、run10は実機UI/判断動作の実証に限定する。production/P8/P9/source/ゲーム状態は未変更。
+
+
+Minion／Break影の私有fixture準備（2026年12月03日、実装前）
+見える変化：静止Breakと実射Minionの影をrootが斜め画面で確認できる専用起動条件を用意する。
+柱：狙いと連鎖の見た目が球の位置・大きさと整合するかを確認する。
+狙い：現在authored球を維持し、痕と蓄積を実射で作った後のMF分岐を確認する。
+危険：初期資源やObliqueを未対応presetキーで注入できたと誤認せず、通常ランやバランス根拠へ混ぜない。
+成功条件：既存schemaのHP50/Gold321/静止Breakとauthored deckのみを設定し、owned180s/close marker/SaveSHA保護で準備止まりにする。痕15・3とOblique初期指定は既存schema非対応の制約として明記する。
+
+影fixture準備結果：minion_break_shadow_fixture.py --prepareのみ実行し、私有assetsとpresetをlogs/day1202_overnight/minion_break_shadow_fixtureへ作成。HP50/Gold321/Asc0、authored tankHP20半径2.8×5をz0・x−24/−12/0/12/24、自球x−55、MF0/Pierce+2×2/PF+2×2。現在データのstatusを保持し物理overrideなし。通常saves SHAはprepare前後一致。痕3/蓄15とObliqueは既存schemaから初期設定不可でroot実射・切替が必要。P/PF+2の貫通使用3・生成bonus2なので1射15は保証せず、旧p3は5shotで3ずつ準備していた。Break preset位置は旧データ保持用で現CreateBreakBallに呼出なし、静止Break生成も既存経路では不可。未対応キーやsource hookを追加せずこの制約をmanifestに記録。owned300秒・close_requested marker・private binary・通常saveSHA後検証は用意したが、ゲーム起動/入力は未実施。
+
+【12/3 P10 任意他軸Finisher重複・実装前5意図】
+プレイヤーに見える変化：主軸setup/Fが成立した後、任意の別軸resourceFinisherを同ID重複取得し、直後に同IDを圧縮する往復を抑える。
+強める柱：取得の選択を既存の構築・削除判断と揃え、必要な球を育てて狙う体験を保つ。
+取得前後の狙い：本命不足Finisher・同軸の重複・未成立汎用探索・PFなど別軸の明確な準備役は維持し、追加MF等の任意他軸resourceF重複だけを理由付きで不適格とする。
+危険：全ての他軸展開やPF自己生成まで禁じ、主軸AF固定へ誘導すること。既存P9と同じprimary_established/off_axis条件に同ID所持だけを追加し、価格/shotv26/physics/数値/削除モデルは変えない。
+成功条件：実保存取得前/購入後/Shop評価を再生し、MF重複追加を抑えつつ次点PFは残す。本命不足/同軸/探索の回帰と全MCP suiteを通し、P9/D/P8を保持してP10別snapshotへ凍結する。実P9runをP10完走とは呼ばない。
+
+【P10任意他軸Finisher重複・完了】
+実run10 P9原本ではMF17+0がある状態でMF18+0を25で取得、extraMoney10後のShop4で同IDの旧MF17を15で削除。購入後/Shop/finalの最新shot番号は同一で、間にMF発射なし。『新品18即削除』ではなく、同ID同levelの旧17→新18置換で取得25+削除15を使った往復である。run10_shop4_evaluate_after_duplicate_MF_P9.jsonのremove MF17 action327、finalはMF18のみ/money20/deck7。実P9の操作とP10のoffline再生をP10_actual_duplicate_replay.jsonへ分けて記録。
+P10は既存primary_established/off_axis条件下のresourceF同ID所持だけをoptional_off_axis_duplicate_finisherとして取得候補不適格にする。準備役や同軸重複/本命不足/未成立探索は維持。strategyはbuild_strategy_v8_optional_finisher_duplicates、変更2filesのみ。実stateのP9 MF50.881に対しP10は次点PF48.855を選び、AF固定にはしていない。新3回帰を加え全MCP435test/42.106s pass（P10_full_mcp_suite.log）。削除採点や価格、shotv26、C++/B24規則は変えていない。
+凍結はpolicy_P10_optional_finisher_duplicates全91、P9r2との差はbuild_decision.py/test_build_decision.pyだけ。copy前/後/私有copySHA一致、P8/P9r2全91不変。final_integration_readonly_P10_20261203.jsonを別作成し、production52 configHash/UIR2 source411/input62/DebugRelease EXE+DLL/P8P9P10各91を再照合し不一致0。前の統合JSONと各snapshotは保持。P10を使った実完走とは記録しない。これでsource編集を終了する。
+
+影fixtureのroot実機結果・終了後補正：minion_break_shadow_fixture_observation.json SHA7b59ce9790d3c2a74e646bd5a04789dad7efbd144839d1ef6d19357df4f77dfd、debug raw SHA634849cc29db0544bdb3865675a9682eac0c756152abb6067f4894008f33ea49。実Pierce+2を2射して9/痕3→15/痕3、MF0をrootクリックし3射目で15消費・5生成/同時5。実Minion HP被害3、有効1体、非有効4体。Obliqueで中央3＋分岐2の灰色球と紫trailを視認、5枚overcharge文字/rayとの重なりで影接地の厳密判定は困難。単発FPS12/通常30から原因や一般性能は断定しない。Breakは現在の生成呼出がない旧系統のため対象外、source hookなし。PID28296はrootclose marker後にowned tagged WM_QUIT exit0、通常saves SHA不変。最初2commandはnative適用後のNone readback例外、別のshoot1件はavailable-action guardで未送信。原request/responseを改変せず補足JSONで区別し、再送しなかった。全段階はcontrolled fixtureとして通常完走/Dへ不算入。harness/presetは稼働中も終了後も改変なし。
+run10別枠AF0：最終shot5で印4を単体回収、bonus8、自球錨+1、範囲false/hit0/damage0。generic damageはnullを維持。run10_AF0_single_recovery_observation.json SHA931ea9b3911cbf8637f63800535b857afb2584c16acd49f72d6f7ed066a5467c。run10の通常800/斜めで役割・条件・価格・追加報酬、MF購入確認50→25/7→8枚、追加Gold35→map、無料Bank受取までroot実操作成功。P9の同ID同level再取得後旧MF除去問題は別途P10担当が調整中で、ここでは修正成功とはしない。
+
+
+UIR3字幕追試の私有clone準備（2026年12月03日、実装前）
+見える変化：MF5体射出で重なっていた過給字幕が1回になる差を、旧版と同じ条件でrootが確認できる。
+柱：狙い・連鎖の発生を残しながら、字幕が球と影を覆う程度を比較する。
+狙い：元presetをbyte一致で保ち、実射2回で蓄15/痕3を用意してMFを明示発射する。
+危険：字幕抑制と個別攻撃/trailを混同せず、一般CHAIN重なりや単発FPSを解決済みとはしない。
+成功条件：oldharness/rawを保持し、新cloneでreadbackのみ最大2秒再確認、RPC再送なし、新DebugSHA必須、owned300秒と正常終了/通常SaveSHA不変を検証する。
+
+【12/3 UIR3 ミニオン大caption集約・実装前5意図】
+プレイヤーに見える変化：同shotのミニオン1〜5体射出に対する発進/OVERCHARGE captionを1件にまとめ、重複文字が盤面を覆う現象を抑える。
+強める柱：資源を準備して射出した達成を読みやすくし、次の狙いに必要な盤面を見やすくする。
+取得/発動前後の狙い：球/射出数/閾値/攻撃は変えず、5体と最大過充填を最初の総量付きeventで1回だけ伝え、弾ごとのtrail/着弾/damage/資源ログは保つ。
+危険：他能力の別captionまで消すこと。filterはPierceMinionLaunchedだけへ限定する。MF launchはShotFired reset後かつ他のFinisher能力より前に並ぶGameShotStart271→397の既存順を根拠に、既存shot旗を共有する。
+成功条件：本番が使用する純粋claim/caption規則を既存nativeで1/2/3/5launch→1と次shot再許可、他能力caption維持で確認する。主build/同fixture実画面はrootが確認し、CHAIN一般重なり/FPS原因は今回の改善と断定しない。B24managed52/P10/物理/射出数は保持する。
+
+UIR3 clone準備結果：minion_caption_UIR3_fixture.py SHA fefc81ea3b11fa3d8b92c841b297ef492e5f47a99f0cf48805db1d3080c5a8d9、freshfolder同名拡張子なし。旧presetをbyte一致コピー（SHA25fa4a6ac0739e78d9adedcb4a1f1eb2b62f5c833ffb18b89581e00bcd3ff8d0）、通常Save SHA不変、未起動。cloneのみnative command返値を無視しbridge.readを取得、dict/actions/sequence条件の不足時はreadだけ最大2秒再確認。offlineでreadgap2件とselect/shoot成功各1RPC・postgap1RPC・pregap0RPCの4境界を確認し、RPC再送なし。旧harness SHA37899c1b…61e150と旧rawは不変。起動は新Debugの明示--expect-exe-sha必須・旧45e9dfed…6e12a拒否、private binary copy SHA一致後だけowned300秒起動。root明示起動前に本体game/UI操作なし。
+P10最終資料反映：policy_P10_optional_finisher_duplicates manifest SHA65c04530d59e93f2e245379c8edae427945d0f1cc8fc5de30b10679bb369fde8、435tests42.106sec成功を実在証跡で確認。P8完走/P9r2区間再生/P10offlineを分離し、D最終件数とUIR3追試は待ち欄を保持。
+
+UIR3実装・限定native検証完了（12/3 06:34）：GamePresentationAxisEventsでは各launchのtrail/burst後、PierceMinionLaunchedの大captionだけを既存shot旗の初回へ限定した。他能力のcaption・軌跡・着弾・damage/資源ログは保持。ShotFired→reset→MF launch batchという既存順で最初のeventが総射出数/消費を持つため、1回目から正しいOVERCHARGE段階になる。
+共有本番helper ClaimFirstFinisher/ShowCaptionを使用するtest_ball_selection_uiで、1/2/3/5launch各caption1、次shotも1、AnchorRecovered/Area・PierceFinisherHitの別caption維持を確認。UIR3MinionCaptionR1はbuild_exit0/test_exit0、49.937sec、Z7/toolset14.44.35207、単一project。これは本番helperのnative検証であり実rendererの統合画像確認とは区別し、main Debug/Releaseと同fixture実画面はroot確認待ち。
+証跡：logs/native_tests/UIR3MinionCaptionR1/summary.json、同test/test.log、logs/day1202_overnight/UIR3_minion_caption_native_verification.json。B24managed52の再計算81d77e1b…6c0f一致、P10 manifest65c045…fde8不変。一般CHAIN重なり/FPS原因は未解決の別範囲。旧UIR2/P10原本は保持し、表示版UIR3を別freezeする。
+
+【12/3 朝の最終採用・終了確認】
+UIR3を採用。Debug175.365秒／Release164.914秒、両build0errors（既存C4819警告あり）。MSVC14.44.35207指定で再コンパイルしたため、旧版とのbinary差をcaption変更のみとは扱わない。物理source/data・managed52 hashは不変。baseline_B24_UIR3 manifest1d3aad17ce9eced78a8ce5c02bdb07c32949eb5ff219df438124b1ed591b8765へsource411/input62と両EXE/DLLを別保存した。
+06:41の同preset・斜め実画像で、旧5枚のOVERCHARGE見出しが1枚となり、中央3＋分岐2の球/trail・個別damage・資源FINISHERが残ることを確認した。実測は両版とも消費15/生成5/同時5、Minion被害3、有効1/非有効4、終了HP44。通常ラン/D/完走数へ加えない。UIR3_minion_caption_final_comparison.jsonは実測値とrootの手動画像観察を区別する。
+fixture補助例外の説明を訂正：初select/初shootのafterはdictで、latest_shot_pierce_attackだけが明示nullだった。brief内のnull.getが失敗したもので、state全体やcommand返値がNoneだったという初期推測は撤回する。native適用済みのrequestは再送せず、runtimeと後続shotで確認した。旧1件の発射前guard停止は未送信として区別し、元harness/rawは保持した。
+最終Release/P10は私有タイトルで実MCP接続し、v26/strategy v8・Anchor方針・audio17/missing0を確認、ラン未開始のまま正常終了した。final_release_P10_smoke_verification.jsonの15項目、P10全91・元5save照合は成功。06:49のfinal_all_owned_runtime_closed.jsonでtask game/Python0・専用port0、final_owned_child_process_crosscheck.jsonも候補0を確認した。
+固定D/P6は40/50有効（全40完走、未完6除外・未着手4）、別枠P8/Asc4は6戦32shot・HP29で1論理完走。最終P10の完走実績とは扱わず、取得後の将来資源評価・全軸の大技頻度・一般CHAIN重なり/性能原因・厳密3D接地は残課題として結果資料へ残した。最終資料はdocs/1203_朝までの調整と検証結果.txt。

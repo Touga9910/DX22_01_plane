@@ -36,4 +36,20 @@ namespace AxisFinisherPresentation
             (event.defeatCount >= 2 || event.affectedCount >= 3))) return 3;
         return event.enhanced ? 2 : 1;
     }
+
+    inline bool ClaimFirstFinisher(const AxisAbilityResolvedEvent& event, bool& presentedThisShot)
+    {
+        if (Tier(event) <= 0 || presentedThisShot) return false;
+        presentedThisShot = true;
+        return true;
+    }
+
+    inline bool ShowCaption(const AxisAbilityResolvedEvent& event, bool firstFinisher)
+    {
+        // ShotFired resets the flag before the launch batch. Every launch
+        // carries the batch total, so its first event already has the right tier.
+        // Other ability captions remain independent of the shared shake gate.
+        return event.action != AxisAbilityAction::PierceMinionLaunched ||
+            Tier(event) <= 0 || firstFinisher;
+    }
 }

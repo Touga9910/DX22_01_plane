@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 from typing import Any
+from axis_ability_rules import effective_minion_consume, heavy_finisher_preview
+from relic_rules import RELIC_NAME_ALIASES as CURRENT_RELIC_ALIASES, relic_acquisition_context
 
+DECISION_MODEL_VERSION = "build_strategy_v8_optional_finisher_duplicates"
 
 BALL_METADATA: dict[str, dict[str, Any]] = {
     "player_standard": {
@@ -66,9 +69,9 @@ BALL_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
     "player_standard": {"roles": ("Support",), "supports": ("standard",)},
     "player_guard": {"roles": ("Support",), "supports": ()},
     "player_heavy": {"roles": ("Generator",), "generates": ("heavy",)},
-    "player_chain_impact": {"roles": ("Finisher",), "consumes": ("heavy",)},
+    "player_chain_impact": {"roles": ("Finisher",), "generates": ("heavy",), "consumes": ("heavy",)},
     "player_collision_boost": {
-        "roles": ("Support",), "generates": ("bounce",), "consumes": ("heavy",),
+        "roles": ("Support",), "generates": ("heavy", "bounce"), "consumes": ("heavy",),
     },
     "player_lightweight": {
         "roles": ("Generator", "Support"), "generates": ("heavy", "pierce"),
@@ -78,29 +81,29 @@ BALL_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
         "roles": ("Generator", "Support"), "generates": ("pierce",),
     },
     "player_pierce_finisher": {
-        "roles": ("Generator", "Finisher"),
-        "generates": ("pierce",), "consumes": ("pierce",),
+        "roles": ("Generator",),
+        "generates": ("pierce",),
     },
     "player_minion_finisher": {
         "roles": ("Generator", "Finisher"),
         "generates": ("pierce",), "consumes": ("pierce",),
     },
-    "player_bounce": {"roles": ("Finisher",), "consumes": ("bounce",)},
+    "player_bounce": {"roles": ("Finisher",), "generates": ("bounce",), "consumes": ("bounce",)},
     "player_cushion_charge": {
         "roles": ("Generator",), "generates": ("bounce",),
     },
     "player_ricochet_finisher": {
-        "roles": ("Finisher",), "consumes": ("bounce",),
+        "roles": ("Finisher",), "generates": ("bounce",), "consumes": ("bounce",),
     },
     "player_reflection_setup": {
         "roles": ("Generator", "Support"), "generates": ("bounce", "heavy"),
     },
     "player_anchor": {"roles": ("Generator",), "generates": ("anchor",)},
     "player_stop_shield": {
-        "roles": ("Support",), "generates": ("bounce",), "consumes": ("anchor",),
+        "roles": ("Support",), "generates": ("anchor", "bounce"), "consumes": ("anchor",),
     },
     "player_anchor_finisher": {
-        "roles": ("Finisher",), "consumes": ("anchor",),
+        "roles": ("Finisher",), "generates": ("anchor",), "consumes": ("anchor",),
     },
     "player_origin_anchor": {
         "roles": ("Generator", "Support"), "generates": ("anchor", "pierce"),
@@ -117,20 +120,15 @@ CORE_RELICS: dict[str, tuple[str, ...]] = {
     "heavy": ("Impact Accelerator",),
     "pierce": ("Power Core",),
     "bounce": ("Bank Shot",),
-    "anchor": ("Guard Core", "Emergency Repair Kit"),
+    "anchor": ("Emergency Repair Kit",),
 }
 
 RELIC_NAME_ALIASES = {
-    "Power Core": "Power Core",
-    "攻撃コア": "Power Core",
+    **CURRENT_RELIC_ALIASES,
+    # Preserve old diagnostic inputs, but the retired relic is no longer a
+    # current profile goal or a reason to reserve money.
     "Guard Core": "Guard Core",
     "防御コア": "Guard Core",
-    "Impact Accelerator": "Impact Accelerator",
-    "衝撃加速装置": "Impact Accelerator",
-    "Bank Shot": "Bank Shot",
-    "バンクショット": "Bank Shot",
-    "Emergency Repair Kit": "Emergency Repair Kit",
-    "緊急修理キット": "Emergency Repair Kit",
 }
 
 RELIC_STANDALONE_VALUE = {
@@ -139,6 +137,14 @@ RELIC_STANDALONE_VALUE = {
     "Impact Accelerator": 21.0,
     "Bank Shot": 14.0,
     "Emergency Repair Kit": 18.0,
+    "Precision Scope": 10.0,
+    "Heavy Impactor": 10.0,
+    "Pierce Charger": 10.0,
+    "High Tension Spring": 10.0,
+    "Anchor Chain": 10.0,
+    "Bounty List": 10.0,
+    "Expanded Ball Rack": 10.0,
+    "Ball Merchant": 10.0,
 }
 
 
@@ -216,6 +222,202 @@ def _build_parts(profile: dict[str, Any]) -> tuple[list[str], list[str]]:
     return core, support
 
 
+FUNCTIONAL_PART_GROUPS = {
+    "standard": {"Support": ("player_standard",)},
+    "heavy": {"Generator": ("player_heavy", "player_lightweight", "player_chain_impact", "player_collision_boost"),
+              "Consumer": ("player_chain_impact", "player_collision_boost")},
+    # Cross-axis gains do not create traces. A trace-producing ball is needed
+    # even when a support can provide the numerical stack count.
+    "pierce": {"Generator": ("player_pierce", "player_refractive_pierce",
+                              "player_pierce_finisher", "player_minion_finisher"),
+               "Consumer": ("player_minion_finisher",)},
+    "bounce": {"Generator": ("player_cushion_charge", "player_reflection_setup", "player_bounce", "player_ricochet_finisher"),
+               "Consumer": ("player_bounce", "player_ricochet_finisher")},
+    "anchor": {"Generator": ("player_anchor", "player_origin_anchor", "player_stop_shield", "player_anchor_finisher"),
+               "Consumer": ("player_stop_shield", "player_anchor_finisher")},
+}
+
+SETUP_GENERATORS = {
+    "standard": (), "heavy": ("player_heavy", "player_lightweight"),
+    "pierce": ("player_pierce", "player_refractive_pierce", "player_pierce_finisher"),
+    "bounce": ("player_cushion_charge", "player_reflection_setup"),
+    "anchor": ("player_anchor", "player_origin_anchor"),
+}
+
+# Attack resolutions with a distinct shared-resource payoff. Basic consumers
+# still complete functional flow; these goals apply only when the profile's
+# existing core_parts actually requests them.
+RESOURCE_FINISHERS = frozenset({"player_chain_impact", "player_minion_finisher",
+                               "player_ricochet_finisher", "player_anchor_finisher"})
+
+
+def _fills_missing_setup_role(definition_id, progress):
+    return progress.get("setup_generator_needed", False) and definition_id in progress.get("setup_generator_alternatives", [])
+
+
+def _fills_missing_functional_role(definition_id: str, progress: dict[str, Any]) -> bool:
+    return any(definition_id in group["alternatives"]
+               for group in progress.get("functional_requirements", [])
+               if not group["satisfied"])
+
+
+def _fills_missing_resource_finisher(definition_id, progress):
+    return definition_id in progress.get("missing_resource_finishers", [])
+
+
+def _fills_missing_core_role(definition_id, progress):
+    return (_fills_missing_functional_role(definition_id, progress)
+            or _fills_missing_resource_finisher(definition_id, progress))
+
+
+def _resource_readiness(state, profile_id, counts):
+    synergies = _as_dict(state.get('ball_synergies'))
+    ready = overcharge = False
+    if profile_id == 'heavy':
+        count = max(0, int(synergies.get('heavy_stacks', 0)))
+        ready = count >= 3 and counts.get('player_collision_boost', 0) > 0
+        for ball in _as_list(state.get('deck_balls')):
+            if ball.get('definition_id') == 'player_chain_impact':
+                status = _as_dict(ball.get('status'))
+                used, _, _ = heavy_finisher_preview(count, status.get('heavyCollisionConsumeAmount', 5),
+                    status.get('heavyFinisherDamagePerCollision', 1))
+                ready |= used > 0
+                overcharge |= used >= 5
+    elif profile_id == 'pierce':
+        count = max(0, int(synergies.get('pierce_stacks', 0)))
+        traces = len(_as_list(synergies.get('pierce_traces')))
+        consumed = effective_minion_consume(count, traces)
+        ready = counts.get('player_minion_finisher', 0) > 0 and consumed > 0
+        overcharge = ready and consumed == 15 and traces >= 3
+    elif profile_id == 'bounce':
+        reflection = _as_dict(synergies.get('reflection'))
+        count = max(0, int(reflection.get('shared_stack_count', _as_dict(state.get('table')).get('reflection_stacks', 0))))
+        ready = (count > 0 and counts.get('player_bounce', 0) > 0
+                 or count >= 6 and counts.get('player_ricochet_finisher', 0) > 0)
+        overcharge = count >= 6 and counts.get('player_ricochet_finisher', 0) > 0
+    elif profile_id == 'anchor':
+        marks = [max(0, int(row.get('stacks', 0))) for row in _as_list(synergies.get('enemy_anchor_stacks'))
+                 if isinstance(row, dict)]
+        count = max(marks, default=0)
+        ready = count > 0 and any(counts.get(definition, 0) > 0 for definition in FUNCTIONAL_PART_GROUPS['anchor']['Consumer'])
+        for ball in _as_list(state.get('deck_balls')):
+            if ball.get('definition_id') == 'player_anchor_finisher':
+                threshold = int(_as_dict(ball.get('status')).get('anchorFinisherAoeThreshold', 5))
+                radius = float(_as_dict(ball.get('status')).get('anchorFinisherAoeRadius', 8))
+                overcharge |= threshold > 0 and radius > 0 and count >= threshold
+    else:
+        count = 0
+        ready = profile_id == 'standard'
+    return {'resource_count': count, 'finisher_resource_ready': bool(ready),
+            'overcharge_resource_ready': bool(overcharge),
+            'scope': 'resource_conditions_only_not_target_geometry_or_future_draw'}
+
+
+def resource_finisher_acquisition_context(state, ball, profiles, profile_id, *, acquisition_source=None):
+    """Bound optional expansion by owned preparation, without changing shot scores.
+
+    Category minimum generation remains a basic function. It does not promise
+    that an expensive off-axis payoff can be prepared before that battle ends.
+    """
+    definition = str(ball.get('definition_id', ''))
+    result = {'eligible': True, 'reason': 'not_resource_finisher',
+              'scope': 'owned_preparation_not_geometry_or_draw_probability'}
+    if definition not in RESOURCE_FINISHERS:
+        return result
+    resource = next(iter(_role_data(definition).get('consumes', ())), '')
+    status = _as_dict(ball.get('status'))
+    owned = {str(b.get('definition_id', '')): b for b in _as_list(state.get('deck_balls'))
+             if isinstance(b, dict)}
+    setup = sorted(set(owned) & set(SETUP_GENERATORS.get(resource, ())))
+    progress = build_progress_snapshot(state, profiles, profile_id)
+    primary_established = bool(progress['owned_setup_generators'] or progress['owned_resource_finishers'])
+    off_axis = resource != PROFILE_RESOURCE.get(profile_id, profile_id)
+    bridges = []
+    # Presence of the recipient category enables a bridge only when its
+    # particular source and a way to satisfy the source's trigger are owned.
+    if resource == 'bounce':
+        marks = sorted(set(owned) & {'player_anchor', 'player_origin_anchor', 'player_anchor_finisher'})
+        heavy = sorted(set(owned) & set(SETUP_GENERATORS['heavy']) | (set(owned) & {'player_chain_impact'}))
+        if 'player_stop_shield' in owned and marks:
+            bridges.append({'source': 'player_stop_shield', 'preparation': marks,
+                            'condition': 'consume_enemy_marks_and_gain_shield', 'guaranteed': False})
+        if 'player_collision_boost' in owned and heavy:
+            bridges.append({'source': 'player_collision_boost', 'preparation': heavy,
+                            'condition': 'successfully_spend_heavy_at_shot_start', 'guaranteed': False})
+    elif resource == 'pierce':
+        for source, condition in (('player_lightweight', 'positive_unique_contact_heavy_gain'),
+                                  ('player_origin_anchor', 'successful_return_to_shot_start')):
+            if source in owned:
+                bridges.append({'source': source, 'condition': condition, 'guaranteed': False})
+    elif resource == 'heavy' and 'player_reflection_setup' in owned:
+        bridges.append({'source': 'player_reflection_setup',
+                        'condition': 'reserved_setup_triggers_on_next_valid_wall', 'guaranteed': False})
+    counts = _ball_counts(state)
+    count = _resource_readiness(state, resource, counts)['resource_count']
+    requirement = {'heavy': 1, 'pierce': 1,
+                   'bounce': max(1, int(status.get('ricochetStackConsume', 6))),
+                   'anchor': max(1, int(status.get('anchorFinisherAoeThreshold', 5)))}.get(resource, 1)
+    # Reward/shop stocks belong to the battle that just ended. Never treat
+    # them as fuel for a purchase used after GameBattleStart resets resources.
+    persists_until_use = (acquisition_source is None and state.get('scene') == 'battle'
+        and state.get('game_state') in {'aiming_direction', 'aiming_power', 'balls_moving'}
+        and not state.get('clear_reward_active', False))
+    traces = len(_as_list(_as_dict(state.get('ball_synergies')).get('pierce_traces')))
+    current_ready = persists_until_use and count >= requirement and (resource != 'pierce' or traces > 0)
+    intrinsic = {'basic_generation': True, 'setup_uses_to_payoff': None,
+                 'condition': '', 'reaches_finisher_without_other_supply': False}
+    if resource == 'bounce':
+        per_use = max(1, int(status.get('cushionStackGenerateAmount', 0)))
+        uses = (requirement + per_use - 1) // per_use
+        intrinsic.update(amount_per_setup_use=per_use, setup_uses_to_payoff=uses,
+                         condition='valid_wall_on_each_selected_shot',
+                         reaches_finisher_without_other_supply=True)
+    elif resource == 'pierce':
+        intrinsic.update(setup_uses_to_payoff=1, condition='pierce_live_enemy_and_leave_trace_then_draw_again',
+                         reaches_finisher_without_other_supply=True)
+    elif resource == 'heavy':
+        intrinsic.update(setup_uses_to_payoff=1, condition='travel_required_distance_before_impact',
+                         reaches_finisher_without_other_supply=True)
+    else:
+        intrinsic.update(condition='basic_single_mark_recovery_is_not_aoe_preparation',
+                         basic_single_mark_recovery_possible=True)
+    fast_self = (intrinsic['reaches_finisher_without_other_supply']
+                 and intrinsic['setup_uses_to_payoff'] == 1)
+    prepared = bool(setup or bridges or current_ready or fast_self)
+    optional_duplicate = primary_established and off_axis and counts.get(definition, 0) > 0
+    eligible = not (optional_duplicate or primary_established and off_axis and not prepared)
+    reason = ('optional_off_axis_duplicate_finisher' if optional_duplicate else
+              'primary_finisher_or_same_axis' if not off_axis else
+              'exploratory_foundation' if not primary_established else
+              'owned_independent_preparation' if setup else
+              'conditional_owned_cross_axis_supply' if bridges else
+              'usable_current_resource' if current_ready else
+              'intrinsic_single_setup_payoff' if fast_self else
+              'optional_finisher_needs_preparation')
+    result.update(eligible=eligible, reason=reason, resource=resource, off_axis=off_axis,
+                  owned_same_definition_count=counts.get(definition, 0),
+                  optional_off_axis_duplicate=optional_duplicate,
+                  primary_established=primary_established, independent_setup_owned=setup,
+                  conditional_cross_axis_supply=bridges, current_resource_count=count,
+                  current_resource_usable_without_reset=persists_until_use,
+                  current_resource_ready=current_ready, resource_requirement=requirement,
+                  acquisition_source=acquisition_source or 'diagnostic',
+                  intrinsic_generation=intrinsic, support_limit_per_shot=2,
+                  future_activation_guaranteed=False)
+    return result
+
+
+def _apply_acquisition_preparation(state, profiles, profile_id, catalog, source):
+    offers = {b.get('offer_index', b.get('index', -1)): b
+              for b in _as_list(state.get(source)) if isinstance(b, dict)}
+    for choice in catalog['choices']:
+        offer = offers[choice.get('offer_index', choice['index'])]
+        choice['acquisition_preparation'] = resource_finisher_acquisition_context(
+            state, offer, profiles, profile_id, acquisition_source=source)
+    catalog['recommended'] = next((c for c in catalog['choices']
+        if c['acquisition_preparation']['eligible']), None)
+
+
 def build_progress_snapshot(
     state: dict[str, Any],
     profiles: dict[str, dict[str, Any]],
@@ -247,6 +449,22 @@ def build_progress_snapshot(
         phase = "foundation"
     else:
         phase = "synergy"
+    functional = [
+        {"role": role, "alternatives": list(alternatives),
+         "owned": [part for part in alternatives if counts.get(part, 0) > 0],
+         "satisfied": any(counts.get(part, 0) > 0 for part in alternatives)}
+        for role, alternatives in FUNCTIONAL_PART_GROUPS.get(profile_id, {
+            part: (part,) for part in core_parts}).items()
+    ]
+    functional_missing = [group["role"] for group in functional if not group["satisfied"]]
+    functional_rate = sum(group["satisfied"] for group in functional) / max(1, len(functional))
+    setup_alternatives = SETUP_GENERATORS.get(profile_id, ())
+    setup_owned = [definition for definition in setup_alternatives if counts.get(definition, 0) > 0]
+    consumer_present = any(group['role'] == 'Consumer' and group['satisfied'] for group in functional)
+    needs_setup = bool(consumer_present and setup_alternatives and not setup_owned)
+    finishers = [part for part in core_parts if part in RESOURCE_FINISHERS]
+    owned_finishers = [part for part in finishers if counts.get(part, 0) > 0]
+    missing_finishers = [part for part in finishers if counts.get(part, 0) == 0]
     return {
         "profile_id": profile_id,
         "phase": phase,
@@ -258,6 +476,23 @@ def build_progress_snapshot(
         "owned_support_parts": owned_support,
         "missing_support_parts": missing_support,
         "missing_key_parts": [*missing_core, *missing_support],
+        "collection_complete": not missing_core,
+        "functional_completion": not functional_missing,
+        "functional_completion_rate": round(functional_rate, 4),
+        "functional_phase": "ready" if not functional_missing else "foundation" if functional_rate == 0 else "synergy",
+        "functional_missing_roles": functional_missing,
+        "functional_requirements": functional,
+        "functional_scope": "owned_roles_not_current_activation",
+        "setup_generator_alternatives": list(setup_alternatives),
+        "owned_setup_generators": setup_owned,
+        "setup_generator_needed": needs_setup,
+        "setup_scope": "independent_preparation_not_minimum_category_generation",
+        "resource_finisher_goals": finishers,
+        "owned_resource_finishers": owned_finishers,
+        "missing_resource_finishers": missing_finishers,
+        "goal_completion": not functional_missing and not missing_finishers and not needs_setup,
+        "goal_scope": "owned_basic_flow_setup_and_profile_finisher_not_activation",
+        "resource_readiness": _resource_readiness(state, profile_id, counts),
     }
 
 
@@ -324,7 +559,8 @@ def evaluate_build_hypotheses(
             if deck_count > 0
             else 0.0
         )
-        completion = ball_completion * 0.85 + relic_completion * 0.15
+        completion = (float(progress["functional_completion_rate"]) * 0.75
+                      + ball_completion * 0.10 + relic_completion * 0.15)
         preferred_bonus = 0.22 if profile_id == preferred_profile_id else 0.0
         commitment = _clamp(
             0.10 + completion * 0.68 + affinity * 0.14 + preferred_bonus,
@@ -354,6 +590,12 @@ def evaluate_build_hypotheses(
                 "build_complete": progress["build_complete"],
                 "completion_rate": progress["completion_rate"],
                 "core_completion_rate": progress["core_completion_rate"],
+                "functional_completion": progress["functional_completion"],
+                "functional_completion_rate": progress["functional_completion_rate"],
+                "functional_missing_roles": progress["functional_missing_roles"],
+                "goal_completion": progress["goal_completion"],
+                "owned_resource_finishers": progress["owned_resource_finishers"],
+                "missing_resource_finishers": progress["missing_resource_finishers"],
                 "owned_core_parts": progress["owned_core_parts"],
                 "missing_core_parts": progress["missing_core_parts"],
                 "owned_support_parts": progress["owned_support_parts"],
@@ -429,16 +671,22 @@ def _role_composition(
     generators: list[str] = []
     finishers: list[str] = []
     supports: list[str] = []
+    consumers: list[str] = []
+    setup_generators: list[str] = []
     for ball in _as_list(state.get("deck_balls")):
         if not isinstance(ball, dict):
             continue
         definition_id = str(ball.get("definition_id", ""))
+        if definition_id in SETUP_GENERATORS.get(profile_id, ()):
+            setup_generators.append(definition_id)
         data = _role_data(definition_id)
         roles = set(data.get("roles", ()))
         if resource in data.get("generates", ()):
             generators.append(definition_id)
         if "Finisher" in roles and resource in data.get("consumes", ()):
             finishers.append(definition_id)
+        if resource in data.get("consumes", ()):
+            consumers.append(definition_id)
         if (
             "Support" in roles
             and (
@@ -453,10 +701,14 @@ def _role_composition(
         "Generator": generators,
         "Finisher": finishers,
         "Support": supports,
+        "Consumer": consumers,
+        "SetupGenerator": setup_generators,
         "counts": {
             "Generator": len(generators),
             "Finisher": len(finishers),
             "Support": len(supports),
+            "Consumer": len(consumers),
+            "SetupGenerator": len(setup_generators),
         },
     }
 
@@ -471,7 +723,8 @@ def _dynamic_role_adjustment(
     definition_id: str,
     profile_id: str,
     composition: dict[str, Any],
-) -> tuple[float, float, float, list[str]]:
+    needs_resource_finisher: bool = False,
+) -> tuple[float, float, list[str]]:
     """Return missing-role bonus, duplicate-generator penalty and role labels."""
     data = _role_data(definition_id)
     resource = PROFILE_RESOURCE.get(profile_id, profile_id)
@@ -490,7 +743,9 @@ def _dynamic_role_adjustment(
     counts = _as_dict(composition.get("counts"))
     generator_count = int(counts.get("Generator", 0))
     finisher_count = int(counts.get("Finisher", 0))
+    consumer_count = int(counts.get("Consumer", finisher_count))
     support_count = int(counts.get("Support", 0))
+    setup_count = int(counts.get("SetupGenerator", 0))
     bonus = 0.0
     penalty = 0.0
 
@@ -498,7 +753,7 @@ def _dynamic_role_adjustment(
     # ordinary balls generate a specialist resource.
     if profile_id == "standard":
         if definition_id == "player_standard":
-            bonus = 55.0 if support_count == 0 else 12.0
+            bonus = 55.0 if support_count == 0 else 0.0
         return bonus, penalty, roles
 
     if generator_count == 0:
@@ -509,7 +764,9 @@ def _dynamic_role_adjustment(
         elif supports_target:
             bonus += 32.0
     else:
-        if finisher_count == 0 and finishes_target:
+        # Basic spenders can complete the minimum resource flow while the
+        # requested offensive finisher is still missing from the build.
+        if (consumer_count == 0 or needs_resource_finisher) and finishes_target:
             bonus += 92.0
         if support_count == 0 and supports_target:
             bonus += 68.0 if finisher_count > 0 else 50.0
@@ -519,6 +776,8 @@ def _dynamic_role_adjustment(
             if finisher_count > generator_count:
                 penalty = 0.0
                 bonus += 45.0
+        if consumer_count > 0 and setup_count == 0 and definition_id in SETUP_GENERATORS.get(profile_id, ()):
+            bonus += 80.0
     return bonus, penalty, roles
 
 
@@ -560,7 +819,7 @@ def evaluate_ball_choices(
     target_parts = set(core_parts) | set(support_parts)
     missing_core = set(progress["missing_core_parts"])
     missing_support = set(progress["missing_support_parts"])
-    build_complete = bool(progress["build_complete"])
+    build_complete = bool(progress["goal_completion"])
     preferred_commitment = float(
         preferred_hypothesis.get("commitment", 0.1)
     )
@@ -612,12 +871,16 @@ def evaluate_ball_choices(
         key_part = 0.0
         support_part = 0.0
         future_synergy = 0.0
-        if definition_id in missing_core:
+        needed_functional_part = _fills_missing_functional_role(definition_id, progress)
+        needed_resource_finisher = _fills_missing_resource_finisher(definition_id, progress)
+        needed_core_part = needed_functional_part or needed_resource_finisher
+        needed_setup_part = _fills_missing_setup_role(definition_id, progress)
+        if needed_core_part:
             key_part = 140.0 + (
-                1.0 - float(progress["core_completion_rate"])
+                1.0 - float(progress["functional_completion_rate"])
             ) * 30.0
             future_synergy = 28.0
-        elif definition_id in missing_support:
+        elif needed_setup_part or definition_id in missing_support:
             support_part = 52.0
             future_synergy = 18.0
 
@@ -634,9 +897,9 @@ def evaluate_ball_choices(
                 0.0,
             )
         )
-        if definition_id in missing_core:
+        if needed_core_part:
             definition_scale = 0.22
-        elif definition_id in missing_support:
+        elif needed_setup_part or definition_id in missing_support:
             definition_scale = 0.14
         elif definition_id in target_parts and not build_complete:
             definition_scale = 0.08
@@ -683,8 +946,13 @@ def evaluate_ball_choices(
                 definition_id,
                 preferred_build_id,
                 role_composition,
+                needs_resource_finisher=needed_resource_finisher,
             )
         )
+        if needed_resource_finisher:
+            # Common category generation must not label a missing attack
+            # payoff as a redundant preparation ball.
+            duplicate_generator_penalty = 0.0
         total = (
             immediate
             + survival
@@ -714,6 +982,12 @@ def evaluate_ball_choices(
                 "chosen_build_id": chosen_build_id,
                 "construction_phase": progress["phase"],
                 "build_completion": progress["completion_rate"],
+                "functional_completion": progress["functional_completion"],
+                "fills_missing_functional_role": needed_functional_part,
+                "fills_missing_setup_role": needed_setup_part,
+                "fills_missing_resource_finisher": needed_resource_finisher,
+                "goal_completion": progress["goal_completion"],
+                "missing_resource_finishers": progress["missing_resource_finishers"],
                 "missing_key_parts": progress["missing_key_parts"],
                 "roles": roles,
                 "role_composition": role_composition["counts"],
@@ -753,15 +1027,65 @@ def evaluate_ball_choices(
     }
 
 
+def upgrade_effect_snapshot(ball: dict[str, Any]) -> dict[str, Any]:
+    """Value actual next-level changes; acquisition bonuses do not apply twice."""
+    current = _as_dict(ball.get("status"))
+    next_status = ball.get("next_upgrade")
+    if not isinstance(next_status, dict):
+        return {"source": "legacy_missing_next_upgrade", "attack_gain": 0.0,
+                "improved_fields": [], "deltas": {},
+                "effect_value": float(24 - min(2, int(ball.get("upgrade_level", 0))) * 4)}
+    weights = {
+        "attack": 12., "impactAttack": 5., "defense": 7., "shotShield": 3.,
+        "enemyCollisionShield": 4., "knockbackTransfer": 10.,
+        "pierceMaxUses": 8., "pierceSpeedRetention": 12.,
+        "pierceFinisherBaseBonus": 8., "pierceFinisherMultiTargetBonus": 12.,
+        "eventStackGenerationBonus": 6., "chainImpactRadius": 1.,
+        "heavyFinisherDamagePerCollision": 10., "heavyEnemyCollisionMultiplier": 8.,
+        "cushionStackGenerateAmount": 5., "cushionReflectionLimit": 2.,
+        "cushionConsumptionLimit": 3., "cushionBounceAttackBonus": 5.,
+        "cushionChargeSpeedMultiplier": 3., "reflectionSetupAmount": 5.,
+        "pinballSpeedRetention": 8., "stopShieldPerStack": 5., "stopShieldCapacity": 1.,
+        "anchorEnemyStackGenerate": 6., "anchorFinisherDamagePerStack": 8.,
+        "anchorFinisherAoeRadius": 1., "nextAnchorGrantBonus": 4.,
+        "lightweightKnockbackMultiplier": 5., "lightweightSpeedLossReduction": 4.,
+        "restitution": 4.,
+    }
+    deltas = {}
+    value = 0.
+    for key, weight in weights.items():
+        before, after = current.get(key, 0), next_status.get(key, current.get(key, 0))
+        if isinstance(before, (int, float)) and isinstance(after, (int, float)):
+            delta = max(0., float(after) - float(before))
+            if delta:
+                deltas[key] = round(delta, 5)
+                value += delta * weight
+    for key, weight in {"anchorFinisherAoeThreshold": 12., "anchorPlayerStacksPerBonus": 3.,
+                        "pinballCollisionsPerStage": 6., "heavySetupStackConsume": 6.,
+                        "ricochetStackConsume": 6.}.items():
+        before, after = float(current.get(key, 0)), float(next_status.get(key, current.get(key, 0)))
+        if before > 0 and 0 < after < before:
+            deltas[key] = round(after - before, 5)
+            value += (before - after) * weight
+    if str(ball.get("definition_id", "")) in {"player_heavy", "player_chain_impact"}:
+        mass_gain = max(0., float(next_status.get("mass", current.get("mass", 1))) - float(current.get("mass", 1)))
+        if mass_gain:
+            deltas["mass"] = round(mass_gain, 5)
+            value += mass_gain * 2.
+    return {"source": "next_upgrade_delta", "attack_gain": deltas.get("attack", 0.),
+            "improved_fields": list(deltas), "deltas": deltas, "effect_value": round(value, 3)}
+
+
 def evaluate_upgrade_choices(
     state: dict[str, Any],
     profiles: dict[str, dict[str, Any]],
     preferred_profile_id: str = "",
+    *, candidates: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     upgrade_state = dict(state)
     upgrade_state["upgrade_candidates"] = [
         ball
-        for ball in _as_list(state.get("deck_balls"))
+        for ball in (_as_list(state.get("deck_balls")) if candidates is None else candidates)
         if isinstance(ball, dict) and bool(ball.get("can_upgrade", False))
     ]
     result = evaluate_ball_choices(
@@ -771,17 +1095,21 @@ def evaluate_upgrade_choices(
         source="upgrade_candidates",
     )
     for choice in result["choices"]:
-        level = next(
-            (
-                int(ball.get("upgrade_level", 0))
-                for ball in upgrade_state["upgrade_candidates"]
-                if ball.get("instance_id") == choice.get("instance_id")
-            ),
-            0,
-        )
-        upgrade_gain = 24.0 - min(level, 2) * 4.0
-        choice["breakdown"]["upgrade_gain"] = round(upgrade_gain, 3)
-        choice["score"] = round(float(choice["score"]) + upgrade_gain, 3)
+        ball = next(ball for ball in upgrade_state["upgrade_candidates"]
+                    if ball.get("instance_id") == choice.get("instance_id"))
+        effect = upgrade_effect_snapshot(ball)
+        profile_id = str(result["preferred_build_id"])
+        target_ids = {part for group in FUNCTIONAL_PART_GROUPS.get(profile_id, {}).values() for part in group}
+        in_flow = str(ball.get("definition_id", "")) in target_ids
+        affinity = 1.25 if in_flow else 1.
+        reference = max(0., float(choice["score"])) * .05
+        choice["acquisition_score_reference"] = choice["score"]
+        choice["upgrade_effect"] = effect
+        choice["breakdown"] = {key: 0. for key in choice["breakdown"]}
+        choice["breakdown"].update(current_ball_reference=round(reference, 3),
+            upgrade_gain=round(float(effect["effect_value"]) * affinity, 3),
+            build_flow=8. if in_flow else 0.)
+        choice["score"] = round(sum(choice["breakdown"].values()), 3)
     result["choices"].sort(
         key=lambda value: float(value["score"]), reverse=True
     )
@@ -823,7 +1151,7 @@ def evaluate_relic_choices(
     preferred_commitment = float(
         preferred_hypothesis.get("commitment", 0.1)
     )
-    build_complete = bool(progress["build_complete"])
+    build_complete = bool(progress["functional_completion"])
     hp_ratio, _, _, _ = _player_status(state)
     player = _as_dict(state.get("player"))
     money = max(0, int(player.get("money", 0)))
@@ -854,7 +1182,11 @@ def evaluate_relic_choices(
         else:
             selectable = price <= money
         canonical_name = _canonical_relic_name(relic.get("name"))
-        standalone = RELIC_STANDALONE_VALUE.get(canonical_name, 10.0)
+        effect_context = relic_acquisition_context(
+            state, canonical_name, 0 if selection_context == "midboss_reward" else price,
+        )
+        relevance = float(effect_context["standalone_factor"])
+        standalone = RELIC_STANDALONE_VALUE.get(canonical_name, 10.0) * relevance
         survival = 0.0
         if hp_ratio < 0.5 and canonical_name in {
             "Guard Core",
@@ -911,6 +1243,12 @@ def evaluate_relic_choices(
             alternative_synergy,
             28.0 if build_complete else 8.0,
         )
+        # An axis label cannot grant a plain-ball-only relic to a finisher.
+        preferred_synergy *= relevance
+        key_part *= relevance
+        preferred_bonus *= relevance
+        alternative_synergy *= relevance
+        survival *= relevance
         build_value = (
             preferred_synergy
             + key_part
@@ -936,8 +1274,11 @@ def evaluate_relic_choices(
                 "index": int(relic.get("index", -1)),
                 "name": str(relic.get("name", "")),
                 "canonical_name": canonical_name,
+                "price": 0 if selection_context == "midboss_reward" else max(0, price),
                 "score": round(total, 3),
                 "selectable": selectable,
+                "effect_context": effect_context,
+                "currently_useful": bool(effect_context["applicable"]) and total > 0.0,
                 "chosen_build_id": chosen_build_id,
                 "construction_phase": progress["phase"],
                 "build_completion": progress["completion_rate"],
@@ -1024,6 +1365,10 @@ def evaluate_clear_reward(
 ) -> dict[str, Any]:
     player = _as_dict(state.get("player"))
     money = max(0, int(player.get("money", 0)))
+    budget_profile_id = preferred_profile_id if preferred_profile_id in profiles else (
+        str(evaluate_build_hypotheses(state, profiles)[0]["id"]) if profiles else preferred_profile_id)
+    future_role_budget = _future_role_budget(state, profiles, budget_profile_id)
+    budget_progress = build_progress_snapshot(state, profiles, budget_profile_id)
     new_ball_source = (
         "clear_reward_ball_offers"
         if "clear_reward_ball_offers" in state
@@ -1037,6 +1382,13 @@ def evaluate_clear_reward(
         if isinstance(ball, dict)
         and ball.get("affordable", True) is not False
         and money >= max(0, int(ball.get("price", 0)))
+        and (
+            _fills_missing_core_role(str(ball.get('definition_id', '')),
+                budget_progress)
+            or _fills_missing_setup_role(str(ball.get('definition_id', '')),
+                budget_progress)
+            or money - max(0, int(ball.get('price', 0))) >= future_role_budget['reserved_money']
+        )
     ]
     catalog = evaluate_ball_choices(
         reward_offer_state,
@@ -1044,6 +1396,7 @@ def evaluate_clear_reward(
         preferred_profile_id,
         source=new_ball_source,
     )
+    _apply_acquisition_preparation(reward_offer_state, profiles, budget_profile_id, catalog, new_ball_source)
     affordable_upgrade_balls: list[dict[str, Any]] = []
     for ball in _as_list(state.get("deck_balls")):
         if not isinstance(ball, dict) or not bool(ball.get("can_upgrade", False)):
@@ -1052,18 +1405,24 @@ def evaluate_clear_reward(
         default_cost = 15 if level == 0 else 30 if level == 1 else -1
         raw_cost = ball.get("clear_reward_upgrade_cost", default_cost)
         upgrade_cost = int(raw_cost) if raw_cost is not None else -1
-        if upgrade_cost < 0 or money < upgrade_cost:
+        if upgrade_cost < 0 or money - upgrade_cost < future_role_budget["reserved_money"]:
             continue
         candidate = dict(ball)
         candidate["clear_reward_upgrade_cost"] = upgrade_cost
         affordable_upgrade_balls.append(candidate)
-    reward_state = dict(state)
-    reward_state["deck_balls"] = affordable_upgrade_balls
     upgrades = evaluate_upgrade_choices(
-        reward_state,
+        state,
         profiles,
         preferred_profile_id,
+        candidates=affordable_upgrade_balls,
     )
+    upgrade_prices = {ball.get("instance_id"): int(ball["clear_reward_upgrade_cost"])
+                      for ball in affordable_upgrade_balls}
+    for choice in upgrades["choices"]:
+        choice["score_after_price"] = round(float(choice["score"])
+            - upgrade_prices[choice["instance_id"]] * .6, 3)
+    upgrades["choices"].sort(key=lambda choice: choice["score_after_price"], reverse=True)
+    upgrades["recommended"] = upgrades["choices"][0] if upgrades["choices"] else None
     active_build = (
         preferred_profile_id
         if preferred_profile_id in profiles
@@ -1083,12 +1442,9 @@ def evaluate_clear_reward(
     if catalog["recommended"] is not None:
         selected_ball = catalog["recommended"]
         selected_definition = str(selected_ball.get("definition_id", ""))
-        is_missing_core = selected_definition in set(
-            progress["missing_core_parts"]
-        )
-        is_missing_support = selected_definition in set(
-            progress["missing_support_parts"]
-        )
+        is_missing_core = _fills_missing_core_role(selected_definition, progress)
+        is_missing_support = (_fills_missing_setup_role(selected_definition, progress)
+                              or selected_definition in set(progress["missing_support_parts"]))
         deck_pressure_scale = (
             0.0 if is_missing_core else 0.35 if is_missing_support else 1.0
         )
@@ -1205,6 +1561,7 @@ def evaluate_clear_reward(
         "upgrade_choices": upgrades["choices"],
         "target_deck_size": target_deck_size,
         "current_deck_size": deck_size,
+        "future_role_budget": future_role_budget,
     }
 
 
@@ -1217,7 +1574,7 @@ def evaluate_shop_ball_removal(
     profile_id = (
         preferred_profile_id
         if preferred_profile_id in profiles
-        else str(next(iter(profiles), preferred_profile_id))
+        else str(evaluate_build_hypotheses(state, profiles)[0]["id"]) if profiles else preferred_profile_id
     )
     profile = profiles.get(profile_id, {})
     resource = PROFILE_RESOURCE.get(profile_id, profile_id)
@@ -1239,6 +1596,7 @@ def evaluate_shop_ball_removal(
     core_parts, support_parts = _build_parts(profile)
     counts = _ball_counts(state)
     composition = _role_composition(state, profile_id)
+    progress = build_progress_snapshot(state, profiles, profile_id)
 
     desired_relics = set(CORE_RELICS.get(profile_id, ()))
     relic_policy = _as_dict(profile.get("relic_policy"))
@@ -1247,6 +1605,17 @@ def evaluate_shop_ball_removal(
         for key in ("attack_priority", "low_hp_priority")
         for value in _as_list(relic_policy.get(key))
     )
+    future_role_budget = _future_role_budget(state, profiles, profile_id)
+    # Extend the existing offered-relic reservation only to modeled, useful
+    # current effects. This is not a blanket promotion to a core relic.
+    contextual_relics = {
+        choice["canonical_name"]
+        for choice in evaluate_relic_choices(state, profiles, profile_id)["offered_choices"]
+        if choice["effect_context"].get("conditional_acquisition", False)
+        and choice["currently_useful"]
+        and money - choice["price"] >= future_role_budget["reserved_money"]
+    }
+    desired_relics.update(contextual_relics)
     offered_prices = [
         max(0, int(relic.get("price", 0)))
         for relic in _as_list(state.get("relics"))
@@ -1256,7 +1625,7 @@ def evaluate_shop_ball_removal(
         and _canonical_relic_name(relic.get("name")) in desired_relics
         and max(0, int(relic.get("price", 0))) <= money
     ]
-    money_reserve = min(offered_prices) if offered_prices else 0
+    money_reserve = (min(offered_prices) if offered_prices else 0) + future_role_budget["reserved_money"]
 
     result: dict[str, Any] = {
         "build_profile": profile_id,
@@ -1265,6 +1634,8 @@ def evaluate_shop_ball_removal(
         "money_before": money,
         "removal_cost": removal_cost,
         "money_reserve": money_reserve,
+        "contextual_relic_reservations": sorted(contextual_relics),
+        "future_role_budget": future_role_budget,
         "candidates": [],
         "recommended": None,
         "skip_reason": "",
@@ -1318,6 +1689,9 @@ def evaluate_shop_ball_removal(
         if consumes_target and len(composition["Finisher"]) <= 1:
             protected = True
             reasons.append("last_finisher_in_active_synergy")
+        if definition_id in progress["resource_finisher_goals"] and counts.get(definition_id, 0) <= 1:
+            protected = True
+            reasons.append("last_profile_resource_finisher")
 
         remaining = [candidate for candidate in deck if candidate is not ball]
         remaining_attacks = [
@@ -1412,12 +1786,31 @@ def _future_shop_reachable(state: dict[str, Any], horizon: int = 3) -> bool:
     return False
 
 
+def _future_role_budget(state, profiles, profile_id):
+    progress = build_progress_snapshot(state, profiles, profile_id)
+    future_shop = _future_shop_reachable(state)
+    missing = progress["functional_missing_roles"]
+    hp_ratio, _, _, _ = _player_status(state)
+    danger = float(_as_dict(profiles.get(profile_id, {}).get("stage_choice_policy")).get("danger_hp_ratio", .4))
+    needs_setup = progress['setup_generator_needed']
+    missing_finishers = progress['missing_resource_finishers']
+    reserve = 20 if future_shop and (missing or needs_setup or missing_finishers) and hp_ratio > danger else 0
+    return {"future_shop_reachable": future_shop, "missing_roles": missing,
+            "reserved_money": reserve,
+            "setup_generator_needed": needs_setup,
+            "missing_resource_finishers": missing_finishers,
+            "reason": "one_unknown_future_role_offer" if reserve else "no_future_role_reserve",
+            "inventory_known": False}
+
+
 def evaluate_shop_actions(
     state: dict[str, Any],
     profiles: dict[str, dict[str, Any]],
     preferred_profile_id: str,
 ) -> dict[str, Any]:
     """Rank removal, one useful ball purchase and a critical relic purchase."""
+    if preferred_profile_id not in profiles and profiles:
+        preferred_profile_id = str(evaluate_build_hypotheses(state, profiles)[0]["id"])
     profile = profiles.get(preferred_profile_id, {})
     money = max(0, int(_as_dict(state.get("player")).get("money", 0)))
     if state.get("scene") != "shop":
@@ -1436,12 +1829,18 @@ def evaluate_shop_actions(
     removal = evaluate_shop_ball_removal(
         state, profiles, preferred_profile_id,
     )
+    shop_state = dict(state)
+    shop_state["shop_ball_offers"] = [offer for offer in _as_list(state.get("shop_ball_offers"))
+        if isinstance(offer, dict) and offer.get("affordable", True) is not False
+        and money >= max(0, int(offer.get("price", 20)))]
     ball_choices = evaluate_ball_choices(
-        state, profiles, preferred_profile_id, source="shop_ball_offers",
+        shop_state, profiles, preferred_profile_id, source="shop_ball_offers",
     )
+    _apply_acquisition_preparation(shop_state, profiles, preferred_profile_id, ball_choices, 'shop_ball_offers')
     progress = build_progress_snapshot(state, profiles, preferred_profile_id)
     counts = _ball_counts(state)
     future_shop = _future_shop_reachable(state)
+    future_role_budget = _future_role_budget(state, profiles, preferred_profile_id)
     actions: list[dict[str, Any]] = []
 
     selected_ball = ball_choices.get("recommended")
@@ -1449,26 +1848,35 @@ def evaluate_shop_actions(
         definition_id = str(selected_ball.get("definition_id", ""))
         breakdown = _as_dict(selected_ball.get("breakdown"))
         missing_bonus = float(breakdown.get("missing_role_bonus", 0.0))
-        missing_part = definition_id in set(progress["missing_key_parts"])
+        missing_part = _fills_missing_core_role(definition_id, progress)
+        missing_setup = _fills_missing_setup_role(definition_id, progress)
         duplicate = counts.get(definition_id, 0) > 0
-        price = 20
+        source_ball = next(offer for offer in shop_state["shop_ball_offers"]
+            if offer.get("offer_index", offer.get("index", -1)) == selected_ball.get("offer_index", selected_ball.get("index", -1)))
+        price = max(0, int(source_ball.get("price", 20)))
         affordable = money >= price and "buy_ball" in set(
             _as_list(state.get("available_actions"))
         )
+        target_size = max(1, int(_as_dict(profile.get("stage_choice_policy")).get("target_deck_size", 8)))
+        optional_room = len(_as_list(state.get("deck_balls"))) < target_size
         useful = (
-            missing_part
+            missing_part or missing_setup
             or (
                 missing_bonus > 0.0
                 and not (preferred_profile_id == "standard" and duplicate)
+                and optional_room
             )
-            or not duplicate
+            or (not duplicate and optional_room)
+            or float(breakdown.get("survival", 0)) >= 6.
         )
+        if not (missing_part or missing_setup) and money - price < future_role_budget["reserved_money"]:
+            useful = False
         if affordable and useful:
             generator_missing = (
                 int(ball_choices["role_composition"]["counts"].get("Generator", 0)) == 0
                 and "Generator" in set(selected_ball.get("roles", []))
             )
-            value = 70.0 + missing_bonus + (35.0 if missing_part else 0.0)
+            value = (410.0 if missing_part else 280.0 if missing_setup else 70.0) + missing_bonus
             if duplicate:
                 value -= 35.0
             if (
@@ -1485,7 +1893,7 @@ def evaluate_shop_actions(
                 "reason": (
                     "missing_generator_with_future_compression"
                     if generator_missing and future_shop and money < price + 15
-                    else "missing_build_role" if missing_bonus > 0.0
+                    else "missing_build_role" if missing_part or missing_bonus > 0.0
                     else "useful_nonduplicate_offer"
                 ),
                 "score_breakdown": breakdown,
@@ -1509,22 +1917,27 @@ def evaluate_shop_actions(
         state, profiles, preferred_profile_id,
     )
     relic = relic_choices.get("recommended")
-    if isinstance(relic, dict):
+    if isinstance(relic, dict) and (
+        not relic["effect_context"].get("conditional_acquisition", False)
+        or relic["currently_useful"]
+    ):
         canonical = str(relic.get("canonical_name", ""))
         critical = canonical in CORE_RELICS.get(preferred_profile_id, ())
-        actions.append({
-            "action": "buy_relic",
-            "action_value": 430.0 if critical else 55.0,
-            "relic_index": int(relic.get("index", -1)),
-            "price": int(relic.get("price", 0)),
-            "reason": "critical_core_relic" if critical else "relic_after_deck_actions",
-        })
+        if critical or money - int(relic.get("price", 0)) >= future_role_budget["reserved_money"]:
+            actions.append({
+                "action": "buy_relic",
+                "action_value": 430.0 if critical else 55.0,
+                "relic_index": int(relic.get("index", -1)),
+                "price": int(relic.get("price", 0)),
+                "reason": "critical_core_relic" if critical else "relic_after_deck_actions",
+            })
 
     actions.sort(key=lambda item: float(item["action_value"]), reverse=True)
     return {
         "build_profile": preferred_profile_id,
         "money": money,
         "future_shop_reachable": future_shop,
+        "future_role_budget": future_role_budget,
         "role_composition": ball_choices.get("role_composition", {}),
         "removal_decision": removal,
         "ball_purchase_decision": ball_choices,
@@ -1556,6 +1969,7 @@ def build_decision_snapshot(
         )
     )
     return {
+        "model": DECISION_MODEL_VERSION,
         "preferred_build_id": preferred_profile_id,
         "active_build_id": active_build_id,
         "build_progress": build_progress_snapshot(

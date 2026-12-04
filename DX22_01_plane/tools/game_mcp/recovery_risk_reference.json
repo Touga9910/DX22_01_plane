@@ -2,6 +2,20 @@
   "schema_version": 1,
   "source": "1121_mcp_policy_after, 50 runs; pooled stage groups, no seed/build lookup",
   "calibration_note": "Paired-seed in-sample validation, not held-out generalization",
+  "calibration_population": {
+    "verified_source": "logs/balance/1121_mcp_policy_after/analysis.json and all 50 accepted source_log files",
+    "run_count": 50,
+    "balance_version": "B0014",
+    "ascension": 0,
+    "difficulty_profile": "normal",
+    "combat_mode": "legacy",
+    "phase_progression_mode": "encounter",
+    "controller_type": "mcp",
+    "player_level": "intermediate",
+    "validation_variant": "fixed",
+    "build_profiles": ["standard", "heavy", "pierce", "bounce", "anchor"],
+    "seeds": [1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010]
+  },
   "groups": {
     "boss": {
       "samples": 47,

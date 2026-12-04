@@ -15,6 +15,7 @@ struct EnemyDamageEvent;
 struct ShotFiredEvent;
 struct WallImpactEvent;
 struct AxisAbilityResolvedEvent;
+struct PocketFeedbackEvent;
 
 struct AudioFeedbackDiagnostics final
 {
@@ -79,11 +80,12 @@ public:
 	void Shutdown();
 	void Update(double elapsedSeconds, float seVolume);
 
-	void OnShotFired(const ShotFiredEvent& event);
+	void OnShotFired(const ShotFiredEvent& event, float launchSpeed = 0.0f);
 	void OnCollisionImpact(
 		const CollisionImpactEvent& event,
 		int existingHeavyChainCount);
 	void OnEnemyDamage(const EnemyDamageEvent& event);
+	void OnPocketFeedback(const PocketFeedbackEvent& event);
 	void OnWallImpact(const WallImpactEvent& event);
     void OnPlayerImpact(int hpDamage, int shieldAbsorbed);
 	void OnAxisAbilityResolved(const AxisAbilityResolvedEvent& event);
@@ -162,4 +164,5 @@ private:
 	float m_MasterVolume = 0.0f;
 	int m_DefeatsThisShot = 0;
 	bool m_Initialized = false;
+	bool m_PlayerPocketPlayed = false;
 };

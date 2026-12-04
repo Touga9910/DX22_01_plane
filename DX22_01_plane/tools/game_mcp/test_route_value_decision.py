@@ -49,6 +49,57 @@ def route_state(hp: int = 50, money: int = 50) -> dict:
 
 
 class RouteValueDecisionTests(unittest.TestCase):
+    def test_missing_profile_finisher_values_immediate_and_future_shop(self):
+        for profile,setup,consumer,finisher in (
+            ('heavy','player_heavy','player_collision_boost','player_chain_impact'),
+            ('bounce','player_cushion_charge','player_bounce','player_ricochet_finisher'),
+            ('anchor','player_origin_anchor','player_stop_shield','player_anchor_finisher')):
+            with self.subTest(profile=profile):
+                state=route_state(hp=50,money=50)
+                state['deck_balls'] += [ball(6,setup),ball(7,consumer)]
+                missing=evaluate_route_options(state,self.profiles,profile)
+                self.assertTrue(missing['build_progress']['functional_completion'])
+                self.assertFalse(missing['build_progress']['goal_completion'])
+                immediate=next(r for r in missing['routes'] if r['destination']=='shop')
+                future=next(r for r in missing['routes'] if r['destination']=='battle')
+                self.assertGreater(immediate['values']['finisher_acquisition_value'],0)
+                self.assertGreater(future['values']['finisher_acquisition_value'],0)
+                state['deck_balls'].append(ball(8,finisher))
+                owned=evaluate_route_options(state,self.profiles,profile)
+                for route in owned['routes']:
+                    self.assertEqual(route['values']['finisher_acquisition_value'],0)
+                state['deck_balls'].pop()
+                state['player']['current_hp']=15
+                danger=evaluate_route_options(state,self.profiles,profile)
+                self.assertEqual(danger['selected']['destination'],'rest')
+                self.assertFalse(next(r for r in danger['routes'] if r['destination']=='shop')['safety_eligible'])
+
+    def test_standard_never_needs_a_dedicated_resource_finisher(self):
+        for money in (19,50):
+            routes=evaluate_route_options(route_state(money=money),self.profiles,'standard')
+            self.assertEqual(routes['build_progress']['missing_resource_finishers'],[])
+            for route in routes['routes']:
+                self.assertEqual(route['values']['finisher_acquisition_value'],0)
+
+    def test_role_ready_route_does_not_value_another_required_generator(self):
+        state = route_state()
+        state['deck_balls'] += [ball(6,'player_pierce_finisher'),ball(7,'player_minion_finisher')]
+        result = evaluate_route_options(state,self.profiles,'pierce')
+        self.assertTrue(result['build_progress']['functional_completion'])
+        for route in result['routes']:
+            self.assertEqual(route['values']['generator_acquisition_value'],0)
+            self.assertEqual(route['values']['finisher_acquisition_value'],0)
+
+    def test_anchor_threshold_reduction_is_a_real_free_upgrade_gain(self):
+        state = route_state(hp=50,money=0)
+        upgraded = ball(0,'player_anchor_finisher')
+        upgraded['status'].update(anchorFinisherAoeThreshold=5,anchorFinisherAoeRadius=8)
+        upgraded['next_upgrade'] = {**upgraded['status'],'anchorFinisherAoeThreshold':4}
+        state['deck_balls'] = [upgraded]
+        decision = evaluate_rest_site_action(state,self.profiles,'anchor')
+        self.assertEqual(decision['recommended_action'],'upgrade_ball')
+        self.assertIn('anchorFinisherAoeThreshold',decision['upgrade_effect']['improved_fields'])
+
     def test_late_recovery_reserve_prevents_hp27_upgrade_before_combat(self):
         state = route_state(hp=27)
         for candidate in state["deck_balls"]:

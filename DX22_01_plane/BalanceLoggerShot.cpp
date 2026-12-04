@@ -79,6 +79,10 @@ void BalanceLogger::BeginShot(
 		{ "enemies_alive_before", enemiesAlive },
 		{ "shot_context", shotContext },
 		{ "enemy_damage_events", json::array() },
+		{ "measurement_schema_version", EnemyDamageMeasurementSchemaVersion },
+		{ "other_enemy_damage", 0 },
+		{ "unattributed_enemy_damage", 0 },
+		{ "non_collision_enemy_damage", 0 },
 		{ "shot_events", json::array() },
 		{
 			"controller_type",
@@ -131,7 +135,7 @@ void BalanceLogger::EndShot(
 	m_PendingShot["total_enemy_damage"] =
 		playerEnemyDamageKnown && enemyEnemyDamageKnown
 		? json(m_PlayerEnemyDamage + m_EnemyEnemyDamage +
-            m_PendingShot.value("non_collision_enemy_damage", 0))
+			m_PendingShot.value("other_enemy_damage", 0))
 		: json(nullptr);
 	m_PendingShot["total_damage_collision_count"] =
 		m_PlayerEnemyHitCount + m_EnemyEnemyHitCount;
@@ -207,7 +211,10 @@ void BalanceLogger::EndShot(
 	m_PendingShot["pierce_attack"] = m_LatestShotPierceAttackTelemetry;
 	m_PendingShot["bounce_axis"] = m_LatestShotBounceTelemetry;
 	m_LatestShotCombatResult = {
+		{ "measurement_schema_version", EnemyDamageMeasurementSchemaVersion },
 		{ "measurement_scope", "all_recorded_enemy_hp_damage" },
+		{ "damage_total_formula", "player_enemy_damage + enemy_enemy_damage + other_enemy_damage" },
+		{ "collision_attribution_scope", "last_recorded_contact_context_not_per_damage_source" },
 		{ "shot_no", m_PendingShot.value("shot_no", 0) },
 		{ "ball_id", m_PendingShot.value("ball_id", std::string()) },
 		{ "upgrade_level", m_PendingShot.value("upgrade_level", 0) },
@@ -217,6 +224,9 @@ void BalanceLogger::EndShot(
 			m_PendingShot.value("player_enemy_damage", json(nullptr)) },
 		{ "enemy_enemy_damage",
 			m_PendingShot.value("enemy_enemy_damage", json(nullptr)) },
+		{ "other_enemy_damage", m_PendingShot.value("other_enemy_damage", 0) },
+		{ "unattributed_enemy_damage", m_PendingShot.value("unattributed_enemy_damage", 0) },
+		{ "non_collision_enemy_damage", m_PendingShot.value("non_collision_enemy_damage", 0) },
 		{ "player_enemy_hit_count",
 			m_PendingShot.value("player_enemy_hit_count", 0) },
 		{ "enemy_enemy_hit_count",

@@ -178,17 +178,11 @@ json BossShotPlanner::Evaluate(Game& game)
             const int direct = (std::max)(0,damage-prediction.bossFixedDamage-prediction.bossPocketDamage);
             const int armor = (std::max)(0,boss->GetBossState().armor-endBoss->bossState.armor);
             const bool startedBreak = !boss->GetBossState().IsBroken() && endBoss->bossState.IsBroken();
-            const bool kill = prediction.bossEncounterCleared;
+            const bool kill = prediction.bossCoreDefeated;
             const float opportunity = !endPlayer->pocketed && !endPlayer->defeated ?
                 Opportunity(endPlayer->physics.position,endBoss->physics.position,remainingNeutrals) : 0;
             const float hpLoss = static_cast<float>((std::max)(0,player->GetHP()-endPlayer->hp));
-            int minionAttack = 0;
-            for (const auto& ball : prediction.balls)
-                if (ball.bossMinion && ball.active && !ball.defeated && !ball.pocketed)
-                    minionAttack += ball.plannedAttackDamage;
-            const float incoming = static_cast<float>(BossEncounterRules::IncomingDamage(
-                endBoss->bossTurn,endBoss->bossState,!kill,minionAttack,prediction.playerShieldRemaining,
-                endBoss->plannedAttackDamage>0));
+            const float incoming = static_cast<float>(prediction.expectedEnemyTurnDamage);
             const float urgency = player->GetHP() <= 10 ? 3.0f : 1.0f;
             const float followup = static_cast<float>((std::max)(0,prediction.shot.playerEnemyContacts-1));
             json metrics = {{"direct_damage",direct},{"fixed_damage",prediction.bossFixedDamage},
@@ -203,6 +197,9 @@ json BossShotPlanner::Evaluate(Game& game)
 				{"charged_cushions",CushionChargeRules::PendingNextShotCount(prediction.cushionCharges)},
                 {"anchor_stopped",prediction.shot.anchorStopped},{"boss_killed",kill},
                 {"encounter_cleared",prediction.bossEncounterCleared},
+                {"remaining_ordinary_enemies",prediction.bossRemainingOrdinaryEnemies},
+                {"pending_phases",prediction.bossPendingPhases},
+                {"enemy_turn_damage_scope","current_board_actions_after_minion_retirement_excludes_future_phase_spawns"},
                 {"recovery_strong_attack_announced",prediction.bossRecoveryStrongAttackAnnounced},
                 {"advance_supply_attempted_if_turn_continues",prediction.bossAdvanceSupplyAttemptedIfTurnContinues},
                 {"advance_supply_requested_if_turn_continues",prediction.bossAdvanceSupplyRequestedIfTurnContinues},
@@ -214,7 +211,7 @@ json BossShotPlanner::Evaluate(Game& game)
                 {"start_break",startedBreak ? 6.0f : 0.0f},{"kill",kill ? 100.0f : 0.0f},
                 {"setup",(opportunity-initialOpportunity)*5.0f+opportunity},
                 {"safety",-(hpLoss*4.0f+incoming)*urgency},
-                {"fatal",endPlayer->defeated || (!kill && endPlayer->hp <= incoming) ? -1000.0f : 0.0f},
+                {"fatal",endPlayer->defeated || (!prediction.bossEncounterCleared && endPlayer->hp <= incoming) ? -1000.0f : 0.0f},
                 {"wasted_break",boss->GetBossState().IsBroken() && damage==0 ? -6.0f : 0.0f},
                 {"pierce",status.abilities.pierce && direct>0 ? followup*0.25f : 0.0f},
                 {"heavy_push",offer->definitionId=="player_heavy" ? prediction.breakBallHits*0.3f : 0.0f},

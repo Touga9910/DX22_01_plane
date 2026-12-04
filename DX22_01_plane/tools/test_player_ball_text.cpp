@@ -105,6 +105,17 @@ int main()
 		{
 			const PlayerBallData ball = AtLevel(definition, level);
 			ExpectSentenceBreaks(PlayerBallText::GetShortDescription(ball));
+			if (ball.definitionId == "player_minion_finisher")
+			{
+				const auto card = PlayerBallText::GetCardDescription(ball);
+				assert(card.find(PlayerBallText::Utf8(u8"痕＋蓄積1/4/7：1/2/3体")) != std::string::npos);
+				assert(card.find(PlayerBallText::Utf8(u8"15消費＋痕3：左右分岐5体")) != std::string::npos);
+				assert(card.find(PlayerBallText::Utf8(u8"自球も貫通して再生成")) != std::string::npos);
+				assert(PlayerBallText::GetShortDescription(ball).find(
+					PlayerBallText::Utf8(u8"有効分だけ消費（最大15）")) != std::string::npos);
+			}
+			else
+				assert(PlayerBallText::GetCardDescription(ball) == PlayerBallText::GetShortDescription(ball));
 			const auto changes = BallUpgradePresentationData::GetChanges(ball);
 			assert(changes.empty() == !ball.CanUpgrade());
 			for (const auto& change : changes)

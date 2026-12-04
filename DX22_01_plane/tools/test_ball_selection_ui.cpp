@@ -279,6 +279,35 @@ int main()
         assert(AxisFinisherPresentation::Tier(event)==3);
         event.amount=event.consumed=event.affectedCount=event.appliedDamage=0;
         assert(AxisFinisherPresentation::Tier(event)==0);
+        // Exercise the exact production claim/caption pipeline: real launches
+        // arrive after ShotFired resets the shared gate and before other hits.
+        for (int launches : {1,2,3,5})
+        {
+            bool presentedThisShot=false;
+            event.action=AxisAbilityAction::PierceMinionLaunched;
+            event.finisher=true; event.amount=1; event.affectedCount=launches;
+            event.consumed=launches==5 ? 15 : 1+(launches-1)*3;
+            for (int shot=0;shot<2;++shot)
+            {
+                presentedThisShot=false; // Production OnShotFired reset.
+                int captions=0;
+                for (int index=0;index<launches;++index)
+                {
+                    event.tier=index+1;
+                    const bool first=AxisFinisherPresentation::ClaimFirstFinisher(event,presentedThisShot);
+                    captions+=AxisFinisherPresentation::ShowCaption(event,first) ? 1 : 0;
+                }
+                assert(captions==1);
+                event.action=AxisAbilityAction::AnchorRecovered;
+                assert(AxisFinisherPresentation::ShowCaption(event,false));
+                event.action=AxisAbilityAction::AnchorFinisherArea;
+                assert(AxisFinisherPresentation::ShowCaption(event,false));
+                event.action=AxisAbilityAction::PierceFinisherHit;
+                assert(AxisFinisherPresentation::ShowCaption(event,false));
+                event.action=AxisAbilityAction::PierceMinionLaunched;
+            }
+        }
+        std::cout<<"Minion captions: launch batches 1/2/3/5 -> one, next-shot reset and other ability captions passed.\n";
         std::cout<<"Readiness: partial/full heavy, effective launches 0/1/2/3/5, reflection 5/6, enemy marks 3/4/5 and finisher tiers passed.\n";
     }
 

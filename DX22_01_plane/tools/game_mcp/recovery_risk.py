@@ -10,6 +10,38 @@ def reference():
     return json.loads(Path(__file__).with_name("recovery_risk_reference.json").read_text(encoding="utf-8"))
 
 
+def calibration_context(state):
+    """Describe applicability, without inventing a difficulty correction."""
+    data = reference()
+    population = data.get('calibration_population', {})
+    meta = state.get('meta_progression', {})
+    control = state.get('mcp_control', {})
+    current = {
+        'ascension': meta.get('active_ascension'),
+        'difficulty_profile': state.get('baseline_difficulty', {}).get('profile'),
+        'combat_mode': state.get('run_combat_mode', state.get('applied_combat_mode', state.get('combat_mode'))),
+        'phase_progression_mode': state.get('phase_progression_mode'),
+        'balance_version': state.get('balance_version'),
+        'controller_type': state.get('controller_type'),
+        'player_level': control.get('player_level'),
+        'validation_variant': state.get('balance_validation', {}).get('variant_id'),
+    }
+    mismatches = [{'field': key, 'reference': population[key], 'current': value}
+                  for key, value in current.items() if key in population
+                  and value is not None and value != population[key]]
+    unknown = [key for key, value in current.items() if value is None]
+    seed = state.get('balance_validation', {}).get('run_seed')
+    return {
+        'source': data.get('source'), 'population': population, 'current_context': current,
+        'applicability': 'mismatch' if mismatches else 'unverified' if unknown else 'context_matches_only',
+        'mismatches': mismatches, 'unknown_current_fields': unknown,
+        'seed_seen_in_reference': seed in population.get('seeds', []) if seed is not None else None,
+        'uncertainty': data.get('calibration_note', 'Reference applicability is not verified'),
+        'probability_calibrated_for_current_context': False,
+        'numeric_adjustment_applied': False,
+    }
+
+
 def battles_until_recovery(state):
     run_map = state.get("run_map", {})
     nodes = {n["node_id"]: n for n in run_map.get("nodes", [])}
@@ -88,7 +120,8 @@ def recovery_reserve(state):
             "mean_loss": stats["mean"], "battles_until_recovery": count,
             "required_hp": round(min(max_hp * .9, reserve), 3),
             "uncapped_required_hp": round(reserve, 3), "future_fights": fights,
-            "source": "pooled_previous_campaign", "estimate_only": True}
+            "source": "pooled_previous_campaign", "estimate_only": True,
+            "calibration": calibration_context(state)}
 
 
 def loss_reference(progress, kind="battle"):
@@ -138,4 +171,4 @@ def project_path_health(state, path, first_rest_action=None):
     return {"expected_loss": round(loss, 3), "exit_hp": round(hp, 3),
             "minimum_tail_hp": round(minimum, 3), "reserve_shortfall": round(shortfall, 3),
             "risk_cost": round(loss + shortfall * 4 + (150 if minimum <= 0 else 0), 3),
-            "steps": steps, "estimate_only": True}
+            "steps": steps, "estimate_only": True, 'calibration': calibration_context(state)}

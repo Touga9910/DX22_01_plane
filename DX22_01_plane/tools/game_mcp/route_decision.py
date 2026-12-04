@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import math
 from typing import Any
-from recovery_risk import recovery_reserve, project_path_health
+from recovery_risk import recovery_reserve, project_path_health, calibration_context
 
 from build_decision import (
     build_progress_snapshot,
     evaluate_shop_ball_removal,
     evaluate_upgrade_choices,
     role_composition_snapshot,
+    upgrade_effect_snapshot,
 )
 
 
@@ -56,32 +57,7 @@ def _upgrade_effect_benefit(
         ),
         {},
     )
-    current = _as_dict(ball.get("status"))
-    upgraded = _as_dict(ball.get("next_upgrade"))
-    attack_gain = max(
-        0.0,
-        float(upgraded.get("attack", current.get("attack", 0)))
-        - float(current.get("attack", 0)),
-    )
-    improved_fields: list[str] = []
-    for key, next_value in upgraded.items():
-        current_value = current.get(key)
-        if isinstance(next_value, bool):
-            if next_value and not bool(current_value):
-                improved_fields.append(key)
-        elif (
-            isinstance(next_value, (int, float))
-            and not isinstance(next_value, bool)
-            and isinstance(current_value, (int, float))
-            and float(next_value) > float(current_value)
-            and key != "attack"
-        ):
-            improved_fields.append(key)
-    return {
-        "attack_gain": round(attack_gain, 3),
-        "improved_fields": improved_fields,
-        "effect_value": round(attack_gain * 12.0 + len(improved_fields) * 2.5, 3),
-    }
+    return upgrade_effect_snapshot(ball)
 
 
 def _reachable_paths(
@@ -178,6 +154,7 @@ def evaluate_rest_site_action(
             "reason": "no_rest_benefit",
             "recovery_value": 0.0,
             "free_upgrade_value": 0.0,
+            "calibration": calibration_context(state),
         }
     choose_heal = recovery_amount > 0 and (
         hp_ratio <= danger_ratio or reserve_shortfall or recovery_value >= upgrade_value
@@ -203,6 +180,7 @@ def evaluate_rest_site_action(
         "free_upgrade_value": round(upgrade_value, 3),
         "upgrade_candidate": upgrade,
         "upgrade_effect": upgrade_effect,
+        "calibration": calibration_context(state),
     }
 
 
@@ -255,8 +233,9 @@ def evaluate_route_options(
     rest_decision = evaluate_rest_site_action(state, profiles, profile_id)
     role_counts = _as_dict(roles.get("counts"))
     deficits = {
-        "Generator": int(role_counts.get("Generator", 0)) == 0,
-        "Finisher": int(role_counts.get("Finisher", 0)) == 0,
+        "Generator": "Generator" in progress["functional_missing_roles"] or progress["setup_generator_needed"],
+        "Finisher": ("Consumer" in progress["functional_missing_roles"]
+                     or bool(progress["missing_resource_finishers"])),
         "Support": int(role_counts.get("Support", 0)) == 0,
     }
     if profile_id == "standard":
@@ -422,6 +401,7 @@ def evaluate_route_options(
         "money": money,
         "build_progress": progress,
         "role_composition": roles,
+        "calibration": calibration_context(state),
         "deck_compression": removal,
         "weights": weights,
         "lookahead_horizon": max(1, min(3, horizon)),

@@ -1,5 +1,6 @@
 #include "GameMcpStateSerialization.h"
 #include "GameMcpJson.h"
+#include "GameMcpAudioDiagnostics.h"
 #include "Game.h"
 #include "GameMcpState.h"
 #include "json/json.hpp"
@@ -297,14 +298,6 @@ void AppendPerformanceDiagnostics(Game& game, nlohmann::json& state)
 	};
 	const AudioFeedbackDiagnostics& audio =
 		game.GetAudioFeedbackDiagnostics();
-	const auto audioCategory = [&](CombatSeCategory category)
-	{
-		const std::size_t index = CombatAudioRules::Index(category);
-		return nlohmann::json{
-			{ "requests", audio.categoryRequests[index] },
-			{ "played", audio.categoryPlayed[index] },
-		};
-	};
 	state["audio_feedback"] = {
 		{ "device_initialized", audio.deviceInitialized },
 		{ "enabled", audio.enabled },
@@ -337,19 +330,7 @@ void AppendPerformanceDiagnostics(Game& game, nlohmann::json& state)
 			{ "10", { { "requests", audio.chainStageRequests[2] }, { "played", audio.chainStagePlayed[2] } } },
 			{ "15", { { "requests", audio.chainStageRequests[3] }, { "played", audio.chainStagePlayed[3] } } },
 		} },
-		{ "categories", {
-			{ "direct_impact", audioCategory(CombatSeCategory::DirectImpact) },
-			{ "enemy_impact", audioCategory(CombatSeCategory::EnemyImpact) },
-			{ "enemy_defeat", audioCategory(CombatSeCategory::EnemyDefeat) },
-			{ "chain_milestone", audioCategory(CombatSeCategory::ChainMilestone) },
-			{ "wall_impact", audioCategory(CombatSeCategory::WallImpact) },
-            { "player_hurt", audioCategory(CombatSeCategory::PlayerHurt) },
-            { "shield_block", audioCategory(CombatSeCategory::ShieldBlock) },
-			{ "heavy_finisher", audioCategory(CombatSeCategory::HeavyFinisher) },
-			{ "pierce_finisher", audioCategory(CombatSeCategory::PierceFinisher) },
-			{ "reflection_finisher", audioCategory(CombatSeCategory::ReflectionFinisher) },
-			{ "anchor_finisher", audioCategory(CombatSeCategory::AnchorFinisher) },
-		} },
+		{ "categories", GameMcpAudioDiagnostics::Categories(audio) },
 		{ "timing", {
 			{ "last_update_ms", audio.lastUpdateMilliseconds },
 			{ "average_update_ms", audio.updateCount > 0

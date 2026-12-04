@@ -1,0 +1,172 @@
+作成日：2026年12月02日
+最終更新日：2026年12月03日
+本実行は既存1202_通常条件バランス収集の意図と検証.txtに記録した5文を基準とし、以下を夜間実行前の条件とする。
+プレイヤーに見える変化：数値をこの収集で変えず、通常の配置・入手・強化・routeでビルドが成立して使える過程を確かめる根拠を得る。
+強める柱：選択・狙い・連鎖の差を、初期所持の差ではなく通常の取得と使用から検証する。
+取得前後・強化前後の狙い：5軸の合理的MCP方針が、どの進行度・実戦数・報酬回数で生成役/決着役を揃えて実発動するかを追う。
+危険：特殊初期デッキや配置注入、古い/新しいpolicyの混入、供給されなかった球と方策が見送った球の混同、未完ランの有効扱いを避ける。
+成功条件と確認方法：B20 exe/data/47managed/C++rule+AI/MCP py/jsonをSHA凍結し、各軸10有効seed1001..1010計50を目標に、通常13球・ascension0・DDA off・normal_play_1112・MCP intermediateで同じ条件を記録する。人間難度4とは混ぜない。
+
+初回実行方針
+5workerを並列起動し、まず12月3日01:00で内部deadlineによる協調停止。rootが新policyの安定と共通seed取得状況から早期切替を指示した場合はoutput直下stop_requestedを使う。目標を10/軸から減らさず、未完と不足はそのまま残す。
+Session(hidden)が対応する凍結Debug exeを使用。Release/hiddenの無効化やlegacy_rehideと混同しない。ゲームは各Sessionの所有Popen/タグ付きWM_QUITで終了し、通常保存ファイルはコピーしたプロフィール以外を読み込まず変更しない。
+22:29資源は空きRAM5.35GiB/CPU8%。過去旧方策の1run実測は約50～90分の幅があり、01:00までの50完走は見込まない。最初の有効ランで再評価し、同seed/buildの共通組を優先する。
+
+harnessの凍結元読取補正
+managed_source_root指定時はregistry、variant、全assets/data、起動時catalog確認も指定元から読む。policy_snapshot/assets/dataもコピーし、server.PROJECT_ROOTのenemy_data fallbackが欠損しないようにする。
+coordinatorのPython依存もB20のハッシュ一致コピーからimportし、現在のharness本体だけを明示ロードする。worker server/collectorはcampaign専用の旧policy_snapshotから起動する。全py/json SHAを起動・稼働中に確認し、worker argvをmetadataへ保存する。旧方策MODEL_VERSIONはbuild_tactics_v23_unverified_chain_inventory_only。
+凍結sourceとlive sourceのregistry/variant/非managed dataが異なるfixtureも含む関連75テストが合格（harness_frozen_source_tests.log）。新方策は別snapshot/新MODEL/起動時fingerprintを用い、baselineを変更しない。
+
+通常条件の注意
+normal_play_1112は通常stage pool、通常初期デッキ、通常入手・強化・routeを使う。adjusted_early/midはfalse、tactical_aiはtactics_v1、early/mid予算4/5。受理後はnativeの初期13球・layout_source・進行/戦闘/報酬回数・生成/決着の取得/提示/使用を原本から検証する。
+ordinary legacyのnormal_stage_poolsはarea_progress（休憩/ショップ等も含む）で進む点と、phase-test encounter補正を混同しない。通常13球の固定C++方策を5軸に見せかけない。
+
+【22:40開始後の照合】
+B20 beforeを01:00期限、各軸10有効（計50目標）、seed1001～1010で開始。5workerのnativeログで初期Guard6/Standard6/Heavy1、ascension0、debug_sandbox=false、DDA=false、通常配置・注入なしを確認した。各shotの実評価modelはbuild_tactics_v23_unverified_chain_inventory_only。元5保存ファイル、凍結バイナリ・407 C++・89 Python/JSON・57入力、worker policy89・fallback data20のSHAは全一致した。証跡：logs/day1202_overnight/b20_startup_integrity.json、b20_startup_native_conditions.json。
+
+【通常敵表と入手機会の読取】
+通常legacyはGameBattleTransition.cppのStatus.progressでnormal_stage_poolsを選び、PhaseTest専用の実戦順序補正とは異なる。通常でもphase_progression_mode=encounterが公開されるが、この表示だけで配置表が実戦数に追従すると解釈してはいけない。B20著作データはprogress1～2が2phase計6敵・基礎総HP18、3～4が6～7敵・HP23、5～9が10敵・HP36、10以降が12敵・HP44。HP固定進行/難度補正前の値である。pool名にsix/eightが入っていても総予定敵数は異なるため、実内訳[3,3]、[4,3]、[6,4]、[6,6]を併記する。証跡：b20_stagecurve_authored.json。
+22:47の途中観測ではstandard/heavyが第3戦normal_003、area_progress3/progress4、戦闘報酬提示2回であった。間のショップもareaを進めている。初回提示はPierceFinisher/CollisionBoost/Heavyで、Pierce方策はPFを購入、他方策はHeavy強化を選んだ。Bounce/Anchorの軸役はこの初回提示になく、HeavyもChainImpact未所持だった。これは未完ランの経過観測であり、クリア率・軸の強弱・体験の楽しさの結論に使わない。以後、提示→購入/強化→役割所持→実使用を区別して追う。元の途中ログは上書き分析せず、観測ファイルに読取時SHAを保存する。証跡：b20_observation_2247.json。
+22:55の追加経過：全5軸が第4戦midboss_002(area4/progress5)、16～20shots、HP50。standard/heavy第3戦後の新球3枠はすべてplayer_pierceであった。重複抽選の意図どおりの実例だが、当該画面では新球の選択肢が実質1種類になる。標準の当該途中rawをstage3_triplicate_offer_caseへ別途SHA凍結し、未完のため有効ラン扱いしない。BounceはCushionCharge+1所持、AnchorはStopShield+2/AnchorFinisher所持かつAnchor球未所持だがanchor生成イベントが記録されている。core_partsの名称だけで機能不成立と断定せず、実生成/消費/命中と個々の状態値を確認する。
+
+【比較条件の段階分離】
+A=凍結B20/旧v23、B=同B20/凍結P3(v25・strategy v3)、C=供給修正B23/同一P3。すべて通常初期13・normal_play_1112・ascension0・DDA off・intermediate・seed1001～1010・各軸10有効目標を保つ。Aは5軸1001が正常受理されたら既存stop_requestedで終了し、その先の未完1002は保存して除外する。Bはまず同5組、02:00頃にCへの配分を再判断し、Cは06:30収集停止・07:00までの整合確認を予定する。未達を目標縮小で覆わない。
+B23 Debug/managed51/all dataはbaseline_B23/manifest.jsonへ新規凍結した。exe SHA834cf02b32b18e4e2f544ee8767cef19b43ba30556142152c4011969349f2567、managed hash765e5ce29dcefaae7064052e5cb5deec0be3aa3fbf5bb61e9f9f32b599ff63a7。61入力・CPP/header407・元5save SHAを照合。B20からのCPP差分はPlayerDeck.cpp/h、GameClearRewardFlow.cpp、GameShopOperations.cppの4本で、共通の旧managed47は全一致、共通dataの差分は版registry/historyのみ。証跡game_input_diff_B20_B23.json。
+P3はpolicy_P3_resource_order/snapshot_manifest.json、91files、manifest SHA0819b4c20a516cda1485be68aea6603e127987fe5618d470809fef9c97a57ae4。harness_B20_P3_import_rootとharness_B23_P3_import_rootへSHA一致のまま配置し、各版のassets/data20を正しいPROJECT_ROOTで解決する。後続起動はrun_frozen_campaign.pyを使用し、game入力・Debug SHA・policy manifestの一致を実行前に強制する。
+
+【手動確認補助CLIの境界と検証】
+owned_normal_mcp.pyはroot専用の通常操作環境を作る。fresh私有folder以外を準備対象にせず、通常profile/settingsをコピーし、元run_saveはコピーしない。通常data/managedはsource byteを維持し、診断用prepareが変更するDDA等も元に戻す。凍結--policyは明示必須で、P3 server+visible Sessionはそれぞれこのhelperが開始したPopenだけを追跡する。シード/START/戦闘操作は自動送信せず、rootのstdin JSONの明示toolだけを実行しfull responseをsnapshotsに残す。元save SHAとtagged cleanupを最後に記録する。
+保全5回帰は成功。auto_balance_loop.enabledは外部Python loop設定でありゲームの自動プレイフラグと異なるため、private byteを保ったまま許容する回帰も確認した。balance_autoplay/validationが有効なら通常手動環境として拒否する。root初回は外部loopの誤判定でprepare停止（修正済み・未launch）、次回はsandbox内FastMCP port待受が開かず、所有game/serverをcleanupした。A収集はsandbox外で起動している。helper自身から検証ゲームを追加起動していない。
+
+【初回完走とAnchor診断】
+A/Anchor seed1001は23:18:29に正常受理、run_result.completed・最終ボス撃破・38shot/7実戦/最終HP43、run実測2224683ms。Finisherは7shot/7枠提示、選択0。代替はGuard3/Standard3/Anchor1。保存された6比較は全て実score劣後、ボス初shot1件は比較なし。提示時に既存の敵印は全7回0、AoE閾値5条件も0だった（2件はprediction_input stateの直接確認、5件は各戦闘でそれ以前の生成/伝播がなく敵初期0という明示的なコード推論）。独立Anchorは6shot提示・選択1、選択は最終ボス最終shotであり次のFinisher選択機会がなかった。これは正の印がある決着をv23が見落とした証拠とは区別し、準備役の選択/敵寿命/次shot機会をP3比較で追う。提示時の既存印だけの判定であり、同shot中の最低生成から再接触する小回収の可能性まで否定するものではない。詳細anchor_seed1001_activation_diagnostic.json。
+
+【12/3 私有セーブ継続helperの事前意図】
+目的はrootの通常手動検証を次のUI/SEビルドへ引き継ぎ、既存の実操作・保存状態をそのまま比較可能に保つこと。
+変更は新規私有folderのCLIと保全検証に限定し、ゲームの球・敵・資源・報酬規則と稼働中workerへは触れない。
+継続元はovernight task logs以下へresolveされるrun_save.jsonを明示指定した場合だけ受け付け、元PROJECT/savesからはコピーしない。
+原本のbyte/SHA、プロフィール・設定・方策を検証して、fresh/preparedのどちらも意図した入力を起動前にレビューできる形へ記録する。
+選択・狙い・連鎖の判断はrootの実操作へ残し、保存継続・decoder・実ok・元データ不変の限定回帰で道具側の誤りを防ぐ。
+
+【12/3 P4確定後の実行結果と継続条件】
+P3原本・私有手動P3を維持したまま、B/Cの自動比較はP4 policy_P4_equivalent_pair_cacheへ統一した。P4全91files manifest SHA4353ca74792952cde5f5aa9a8d4ee9f32e7596cb22e3cc4952d77eb5048778c4。候補/world/tick/順序/丸めを変えないworld内ペア定数cacheであり、親による545 strict/41 tests/独立review通過。局所性能は同process交互比較14.9767→13.8034秒の7.83%、初戦2.11%のみ採用し、別process比較の約46%は採用しない。ラン全体の所要時間や勝率へこの局所改善率を外挿しない。
+A/旧B20v23は7/50有効（S1/H1/P2/B1/A2）、seed1001全5軸completed。未完raw5本はapplication_exitで除外し、不足43組を維持。23:58:55に既存marker要求、各game tagged WM_QUIT exit0、00:02の所有PID/専用port読取で残存0、元5save SHA不変を確認。b20_before_cleanup_and_sources.json、b20_before_process_ports_closed.json。
+B/B20+P4は00:06:55開始、00:36:08の最初5軸1001受理で既存marker停止。5/50有効、未完1002 raw5本を除外、不足45組。S35shot/HP41、H39/42、P34/43、B40/44、A44/39。全Session tagged WM_QUIT exit0、所有PID/8930～34待受0、元5save SHA不変。b20_P4_cleanup_and_sources.json、b20_P4_process_ports_closed.json。比較の原本索引a_b_accepted_source_index.jsonへ各accepted ledger/native絶対path・SHA・終端状態を保存。
+C/B23+同一P4は00:40:45開始、凍結Debug834cf02b.../managed51/hash765e5ce.../全data/通常初期13/ascension0/DDAoff/intermediate/同seed1001～1010で5worker、06:30期限・各軸10有効計50目標。Cは最初の1組で止めず、可能な有効ランを目標まで進める。metadataとsource ledgerだけを受理の基準にし、途中snapshotを完走として混ぜない。root通常手動難度4/P3とは別条件である。
+B/C起動時にget_game_state(include_evaluation=false)でruntime identityを読取照合。server_creationのeager20 modulesは同一SHA5b9e...で、遅延importのlaunch_physicsを含まないためP3/P4をruntime SHA単独で識別できない。P4の根拠はeager20の照合に加え、凍結91file manifest/hash、worker argv、snapshot全91fileの起動時/周期hash一致を合わせる。b20_P4_loaded_policy_identity.json、b23_P4_loaded_policy_identity.jsonに範囲を明記。
+
+【私有セーブ継続helperの結果】
+--resume-private-saveをfresh prepare時だけ追加。HERE以下のtask logsへresolveされるrun_save.jsonを原本byte/SHAのままコピーし、元PROJECT/savesは禁止する。元user5saveとtask sourceのbefore/after一致、profile/settings、要求policy、fallback data、古いruntime/log履歴、意図外run_saveを検証する。既存collector.tool_resultでFastMCP二重resultをunwrapし、stdout okもnative decoded.ok=falseとtransport errorを反映する。同名request/responseは上書きしない。15限定回帰成功（owned_normal_mcp_resume_tests.log）、ui_audit読取も追加具体問題なし。ゲーム起動・操作はrootのみで、稼働中のrun3 bytecode/私有P3folder/自動workerには触れていない。修正前helperはhelper_resume_beforeへ保全した。
+
+【補完ログの解釈】
+B23 ball_offer_rollのcontinuation_offer_indexは、元抽選が自然に不足役を含む場合にも付く。原本roll前3枠は記録されていないため、この値を実際に置き換えた件数とは呼ばず、不足役の提示として計測する。独立setup/資源Finisherは役割所持の指標に留め、実資源消費・有効命中・空振り・派手な決着を分ける。
+
+【12/3 最終P6比較への切替】
+C/B23+P4もseed1001全5軸を01:11に受理した時点で既存stop_requestedを使用して停止した。5/50有効・不足45、途中1002の5本はapplication_exitで除外。S35shot/HP41、H39/41、P38/40、B39/43、A37/44。所有PID/8940～44待受0、全Sessionの所有cleanupと元5save SHA不変を確認。b23_P4_cleanup_and_sources.json、b23_P4_process_ports_closed.json。上の『Cは最初の1組で止めず』は当時の計画であり、この段階で更新した。
+切替理由は、基本Consumerの所持を資源Finisherの目標達成とみなす方策上の欠落であった。C/AnchorではOriginAnchor+StopShield所持後、AF提示時にも現金105/155がありながら任意/重複の減点と購入門で本命AFを見送った。球の未提示・価格不足・ゲーム実装の無効発動とは区別する。
+P5は購入/予算/削除の目標Finisher扱いを修正した候補として保全したが、route/need信号への不足Finisher伝播が残っていたため実行していない。最終P6はその伝播も含み、rootの98統合回帰・全差分独立読取で追加具体問題なしを受けた。snapshot_manifest SHA c986a73c20e36e78f7ead7a032b4be1ca548b495efab6815b4cb275f08af8e75、91files、strategyv4_profile_finisher_goals/modelv25。
+D/B23+P6を01:23:51から5workerで開始。凍結B23 Debug/managed51/全data、通常初期13、ascension0、DDAoff、intermediate、seed1001～1010、各軸10有効/計50の目標は維持し、06:30で協調停止する。Dには最初のseedで止めるobserverを用いない。P4→P6でlaunch_physics/axis_ability_rules/build_shot_evaluator/coupled_chain/shot_planner/ball_aim_guidanceのbyteは同一。条件と因果比較はovernight_cohort_plan.jsonへ固定した。
+D起動時の初期deck/難度/非sandbox/非DDA/版、全91fileとeager20 runtime identityを照合した。runtime SHA3ad81d60...は引き続き遅延import全体の証明ではなく、全manifest/hash/argv/周期照合を併用する。b23_P6_startup_native_conditions.json、b23_P6_loaded_policy_identity.json。
+01:41時点は全5軸seed1001の第5戦進行中で有効0。Heavyは第2報酬でChainImpact取得・強化し、第3戦s3に4資源を消費して専用決着(hit2/defeat2/applied5)が実発動した。Pierceは第2報酬Minion、Bounce/Anchorは第3報酬Ricochet/AFを取得。Minionの消費0/射出0は空選択として扱い、有効発動へ数えない。途中経過から勝率・強弱の結論を出さない。
+compare_accepted_cohorts.pyは受理ledgerのnormal_end、native終端completed/game_over、原本path/版/seed/初期13/asc0/DDAoffを照合し、取得・提示・選択・正の資源決着を分けて新規JSONへ書く読取分析である。旧A/B/CとDは同seed/buildの受理済み共通組のみを比較し、人間難度4の手動ログと混ぜない。
+
+【01:50 P6初回5組の受理済み比較】
+Dのseed1001は全5軸completedとなり、A/B/C/Dの共通5組が揃った。全20原本のpath/SHA/正常終端と、通常初期13・asc0・DDAoff・normal_play_1112をd_progress_observer/first_all_axes_seed1001.jsonに記録。DはS35shot/HP41、H38/43、P38/40、B39/43、A40/45で、実測20.7～25.5分。これは初回の観測値で、後続seedや全体所要時間の保証ではない。
+Dの資源決着球取得はH第2報酬/P第2/B第3/A第3。HはChainImpactを11shot提示中7選択し、正の資源決着1回。PはMinion10提示/2選択/射出0、BはRicochet9提示/1選択/発動0、AはAF9提示/2選択/AoE0だった。Aの印1消費による小回収1回はAoE決着へ含めない。Pの直接PierceFinisherは8shot使用・実finisher hit19イベントがあり、Minion未射出と貫通全体の機能を同一視しない。
+Bの使用時は反射資源2に対して必要6。Pの2回のMinion選択はいずれも発射前資源0であった。Pは第3戦最後のPFで9生成して同shotに敵を全滅させる例があり、次の消費shot機会がない場合もある。一方、正の資源がありMinion提示でも別球を選ぶ場面は残るため、すべてを単純な資源不足と断定しない。比較JSONに提示時のpool・敵残数・候補score/理由を保持した。
+上記JSONのtarget_ball_shot_countは『独立setupまたは目標資源Finisher』の選択数であり、基本Consumer（Boost/通常Bounce/StopShield等）を含む全軸球使用率ではない。全選択内訳selected_ballsを根拠に役割ごとに読む。5軸1seedのクリア/HP/速さから強弱や楽しさを判定しない。
+Dは最初の5組後も継続し、各軸10/50目標と06:30deadlineを維持する。読取observerは受理数の変化ごとにd_progress_observer/accepted_<時刻>.jsonを新規保存するだけで、worker方策・quota・停止marker・game操作には触れない。
+
+【資源・痕/印・準備選択の分離】
+rootの手動探索で痕の向きと残敵の不一致が見えたため、D受理原本だけをdiagnose_resource_opportunities.pyで読取集計する。保存されたcandidate予測と実際のnative結果は同一視せず、元JSONのSHA一致を実行時に要求する。元手動探索・進行中partialは含めない。
+D/Pierce1001はMinion候補の射出可能予測3場面がすべて命中予測0、1002でも2場面がすべて0で、いずれも選択されなかった。これは資源0とは異なる予測上の射線不一致であり、その予測が正しいこと自体をこの読取だけで保証するものではない。1001の独立setupは11提示/8選択、1002は15/3であり、常に生成球を避ける方策と一括りにはしない。setupの生成と戦闘終了が同shotだった場面は1001で2、1002で1。
+D/Bounce1001はsetup10提示/4選択、保存候補のpinball起動可能予測0。Anchor1001はsetup9提示/1選択、その1回は生成した同shotに戦闘終了し、AF候補の正の印消費予測2場面にも消費見込み5以上はなかった。B/Aそれぞれ2場面で、setupを見送った選択球の予測kill数がsetup候補より多い。これは観測可能な比較であり、即時撃破だけが見送り理由であったとは断定しない。
+証跡d_resource_opportunities_seed1001.json、d_resource_opportunities_first6.json。P7は後から凍結された手動検証用の別方策であり、稼働中D/P6へ差し替えない。
+
+【02:38 進行差と所要時間】
+Dは13/50有効（S1/H3/P3/B3/A3）。Standard1002は34→38shotと更新しており停止ではない。nativeの実戦1～6は全てnormalで、配置表に使うprogressは1/2/4/10/12/13、予定敵数6/6/6/12/12/12であった。第4戦から後半poolへ進む一方、戦闘報酬提示は入場前3回である。ショップ/休憩等で進行度が先に進む具体例として記録し、単純な1ラン所要の外れ値だけでAI性能不良とは判定しない。
+同seedの他4軸は中ボス経由で7戦完走しており、seed matchedでも経路判断が異なれば敵配置・敵予算・実戦数まで一致するわけではない。固定policyを保ち、品質低下による候補/world/tick削減は行わず、06:30までの実際の有効件数と不足を記録する。
+
+【03:40 完走見込みの再評価と手動ログの分離】
+Dは19/50（S3/H4/P4/B4/A4）。Sの1001/1002/1003実測は22.4/62.3/37.7分。1004は第4戦進行中であり、完走済み平均/中央値の単純外挿ではS10有効到達が7:50～8:10頃、06:30時点は7～8有効が中心となる見込みだった。他4軸は進行中1005が長い点を含め9～10有効、全体43～48程度を当時の粗い幅とする。これは完走の保証でも目標縮小でもなく、50目標・06:30協調停止と、最後の実数/不足の報告を優先する。
+rootの最新私有手動検証はAsc0・39shot/7battle/HP43で実完走したが、旧方策→P7とpresentation更新を含むresume/手動探索であり、D受理ledgerには入れない。前段の『人間難度4と区別』に加え、同じAsc0でも操作とpolicyが途中で変わるログはD固定P6との因果比較へ混ぜない。
+rootが次に直すB24は本体撃破時に残存敵を無視するC++予測の問題であり、Dは修正前のB23 Debug/P6コピーをそのまま保持する。Dを最新B24/P7全体の性能測定と呼ばない。
+
+【UI STARTとMCP開始のマップ長の読取照合】
+rootの新規UI STARTは通常15area＋BossPrep16＋Final17で、過去MCP本体戦のprogress15との条件差が疑われた。A/B/C/Dの各1001原本を確認すると、run_context.run_mapはすべてarea_count15/version5、通常ノードのarea表示1～15、boss_preparation16、final_boss17を含んでいた。一方、本体戦stage_context.area_progress/progressは15であり、これは通常ルート完了数/Status.progress上限である。
+RunProgressController.Reset→RunMap.GenerateはUI/MCP共通で、準備/本体ではareaProgressを増やさない。RunMap.h、RunProgressController.cpp、GameBalanceConfig.cpp、GameMcpRunCommands.cppの凍結B23とlive SHAも全一致し、今回の候補はマップ短縮差としては確認されなかった。証跡mcp_ui_map_length_audit.json。
+難度は別の確定差であり、human通常時だけselectedAscensionを採用し、MCP controllerは0へ設定する。新規UI STARTのAsc4/HP40とDのAsc0/HP50を同じ難度とは扱わない。手動ログは同じAsc0であっても途中policy変更と手動探索を含むためD受理ledgerへ混ぜない。
+
+【D20有効分の最終ボス戦】
+summarize_final_boss.pyでD受理20ランの本体enemy_boss_coreと他敵を分けた。各戦の本体HP60に対し、enemy_damage_eventsの本体damage合計が全20戦で60に一致。Pocket別イベントを再加算せず、source別のboss_pocket/boss_minion/player_enemy_collision等を保持する。選択球への帰属はそのshotログ窓内の間接物理・ミニオン作用を含み、球固有攻撃力・唯一の因果と呼ばない。装甲ポケットのHPdamage0と装甲減少も別記したが、すべての0damage装甲接触を数えられるわけではない。
+本体戦のHeavy+Guard使用shot数はS9/20、H22/32、P18/28、B15/26、A18/24。Heavy単独へすべて同じ打法とまでは言えず、標準はStandard10/20、本体damage119/180が同球選択shot窓内に記録された。一方、非重量軸でも共通初期球への依存が高い傾向は観測できる。
+20ボス戦の正の資源Finisherは0。資源消費を伴わない直接PierceFinisher hitは別に保持し、資源決着0を全軸能力0とは扱わない。本体合計1200damage中、boss_minion264・boss_pocket367、計631/1200=52.6%であった。HPの総量・使用球数だけで軸の強弱を調整せず、装甲/中立球押込/落下の狙いと、軸の準備→決着の実発動を分けて読む。証跡d_final_boss_first20.json。
+
+【04:02 Pierce1005の初ミニオン射出と計測定義】
+受理済みP1005の第9戦normal/progress14/s3で6資源を消費し2発を射出した。保存予測は2発・命中1見込み、実shot合計16damage/5kills（player_enemy_collision6、enemy_enemy_collision10）で、通常戦中の正の資源Finisherとして記録した。本体戦での発動ではない。
+旧B23のBalanceLoggerShotResults.cpp186のpierce_minion_fizzle_countは『activationAttempted && planned==0 ? 1 : 0』であり、飛んだミニオンの実際の空振り数ではない。したがってfizzle0を実命中2発の証拠にはせず、旧ログではミニオン個々の命中寄与を他の敵同士衝突から完全分離できない。この定義を資源/本体戦の分析JSONにも追記した。
+
+【04:09 Standard末尾2seed補完の事前意図】
+プレイヤーに見える変化：ゲーム数値を変えず、通常5軸比較の50目標に対するStandard末尾1009/1010の不足を別streamで補う根拠を得る。
+強める柱：選択・狙い・連鎖の比較を同じ入力と固定P6のまま増やし、途中から最新B24/P8を混ぜない。
+取得前後の狙い：初期13球・asc0・DDAoff・同じ通常配置/入手を維持し、末尾seedでも成長と実発動を追う。
+危険：主Dを変更すること、live shader/profile/data混入、追加負荷、同じaxis/seedの重複を別有効ランとして加算することを避ける。
+成功条件と確認方法：fresh私有folder、凍結B23 Debug/P6/51managed/all data、主D standard準備元のshader/cso/profile SHAを照合し、seed1009/1010だけを06:30期限で収集する。全体目標はunique50、tail内部目標2は補完部分のみ。主D側にも同組が届けば二重加算せず、両原本と同一/相違を保持する。
+bootstrapの任意presentation-source-rootだけを切り替え、既存稼働worker/source/metadataは触らない。render assetsは既存harness同様read-only junctionであり、完全な視覚asset凍結とは表現しない。
+
+【Standard末尾streamの起動と本体集計の注記】
+root追加GOにより04:14:32からb23_P6_standard_tail_1009_1010をport8960で開始。runner36636/game35056/server10476/collector18852、実子プロセスのPID/作成時刻もd_standard_tail_owned_processes_at_start.jsonへ保存。起動後Free2.34GiB/CPU48%。凍結B23/主D/tailの全61入力、shader/profile11file、P6全91hashとruntime eager20が一致した。native1009は初期13/HP50/asc0/DDAoff/B23を確認。d_standard_tail_startup_integrity.json、d_standard_tail_loaded_policy_identity.json。
+merge_d_standard_tail.pyは主Dとtailの正常終端ledgerだけを受け取り、same configuration_signature・同P6/all data・seed1009/1010/Standardを検証する。全体50組の索引へunique(axis,seed)でまとめ、重複時は成績に関係なく主Dを採用して両原本path/SHAと結果一致項目を保持する。主Dのtarget/worker/metadataは書き換えない。
+code_audit独立読取で補足されたAnchor1003の本体s3には、単体小回収1件（consumed1/direct_damage_bonus2/AoEfalse）がある。d_final_boss_first20.jsonの各shotへ保持しており、『強い資源Finisher0』は『全資源利用0』ではない。後続の本体summaryにも小回収を別欄として計上する。
+
+【Ricochet cost6と仮cost4の机上比較・現閾値維持】
+既存D/Bounce1001～1005の5受理rawをricochet_cost6_vs_hypothetical4_first5.jsonへ索引化した。発射前/停止後と壁・接触イベントに残った最大資源は順に9/3/4/6/1。Ricochet提示63shotの発射前分布は0が43、1が14、2が5、9が1で、4～5は0である。最大は記録されたサンプルの最大であり、未観測の連続ピークを仮定しない。
+既存cost6の軌道と選択を固定した場合、仮cost4で新しくゲートを通る保存候補（正の予測damageもある）は1shot、実接触で確認できるゲートも同じ1shotだった。1004本体戦s5で、ReflectionSetup+2の予約にRicochet+1の壁反射がつながり資源1→5、敵接触時のrequired6に1不足していた。ただし前shotまでに本体HP60は減少済み・enemy_defeatedも記録され、残敵処理での機会である。cost4なら元軌道上の接触ゲートは通るが、起動後のcue停止/軌道/再衝突/撃破や候補再選択の結果は未計算であり、新ランの発動回数として1回増えると断定しない。
+setup強化/使用は、1001 Cushion+2まで・+2使用1、1002 ReflectionSetup+0使用7、1003 Setup+1まで・+1使用1、1004 Setup+2まで・+2使用2、1005 Cushion+2までだが+2使用0（+0使用4/+1使用1）だった。1005の最大資源1は強化後性能そのものを測る事例ではない。
+『ready予測0』は保存されたPython候補の範囲である。1001本体戦s4には既に資源9とRicochet提示があったが、同shotはshared native boss_evaluation（boss_shared_ccd_v4_escorts）がChainImpactを選び、他offer候補比較が保存されていない。これを閾値不足へ分類しない。Pythonの軸別通常戦判断と、共通nativeボス評価/本体撃破後の通常評価を区別し、Heavy/Guard依存をゲーム側の数値だけで説明しない。
+rootはこの少数結果からcost6→4を広い改善とみなさず、現閾値を維持すると判断した。ゲーム/方策/閾値/data/稼働Dの入力は変更していない。
+
+【05:03 収集期限の延長可能性を読取確認】
+rootから06:00時点の残数によって06:45最終受理へ延長できるか確認依頼を受けた。現行主D/tailは起動時--deadlineを一度parseしたdatetimeをrunner内に保持し、約10秒間隔で比較する。外部metadataの再読込はなく、stop_requestedは早期停止専用で、一度停止判定するとラッチする。したがって既存processの条件へ手を入れず06:45へ変える標準経路はない。現在の06:30方針を維持し、06:00の進行で再報告する。新しい独立streamなら別deadlineを指定できるが、この確認の時点では追加していない。
+
+【05:15 tail最初の有効ラン】
+Standard1009は53shot/HP43・completed、実測60.49分で受理され、1010へ進んだ。最初の有効後も凍結/主D/tailの全61入力とshader/profile11file SHAは全一致。configuration_signature31dbd64d...も主Dと同一、retry/exclusion/timeoutログは0。05:16資源はFree2.23GiB/CPU53%/7game（収集6＋root1）。d_standard_tail_first_valid_integrity.json、d_standard_tail_first_valid_resources.json。
+主D33＋tail1=unique34/50（S7/H7/P7/B7/A6）、重複0。1009の長さを踏まえ、1010の完走を保証せず06:30境界と未完除外を維持する。06:00で残数/進行を再報告する。
+
+【Anchor1010補完の対象追加】
+root追加GOにより、同じ通常条件/凍結B23/P6を持つAnchor1010だけを別streamで先行する。目的・5文の基準はStandard末尾補完と同じで、プレイヤーの選択/狙い/連鎖の測定条件を変えず、最終unique50の不足を減らす。既存worker/metadata/sourceは変更しない。
+05:18 Free2.20GiB/CPU47%/7game、追加後は1.5GiB以上を条件とし、起動直前2.0GiB未満なら見送る。新AFだけの所有markerで停止でき、未完は保全して除外する。code_auditがfresh b23_P6_anchor_tail_1010/port8961を準備・起動し、こちらはmerge_d_all_streams.pyで3streamの同axis/seedを一度だけ集計する。旧2stream observerはその範囲の履歴として残し、最終合算は3stream索引を使う。
+
+【05:21 Anchor補完起動結果】
+code_auditがAnchor1010のfresh追加streamを開始。exec94309、runner24688/game16080/server6196（実listener2580）/collector2440、port8961。起動後Free1.927GiB、続く読取1.830GiBで条件1.5GiB以上を維持。native13枚/HP50/asc0/1010/DDAoff/B23とP6全91・全61inputs・profile/shaderが一致、実configuration_signature31dbd64d...も主Dと一致した。anchor_tail_1010_started_proof.json。
+既存D/STailに操作せず、新AF1正常受理または06:30までをSession所有範囲で監視する。主33＋Std補完1＋AF補完0=unique34/50時点の3stream索引はd_all_streams_20261203_0523.json。旧2stream observerの表示数だけを最終数とせず、merge_d_all_streams.pyを正規の合算へ用いる。
+
+【05:43 AF補完の安全停止・未完除外】
+05:43:54にfree1.4697189GiBとなったため、承認済み<1.5GiB条件により専用watchがAF自身のstop_requestedだけを作成した。主runner/watchともexit0で終了、game16080はSessionのタグ付きWM_QUIT exit0・errors/trace_errors0。05:46のCIM/8961読取でowned runner24688/game16080/server6196/実listener2580/collector2440の残存0、port待受0を確認した。anchor_tail_safe_stop_processes.json。
+原本run_20261203_052146_327.jsonは4戦clear/HP50のapplication_exit、SHA68b18426e0104c87cdcec3ce6c3b2cb63bce3b019eb7c65e461f9433ed6f2a66。有効0で保全し、ゲーム内の敗北や完走として扱わない。元D/STailへの操作はなく、freeは2.26GiBへ回復した。
+RAM節約のため旧raw全読込observer2本だけを所有確認の上で終了し、3stream accepted ledgerのみを読む軽量watchへ切り替えた。retired_heavy_readonly_observers.json、軽量watch session36998。旧監視のexit1はこの意図した終了であり収集workerの失敗ではない。最終raw/input/SHA検証はcleanup後に行う。
+
+【06:00 残数とhardcut維持】
+06:00:35の受理ledgerは主D35＋STail1＋AF補完0=unique36/50、不足14（S7/H7/P8/B7/A7）。5軸共通seedは1001～1006の6組。d_six_am_status.jsonへ不足14組と各進行を保存した。
+実行中はS1007 area13/45.9分、H1008 area10/57.6分、P1009 area1/2.8分、B1008 area10/50.9分、A1008 area4/11.5分、STail1010 area13/45.3分。全retry0/errorなし、Free2.61GiB/CPU45%。06:30は40前後（38～43程度）の見込みで、残14すべてを完走させる予算は厳しい。rootの確認どおりhardcutを維持し、品質/元条件を変えず正常受理だけを保存する。P8/P9/Asc4の実機replayはDへ含めない。
+
+【06:05 Standard補完2組の正常終了】
+Standard1009/1010は両方completedで受理された。1009は53shot/HP43・60.49分、1010は49shot/HP47・49.80分、同じconfiguration_signature31dbd64d...を保持する。補完streamはtarget2達成・未完raw0、Sessionの所有タグ付きWM_QUIT exit0/errors0/trace_errors0で閉じた。
+standard_tail_final_source_receipt.jsonで全61入力の終了後SHA一致を確認し、standard_tail_final_processes.jsonでrunner36636/game35056/server10476/collector18852/実子6080/30728とport8960の残存0を確認した。全体目標はunique50のままで、ローカルtarget2達成を50完了とは呼ばない。
+06:12時点の合算は主D37＋Standard補完2＋Anchor補完0=39/50（S9/H8/P8/B7/A7）、不足11。5軸共通seedは1001～1007の7組。原本と条件の最終監査は主Dの06:30 cleanup後に行う。
+
+【06:30 hardcut・最終受理と不足】
+主Dは元の06:30期限に到達して停止し、runner exit0、5ゲームすべてSession所有タグ付きWM_QUIT exit0/errors0/trace_errors0で終了した。主38＋Standard補完2＋Anchor補完0＝unique40/50、不足10。軸別はStandard9/Heavy8/Pierce8/Bounce8/Anchor7、いずれも各10目標は維持して未達を残した。
+acceptedは正常終端の意味であり自動的に勝利へ置き換えない。今回の受理40件はterminalを再確認してcompleted40/game_over0だった。主の未受理raw5件（S1008/H1009/P1009/B1009/A1008）とAF補完1件（A1010）はすべてapplication_exitで除外した。6件を敗北にも完走にも数えず、全path/SHAを保全した。残る未着手不足はA1009/B1010/H1010/P1010の4組である。主のlocal不足12組から補完S1009/1010をuniqueで埋め、最終不足10組とした。
+5軸共通seedは1001～1007の7セット（35組）、他5件は追加の有効観測として保持する。A/B/C/Dの4条件共通はseed1001の5組だけであり、Dの追加35件を4条件の共通比較数へ加えない。A7/50、B5/50、C5/50、D40/50の各目標不足を残し、同seed/buildでも経路や取得が分かれた後の盤面まで一致するとは扱わない。
+
+【最終原本・入力・保存・所有終了の照合】
+final_comparison_A_B_C_D.jsonは4条件の受理原本path/SHAと比較内容、final_unique_source_index.jsonは薄い受理索引、final_collection_summary.jsonはclear/敗北/未完/未着手と大技の最終内訳である。final_collection_source_integrity.jsonは全3streamの受理40・除外6原本、凍結B23全61入力/407CPP/DebugEXE+DLL、P6全91と各runtimeコピー、fallback data、補完shader/profileを再照合し、全一致だった。元ユーザー5saveのSHAも凍結時と全一致した。
+final_owned_process_ports_closed.jsonは、終了前に記録した所有PID27件と補完所有PID、専用port8950～8954/8960/8961をCIM/TCPで読取確認し、残存process0/listener0を記録する。rootの別私有ゲーム/8920や不明なprocessへ終了操作を送っていない。render assetsは既存read-only junctionの範囲を保持し、視覚asset全体を完全凍結したとは呼ばない。
+
+【全40受理への大技・準備・ボス集計更新】
+既存diagnose_resource_opportunities.py / summarize_final_boss.pyを最終40索引へ読み取り実行し、final_resource_opportunities_D40.json / final_boss_D40.jsonへ保存した。特殊4軸の31ランすべてで目標資源Finisherを取得（Heavy8/Pierce8/Bounce8/Anchor7）、初取得は各軸とも中央値で第2戦後だった。一方、正の目標大技はHeavy3回/Pierce1回/Bounce0/AnchorのAoE0である。取得したこと、選択したこと、有効な資源発動が成立したことを分ける。Minionの正の射出は各発の実命中保証ではない。
+Pierceの保存予測では射出可能18shot中、命中見込み0が11shotで、11件とも選ばれていない。独立setup45選択中23回は生成した同shotで戦闘が終わった。資源を用意しても残敵と痕の射線・次shot機会が合わない問題を、単純な資源不足から区別する。Anchorは独立setup14選択/99提示、印消費の正の保存見込み3shot、5以上消費見込み0で、実AoEは0だった。即時killの多い別候補を選んだ事実と、setupの拒否理由を唯一の因果とする解釈は分ける。
+Bounceの『ready予測0』は先の5seed時点の範囲であり、最終8seedでは保存予測に1shotある。1007の本体戦s5、資源9でRicochetの起動予測1/消費6/damage4/kill0/score6.02に対し、Cushionのdamage5/kill1/score8.7625が選択され、実5damage/1killで終了した。したがって全未使用を閾値不足へ分類せず、比較候補が保存されないnative boss選択は引き続き不明として保持する。cost6維持の判断は変えない。
+全40本体戦でenemy_boss_coreのdamage合計が入場HP60に各々一致した。資源を伴う強いFinisherは本体戦40で0、Anchor単体小回収2件（合計消費2/直接bonus4）は別欄へ計上した。選択球ごとのbodydamageは間接物理・ミニオン作用を含むshot窓内の帰属であり、球固有威力とは呼ばない。
+この最終収集はB23/P6/asc0の固定controller・観測条件であり、rootの後続B24/P9/P10・Asc4/私有手動再生を混ぜない。通常戦の軸別Python判断とshared native boss evaluatorを区別し、この少数固定方策の成績だけでゲーム数値の強弱や楽しさを決めない。

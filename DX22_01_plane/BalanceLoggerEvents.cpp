@@ -195,7 +195,7 @@ void BalanceLogger::RecordPierceAttack(
 	const int safeCalculatedDamage = (std::max)(0, calculatedDamage);
 	const int safeAppliedDamage = (std::max)(0, appliedHpDamage);
 	const char* contactSource = !m_HasCurrentDamageCollision
-		? "unknown"
+		? "ability_or_unclassified_damage"
 		: (m_CurrentDamageCollisionType == BalanceCollisionType::PlayerEnemy
 			? "player_enemy_collision"
 			: "enemy_enemy_collision");
@@ -282,22 +282,35 @@ void BalanceLogger::RecordEnemyDamage(
 	const std::string& enemyId,
 	int damage)
 {
-	if (!m_ShotActive || !m_HasCurrentDamageCollision)
+	if (!m_ShotActive)
 	{
 		return;
 	}
 
 	const int safeDamage = (std::max)(0, damage);
-	const char* source = "player_enemy_collision";
-	if (m_CurrentDamageCollisionType ==
+	const char* source = "ability_or_unclassified_damage";
+	const char* bucket = "other_enemy_damage";
+	if (!m_HasCurrentDamageCollision)
+	{
+		// EnemyBall reports the applied HP difference before attack-specific
+		// telemetry. Keep it even when no player/enemy contact was classified.
+		m_PendingShot["unattributed_enemy_damage"] =
+			m_PendingShot.value("unattributed_enemy_damage", 0) + safeDamage;
+		m_PendingShot["other_enemy_damage"] =
+			m_PendingShot.value("other_enemy_damage", 0) + safeDamage;
+	}
+	else if (m_CurrentDamageCollisionType ==
 		BalanceCollisionType::PlayerEnemy)
 	{
+		source = "player_enemy_collision";
+		bucket = "player_enemy_damage";
 		m_PlayerEnemyDamageObserved = true;
 		m_PlayerEnemyDamage += safeDamage;
 	}
 	else
 	{
 		source = "enemy_enemy_collision";
+		bucket = "enemy_enemy_damage";
 		m_EnemyEnemyDamageObserved = true;
 		m_EnemyEnemyDamage += safeDamage;
 	}
@@ -305,6 +318,7 @@ void BalanceLogger::RecordEnemyDamage(
 	m_PendingShot["enemy_damage_events"].push_back(
 		{
 			{ "source", source },
+			{ "damage_bucket", bucket },
 			{ "enemy_id", enemyId },
 			{ "damage", safeDamage },
 		});
@@ -319,8 +333,13 @@ void BalanceLogger::RecordNonCollisionEnemyDamage(
     if (!m_ShotActive || damage <= 0) return;
     m_PendingShot["non_collision_enemy_damage"] =
         m_PendingShot.value("non_collision_enemy_damage", 0) + damage;
+    // Compatibility subtotal: this is already included in other, not a
+    // fourth bucket to add again when constructing the generic total.
+    m_PendingShot["other_enemy_damage"] =
+        m_PendingShot.value("other_enemy_damage", 0) + damage;
     m_PendingShot["enemy_damage_events"].push_back({
-        {"source", source}, {"enemy_id", enemyId}, {"damage", damage}});
+        {"source", source}, {"damage_bucket", "other_enemy_damage"},
+        {"enemy_id", enemyId}, {"damage", damage}});
 }
 
 /// <summary>

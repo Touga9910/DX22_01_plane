@@ -1,14 +1,17 @@
 ﻿#include "GroundRenderComponent.h"
 
 #include "BallRenderComponent.h"
+#include "BreakBall.h"
 #include "Camera.h"
 #include "EnemyBall.h"
 #include "GameObject.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
 #include "PlayerBall.h"
+#include "PierceMinion.h"
 #include "Renderer.h"
 #include "TableVisualMesh.h"
+#include "TableVisualPlacement.h"
 #include "TransformComponent.h"
 
 #include <algorithm>
@@ -118,7 +121,7 @@ void GroundRenderComponent::Draw()
 
     camera->SetCamera();
 
-    Matrix worldMatrix = transform->GetWorldMatrix();
+    Matrix worldMatrix = TableVisualPlacement::World(transform->GetWorldMatrix());
     Renderer::SetWorldMatrix(&worldMatrix);
 
     ID3D11DeviceContext* deviceContext = Renderer::GetDeviceContext();
@@ -177,22 +180,29 @@ bool FeltBallShadows::Upload(ID3D11DeviceContext* deviceContext)
         [this](const BallRenderComponent* render)
         {
             const GameObject* owner = render->GetGameObject();
-            if (!owner->IsActive() || !render->IsModelReady())
+            if (owner == nullptr || !owner->IsActive() || owner->IsDestroyRequested() ||
+                !render->IsEnabled() || !render->IsModelReady())
             {
                 return;
             }
 
             const auto* player = owner->GetComponent<PlayerBall>();
             const auto* enemy = owner->GetComponent<EnemyBall>();
+            const auto* breakBall = owner->GetComponent<BreakBall>();
+            const auto* minion = owner->GetComponent<PierceMinion>();
             const bool visible = player != nullptr
                 ? player->IsEnabled() && player->IsBallVisible()
-                : enemy != nullptr && enemy->IsEnabled() && enemy->IsBallVisible();
+                : enemy != nullptr ? enemy->IsEnabled() && enemy->IsBallVisible()
+                : breakBall != nullptr ? breakBall->IsEnabled() && breakBall->GetBall() != nullptr &&
+                    !breakBall->IsPocketed() && !breakBall->IsUsed()
+                : minion != nullptr && minion->IsEnabled() && minion->GetBall() != nullptr;
             if (!visible)
             {
                 return;
             }
 
             const TransformComponent* transform = render->GetTransform();
+            if (transform == nullptr) return;
             const Vector3 scale = transform->GetScale();
             const float modelRadius = render->GetModelBaseRadius() *
                 (std::max)({std::abs(scale.x), std::abs(scale.y), std::abs(scale.z)});
@@ -202,6 +212,8 @@ bool FeltBallShadows::Upload(ID3D11DeviceContext* deviceContext)
             }
 
             const Vector3 position = transform->GetPosition();
+            if (!std::isfinite(position.x) || !std::isfinite(position.y) ||
+                !std::isfinite(position.z) || position.y < -100.0f) return;
             const float shadowRadius = modelRadius * kShadowRadiusScale;
             m_ShadowData.emplace_back(
                 position.x, position.z, modelRadius,

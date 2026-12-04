@@ -1,6 +1,7 @@
 ﻿#include "Game.h"
 #include "PlayerDeck.h"
 #include "PlayerRunStatus.h"
+#include "GamePersistenceRuntime.h"
 #include "RunController.h"
 #include "json/json.hpp"
 
@@ -11,8 +12,17 @@
 /// </summary>
 void Game::RollShopBallOffers()
 {
-	m_RunController->ShopBallOffers() =
-		m_RunController->Deck().RollDistinctCatalogOfferIndices(kShopBallOfferSize);
+    const auto roll = m_RunController->Deck().RollBuildContinuationOffers(
+        kShopBallOfferSize, true);
+    m_RunController->ShopBallOffers() = roll.catalogIndices;
+    // Restoring a shop temporarily initializes it before restoring its saved stock/RNG.
+    // Those temporary offers were never shown and must not enter supply diagnostics.
+    if (m_PersistenceRuntime->IsRestoringRunSave()) return;
+    RecordBalanceEvent("ball_offer_roll", {
+        {"source", "shop"}, {"catalog_indices", roll.catalogIndices},
+        {"continuation_offer_index", roll.continuationOfferIndex},
+        {"axis", roll.axisId}, {"missing_role", roll.missingRole},
+    });
 }
 
 bool Game::BuyShopBallOffer(int offerIndex, int cost)

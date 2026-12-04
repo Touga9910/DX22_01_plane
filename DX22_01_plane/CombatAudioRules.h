@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CollisionPresentationRules.h"
+#include "ShotPowerRules.h"
 
 #include <algorithm>
 #include <array>
@@ -20,6 +21,8 @@ enum class CombatSeCategory
 	PierceFinisher,
 	ReflectionFinisher,
 	AnchorFinisher,
+	CueShot,
+	PocketDrop,
 	Count,
 };
 
@@ -71,6 +74,8 @@ public:
 		{ 0.08f, 0.80f, 0.64f, 0.86f, 1, 1, 1, 1, 120 },
 		{ 0.08f, 0.82f, 0.66f, 0.88f, 1, 1, 1, 1, 120 },
 		{ 0.08f, 0.84f, 0.68f, 0.90f, 1, 1, 1, 1, 120 },
+		{ 0.03f, 0.44f, 0.16f, 0.62f, 1.01f, 1.00f, 0.99f, 1, 55 },
+		{ 0.04f, 0.70f, 0.40f, 0.85f, 1.00f, 0.98f, 0.96f, 3, 85 },
 	}};
 
 	/// <summary>
@@ -110,6 +115,22 @@ public:
 			CollisionPresentationRules::MaximumPresentationSpeed;
 	}
 
+	// Shot velocity uses the actual 1..8 launch range, rather than the wider
+	// collision-speed range. Presentation alone changes; launch physics does not.
+	static float ShotStrengthRatio(float speed)
+	{
+		return std::clamp((SanitizeSpeed(speed) - ShotPowerRules::Minimum) /
+			(ShotPowerRules::Maximum - ShotPowerRules::Minimum), 0.0f, 1.0f);
+	}
+
+	static CollisionPresentationRules::Strength ShotStrength(float speed)
+	{
+		const float ratio = ShotStrengthRatio(speed);
+		if (ratio >= 0.75f) return CollisionPresentationRules::Strength::Strong;
+		if (ratio >= 0.25f) return CollisionPresentationRules::Strength::Medium;
+		return CollisionPresentationRules::Strength::Weak;
+	}
+
 	/// <summary>
 	/// 効果音の分類、衝突の強さと速度、連鎖の節目に応じて再生音量を求める。
 	/// </summary>
@@ -132,7 +153,8 @@ public:
 		default:
 			break;
 		}
-		const float speedScale = 0.88f + StrengthRatio(speed) * 0.24f;
+		const float speedScale = 0.88f + (category == CombatSeCategory::CueShot
+			? ShotStrengthRatio(speed) : StrengthRatio(speed)) * 0.24f;
 		const float milestoneScale = category == CombatSeCategory::ChainMilestone
 			? 0.86f + 0.14f * static_cast<float>(
 				CollisionPresentationRules::ChainTier(chainMilestone)) / 4.0f
@@ -201,6 +223,8 @@ public:
 		case CombatSeCategory::PierceFinisher: return "pierce_finisher";
 		case CombatSeCategory::ReflectionFinisher: return "reflection_finisher";
 		case CombatSeCategory::AnchorFinisher: return "anchor_finisher";
+		case CombatSeCategory::CueShot: return "cue_shot";
+		case CombatSeCategory::PocketDrop: return "pocket_drop";
 		default: return "unknown";
 		}
 	}

@@ -204,7 +204,8 @@ void Game::PublishGameEvent(const GameEvent& event)
 				m_PersistenceRuntime->Statistics().BeginShot(value.ballId);
 				if (m_AudioFeedback != nullptr)
 				{
-					m_AudioFeedback->OnShotFired(value);
+					m_AudioFeedback->OnShotFired(value,
+						m_BattleState->controller.GetShotRelicRules().launchPower);
 				}
 				if (m_GamePresentation != nullptr)
 				{
@@ -277,6 +278,10 @@ void Game::PublishGameEvent(const GameEvent& event)
 			}
 			else if constexpr (std::is_same_v<EventType, PocketFeedbackEvent>)
 			{
+				if (m_AudioFeedback != nullptr)
+				{
+					m_AudioFeedback->OnPocketFeedback(value);
+				}
 				if (!value.playerPocket && value.finisher)
 				{
 					m_PersistenceRuntime->Statistics().RecordEnemyDamage(value.damage);

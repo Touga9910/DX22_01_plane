@@ -5,6 +5,7 @@
 #include "PlayerBallData.h"
 #include "PlayerBallText.h"
 #include "GameTypes.h"
+#include "RelicSymbolPresentation.h"
 #include <algorithm>
 #include <string>
 #include <utility>
@@ -18,6 +19,7 @@ namespace
     constexpr const char* Heal = "休息の確認###lounge_heal";
     constexpr ImU32 Paper = IM_COL32(235, 222, 187, 255);
     constexpr ImU32 Brown = IM_COL32(61, 39, 25, 255);
+    constexpr ImU32 Insufficient = IM_COL32(100, 24, 20, 255);
 
     /// <summary>
     /// ラウンジの背景、見出し、説明、所持金を表示する。
@@ -224,7 +226,8 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
         const float x=146+i*468.0f;
         const bool stockedSlot = i < static_cast<int>(m.balls.size());
         const auto* ball = stockedSlot ? m.balls[i] : nullptr;
-        Plate(ui,x,265,440,200,!ball);
+        const bool ballAffordable = m.money >= m.ballPrice;
+        Plate(ui,x,265,440,200,!ball || !ballAffordable);
         if(ball)
         {
             BallCardPresentation::DrawBallIcon(*ball,ui.At(x+22,285),ui.Size(132,132));
@@ -232,7 +235,10 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
             ui.Text(name.c_str(),x+162,282,260,54,27,Brown);
             ui.Text(PlayerBallText::GetOfferRoles(ball->definitionId),x+162,340,260,22,20,Brown);
             ui.Text(PlayerBallText::GetOfferCondition(*ball).c_str(),x+162,364,260,20,20,Brown);
-            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+257,386),m.ballPrice,38*ui.scale,30*ui.scale,Brown);
+            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+257,386),m.ballPrice,38*ui.scale,30*ui.scale,
+                ballAffordable ? Brown : Insufficient, !ballAffordable);
+            if (!ballAffordable)
+                ui.Text("所持金不足",x+162,429,260,27,22,Insufficient);
             const int catalogIndex = CatalogIndex(ballCatalogIndices, i);
             ImGui::PushID(i);
             ImGui::PushID(catalogIndex);
@@ -255,14 +261,17 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
         else ui.Text("入荷なし",x+30,318,380,50,28,Brown);
         const auto* relic=i<static_cast<int>(m.relics.size())?m.relics[i]:nullptr;
         const bool owned=i<static_cast<int>(m.relicOwned.size())&&m.relicOwned[i];
-        Plate(ui,x,535,440,200,owned);
+        const bool relicAffordable = !relic || m.money >= relic->price;
+        Plate(ui,x,535,440,200,owned || !relicAffordable);
         if(relic)
         {
-            const std::string art="assets/UI/Lounge/service_relic_"+std::to_string(static_cast<int>(relic->type)%3)+".png";
-            IllustratedUi::Image(ImGui::GetWindowDrawList(),art.c_str(),ui.At(x+20,551),ui.At(x+158,718),IM_COL32_WHITE,true,owned);
+            RelicSymbolPresentation::Draw(ImGui::GetWindowDrawList(),relic->type,
+                ui.At(x+20,551),ui.Size(138,167),owned);
             ui.Text(relic->name,x+165,548,255,64,27,Brown);
-            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+257,657),relic->price,38*ui.scale,30*ui.scale,Brown,owned);
+            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+257,657),relic->price,38*ui.scale,30*ui.scale,
+                !owned && !relicAffordable ? Insufficient : Brown, owned || !relicAffordable);
             if(owned) ui.Text("所持済み",x+165,611,255,36,23,Brown);
+            else if (!relicAffordable) ui.Text("所持金不足",x+165,617,255,30,22,Insufficient);
         }
         else ui.Text("入荷なし",x+30,588,380,50,28,Brown);
         ImGui::PushID(10+i);

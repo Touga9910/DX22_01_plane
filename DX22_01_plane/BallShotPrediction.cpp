@@ -17,6 +17,8 @@
 #include "PlayerBallData.h"
 #include "Pocket.h"
 #include "BossPocketRules.h"
+#include "BattleFlowRules.h"
+#include "EnemyPhaseActionRules.h"
 #include "TableFrame.h"
 
 #include <bit>
@@ -33,6 +35,20 @@ using namespace BallShotPrediction;
 
 namespace
 {
+    std::pair<bool,int> PreviewEnemyAttack(EnemyActionType planned, bool phasePreview,
+        int timer, bool stunned, bool chargeEnabled, bool charging,
+        int attack, float plannedMultiplier, float chargeMultiplier)
+    {
+        const auto action = EnemyPhaseActionRules::Preview(
+            planned,phasePreview,timer,stunned,chargeEnabled,charging);
+        const bool attacks = !stunned && (action == EnemyActionType::NormalAttack ||
+            (action == EnemyActionType::ChargeAttack && charging));
+        const float multiplier = action == EnemyActionType::ChargeAttack && planned == EnemyActionType::Wait
+            ? chargeMultiplier : plannedMultiplier;
+        return {attacks,attacks ? (std::max)(0,static_cast<int>(std::lround(
+            attack * (std::max)(0.0f,multiplier)))) : 0};
+    }
+
     constexpr int MaxTicks = 1200;
     constexpr int MaxTotalSubsteps = 60000;
     constexpr std::size_t MaxPathPoints = 1000;
@@ -85,9 +101,11 @@ namespace
                 ball.bossState = enemy->GetBossState();
                 ball.bossTurn = enemy->BossTurn();
                 ball.bossMinion = enemy->IsBossMinion();
-                ball.plannedAttackDamage = enemy->CanParticipateInCombat() && !enemy->IsStunned() &&
-                    (enemy->GetPlannedAction()==EnemyActionType::NormalAttack || enemy->GetPlannedAction()==EnemyActionType::ChargeAttack)
-                    ? static_cast<int>(std::lround(enemy->GetAttack()*enemy->GetPlannedDamageMultiplier())) : 0;
+                const auto attack = PreviewEnemyAttack(enemy->GetPlannedAction(),input.previewPhaseActions,
+                    enemy->GetTurnsUntilAttack(),enemy->IsStunned(),enemy->CanUseCharge(),enemy->IsCharging(),
+                    enemy->GetAttack(),enemy->GetPlannedDamageMultiplier(),input.chargeDamageMultiplier);
+                ball.hasPlannedAttack = enemy->CanParticipateInCombat() && attack.first;
+                ball.plannedAttackDamage = ball.hasPlannedAttack ? attack.second : 0;
                 ball.enemyId = enemy->GetEnemyId();
                 ball.pocketed = enemy->IsPocketed();
                 ball.frontalMultiplier = enemy->GetFrontalDamageMultiplier();
@@ -974,7 +992,13 @@ namespace
     /// <summary>
     /// ボス本体とミニオンの状態から、予測内でボス戦が完了したかを判定する。
     /// </summary>
-    std::pair<bool,int> BossCompletion(const std::vector<Ball>& balls)
+    struct BossCompletionResult
+    {
+        bool coreDefeated = false, battleCleared = false, pendingPhases = false;
+        int retiring = 0, ordinaryRemaining = 0;
+    };
+
+    BossCompletionResult BossCompletion(const std::vector<Ball>& balls, const Input& input)
     {
         bool encounter = false, livingCore = false;
         for (const auto& ball : balls)
@@ -982,11 +1006,42 @@ namespace
             encounter = encounter || ball.physics.boss || ball.bossMinion;
             livingCore = livingCore || (ball.physics.boss && ball.active && !ball.defeated && !ball.pocketed);
         }
-        const bool cleared = BossEncounterRules::EncounterCleared(encounter,livingCore);
-        int retiring = 0;
+        BossCompletionResult result;
+        result.coreDefeated = BossEncounterRules::EncounterCleared(encounter,livingCore);
+        result.pendingPhases = input.phaseBattle && input.currentPhase < input.totalPhases;
         for (const auto& ball : balls)
-            if (ball.bossMinion && ball.active && (ball.defeated || cleared)) ++retiring;
-        return {cleared,retiring};
+        {
+            if (ball.bossMinion && ball.active && (ball.defeated || result.coreDefeated)) ++result.retiring;
+            if (!ball.enemyId.empty() && !ball.physics.boss && !ball.bossMinion &&
+                ball.active && !ball.defeated && !ball.pocketed && ball.hp > 0)
+                ++result.ordinaryRemaining;
+        }
+        result.battleCleared = result.coreDefeated && (!input.phaseBattle ||
+            BattleFlowRules::IsPhaseVictory(true,input.currentPhase,input.totalPhases,result.ordinaryRemaining));
+        return result;
+    }
+
+    int PostShotEnemyTurnDamage(const std::vector<Ball>& balls,
+        const BossCompletionResult& completion, int shield)
+    {
+        if (completion.battleCleared) return 0;
+        int damage = 0;
+        for (const auto& ball : balls)
+        {
+            if (ball.enemyId.empty() || !ball.active || ball.defeated || ball.pocketed ||
+                !ball.hasPlannedAttack || (ball.bossMinion && completion.coreDefeated)) continue;
+            int raw = ball.plannedAttackDamage;
+            if (ball.physics.boss)
+            {
+                auto turn = ball.bossTurn;
+                auto armor = ball.bossState;
+                BossEncounterRules::CompleteShot(turn,armor);
+                raw = BossEncounterRules::BossDamage(turn,armor);
+                if (raw <= 0) continue;
+            }
+            damage += (std::max)(1,raw);
+        }
+        return (std::max)(0,damage-(std::max)(0,shield));
     }
 
     /// <summary>
@@ -1218,9 +1273,13 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
 	result.heavyCollisionCount = result.heavyCollisions.stackCount;
     if (result.complete)
     {
-        const auto completion = BossCompletion(result.balls);
-        result.bossEncounterCleared = completion.first;
-        result.bossMinionsRetiredAfterShot = completion.second;
+        const auto completion = BossCompletion(result.balls,input);
+        result.bossCoreDefeated = completion.coreDefeated;
+        result.bossEncounterCleared = completion.battleCleared;
+        result.bossPendingPhases = completion.pendingPhases;
+        result.bossRemainingOrdinaryEnemies = completion.ordinaryRemaining;
+        result.bossMinionsRetiredAfterShot = completion.retiring;
+        result.expectedEnemyTurnDamage = PostShotEnemyTurnDamage(result.balls,completion,result.playerShieldRemaining);
         result.bossRecoveryStrongAttackAnnounced = BossRecoveryAnnouncement(result.balls);
         const auto supply = BossAdvanceSupply(result.balls);
         result.bossAdvanceSupplyAttemptedIfTurnContinues = supply.first;
@@ -1247,7 +1306,7 @@ std::uint64_t BallShotPrediction::WorldKey(const Input& input)
 		add(ball.anchorStacks);
         add(ball.bossState.armor); add(ball.bossState.shotsRemaining); add(ball.bossState.startedThisShot);
         add(ball.bossState.pocketResolvedThisShot);
-        add(ball.bossMinion); add(ball.plannedAttackDamage);
+        add(ball.bossMinion); add(ball.plannedAttackDamage); add(ball.hasPlannedAttack);
         add(static_cast<std::uint64_t>(ball.bossTurn.intent)); add(ball.bossTurn.turn); add(ball.bossTurn.interruptedThisShot);
         add(ball.bossTurn.advanceSummonConsumed); add(ball.bossTurn.summonCycle); add(ball.bossTurn.nextMinionSerial);
         vector(ball.physics.position); vector(ball.physics.velocity);
@@ -1285,6 +1344,8 @@ std::uint64_t BallShotPrediction::WorldKey(const Input& input)
         for (float multiplier : ball.collisionDamageMultipliers) scalar(multiplier);
     }
     for (bool owned : input.shot.relics) add(owned);
+    add(input.phaseBattle); add(input.previewPhaseActions);
+    add(input.currentPhase); add(input.totalPhases); scalar(input.chargeDamageMultiplier);
     for (unsigned char c : input.shot.ballId) add(c);
 	if (input.hasCurrentBall)
 		add(static_cast<std::uint64_t>(input.currentBallCategory));
@@ -1335,6 +1396,7 @@ void BallShotPrediction::WriteVerificationPrediction(const Input& input, const P
     const nlohmann::json data = {{"physics_model", BallPhysicsWorld::ModelName}, {"complete", result.complete},
         {"path_truncated", result.pathTruncated}, {"path_points", result.path.size()},
         {"boss_encounter_cleared",result.bossEncounterCleared},
+        {"boss_core_defeated",result.bossCoreDefeated},
         {"boss_recovery_strong_attack_announced",result.bossRecoveryStrongAttackAnnounced},
         {"boss_advance_supply_attempted_if_turn_continues",result.bossAdvanceSupplyAttemptedIfTurnContinues},
         {"boss_advance_supply_requested_if_turn_continues",result.bossAdvanceSupplyRequestedIfTurnContinues},
@@ -1376,14 +1438,15 @@ void BallShotPrediction::WriteVerificationActual(const Input& input)
     nlohmann::json balls = nlohmann::json::array();
     const auto captured = Capture(input);
     for (const auto& ball : captured) balls.push_back(BallJson(ball));
-    const auto completion = BossCompletion(captured);
+    const auto completion = BossCompletion(captured,input);
     const auto supply = BossAdvanceSupply(captured);
     const nlohmann::json data = {{"balls", balls},
-        {"boss_encounter_cleared",completion.first},
+        {"boss_encounter_cleared",completion.battleCleared},
+        {"boss_core_defeated",completion.coreDefeated},
         {"boss_recovery_strong_attack_announced",BossRecoveryAnnouncement(captured)},
         {"boss_advance_supply_attempted_if_turn_continues",supply.first},
         {"boss_advance_supply_requested_if_turn_continues",supply.second},
-        {"boss_minions_retired_after_shot",completion.second},
+        {"boss_minions_retired_after_shot",completion.retiring},
         {"cushions", CushionJson(input.cushionCharges)},
 		{"cushion_boost_consumed", input.cushionBoostConsumed},
 		{"heavy_stacks", input.heavyCollisions.stackCount},

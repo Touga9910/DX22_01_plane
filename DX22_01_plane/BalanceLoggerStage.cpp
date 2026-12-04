@@ -139,6 +139,8 @@ void BalanceLogger::EndStage(
 	int totalEnemyEnemyDamage = 0;
 	int totalPlayerDamageTaken = 0;
     int totalNonCollisionEnemyDamage = 0;
+	int totalOtherEnemyDamage = 0;
+	int totalUnattributedEnemyDamage = 0;
 	bool stageEnemyDamageKnown = true;
 	double totalShotScore = 0.0;
 
@@ -178,6 +180,8 @@ void BalanceLogger::EndStage(
 		totalShotScore +=
 			shot.value("shot_score", 0.0);
         totalNonCollisionEnemyDamage += shot.value("non_collision_enemy_damage", 0);
+		totalOtherEnemyDamage += shot.value("other_enemy_damage", 0);
+		totalUnattributedEnemyDamage += shot.value("unattributed_enemy_damage", 0);
 	}
 	for (const json& damageEvent : (*stage)["damage_events"])
 	{
@@ -208,6 +212,7 @@ void BalanceLogger::EndStage(
 		{ "player_max_hp", playerMaxHp },
 		{ "remaining_hp_ratio", RoundToTwoDecimals(hpRatio) },
 		{ "enemies_defeated", enemiesDefeatedTotal },
+		{ "measurement_schema_version", EnemyDamageMeasurementSchemaVersion },
 		{ "player_enemy_hit_count", totalPlayerEnemyHits },
 		{ "enemy_enemy_hit_count", totalEnemyEnemyHits },
 		{
@@ -225,11 +230,13 @@ void BalanceLogger::EndStage(
 		{
 			"total_enemy_damage",
 			stageEnemyDamageKnown
-				? json(totalPlayerEnemyDamage + totalEnemyEnemyDamage + totalNonCollisionEnemyDamage)
+				? json(totalPlayerEnemyDamage + totalEnemyEnemyDamage + totalOtherEnemyDamage)
 				: json(nullptr)
 		},
 		{ "player_damage_taken", totalPlayerDamageTaken },
         { "non_collision_enemy_damage", totalNonCollisionEnemyDamage },
+		{ "other_enemy_damage", totalOtherEnemyDamage },
+		{ "unattributed_enemy_damage", totalUnattributedEnemyDamage },
 		{ "no_hit_shot_count", noHitShotCount },
 		{
 			"no_hit_shot_rate",

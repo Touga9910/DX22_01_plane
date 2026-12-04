@@ -1,6 +1,7 @@
 import copy
 import io
 import json
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -90,8 +91,16 @@ class CampaignConditionTests(unittest.TestCase):
                 'balance_version.json': {'current_version': 'B0017', 'managed_files': []},
                 'balance_validation.json': {'variants': [{'id': 'fixed'}]},
                 'player_status.json': {'balls': []},
+                'nonmanaged_probe.json': {'source': 'frozen'},
             }.items():
                 (data / name).write_text(json.dumps(value), encoding='utf-8')
+            frozen = root / 'frozen'
+            shutil.copytree(data, frozen / 'assets/data')
+            (data / 'balance_version.json').write_text(json.dumps(
+                {'current_version': 'B9999', 'managed_files': []}), encoding='utf-8')
+            (data / 'balance_validation.json').write_text(json.dumps(
+                {'variants': [{'id': 'live-only'}]}), encoding='utf-8')
+            (data / 'nonmanaged_probe.json').write_text('{"source":"live"}', encoding='utf-8')
             exe = root / 'game.exe'
             exe.write_bytes(b'not executed')
             before = datetime.now(timezone.utc)
@@ -103,7 +112,8 @@ class CampaignConditionTests(unittest.TestCase):
                     return clock[0]
             args = parse_arguments(['--output', str(root/'output'), '--exe', str(exe),
                 '--version', 'B0017', '--policy-audit', '--comparison-build', 'standard',
-                '--valid-runs-per-build', '1', '--seed', '1001', '--deadline', deadline.isoformat()])
+                '--managed-source-root', str(frozen), '--valid-runs-per-build', '1',
+                '--seed', '1001', '--deadline', deadline.isoformat()])
             child = Mock(pid=1234)
             child.poll.return_value = None
             child.wait.return_value = 0
@@ -133,6 +143,9 @@ class CampaignConditionTests(unittest.TestCase):
             self.assertFalse(status['finished_campaign'])
             self.assertEqual(status['completed_runs_by_build'], {'standard': 0})
             self.assertEqual(status['incomplete_pairs_excluded'], [{'seed': 1001, 'build': 'standard'}])
+            self.assertEqual(json.loads((args.output/'isolated/standard/assets/data/nonmanaged_probe.json').read_text()),
+                             {'source': 'frozen'})
+            self.assertEqual(json.loads((args.output/'policy_snapshot/assets/data/balance_version.json').read_text())['current_version'], 'B0017')
 
     def test_final_record_validation_keeps_all_legacy_audits(self):
         record = {'validation_variant': 'fixed'}

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+from axis_ability_rules import effective_minion_consume, heavy_finisher_preview, minion_launches
 
 
 # 記載対象は現在のランタイム実装だけとし、未実装の旧仕様は含めない。
@@ -38,10 +39,10 @@ BALL_AIM_GUIDANCE: dict[str, dict[str, str]] = {
     "player_chain_impact": {
         "role": "重量スタック消費・範囲決着",
         "activation": "ショット最初の連鎖衝撃で重量スタックを最大5消費する。",
-        "effect": "消費1ごとに追加ダメージ1。接触点の近い敵最大2体へ範囲攻撃。重量カテゴリ共通で、敵の移動距離による重量生成も行う。",
-        "target_pattern": "能力半径内に価値の高い敵が1～2体いる中心敵。",
+        "effect": "消費1ごとに追加ダメージ1。有効消費量に応じて近くの敵へ範囲攻撃（5消費なら最大3体）。重量カテゴリ共通で、敵の移動距離による重量生成も行う。",
+        "target_pattern": "能力半径内に価値の高い敵が1～2体、重量5の有効消費時は最大3体いる中心敵。",
         "shot_path": "最初の直接命中を密集地点へ置く。",
-        "follow_up": "重量スタックが多いほど最初の発動に集中して使う。",
+        "follow_up": "重量カテゴリ共通の移動距離生成も行う。重量5の有効消費で最大3体へ広げる。有効な範囲命中は外向きに押し出し二次衝突へつなぐ。対象不在や全件実損害0なら資源は残る。",
         "avoid": "重量スタックがあるときの孤立敵への最初の接触。",
     },
     "player_collision_boost": {
@@ -92,7 +93,7 @@ BALL_AIM_GUIDANCE: dict[str, dict[str, str]] = {
     "player_minion_finisher": {
         "role": "貫通スタック有効消費・ミニオン決着",
         "activation": "ショット開始時、現在の射線記録とミニオン強化に有効な分だけ、最大15の貫通スタックを消費する。射線記録がなければ消費しない。",
-        "effect": "1/4/7スタックで1/2/3体を射線記録の本数まで発射。10～15の段階で各ミニオンを追加強化し、効果のない余剰は残す。発射後の自球も貫通し、異なる敵ごとにスタック1/2/3と射線記録を生成する。",
+        "effect": "1/4/7スタックで1/2/3体を射線記録の本数まで発射。10～15の段階で各ミニオンを追加強化し、効果のない余剰は残す。15消費・射線3本では最新痕から左右12度の小分岐2体を加え最大5体。分岐は攻撃1で敵を追尾しない。発射後の自球も貫通し、異なる敵ごとにスタック1/2/3と射線記録を生成する。",
         "target_pattern": "最大3本の有効な射線記録と高い貫通スタックがある盤面。",
         "shot_path": "射線記録からのミニオンと、自球の貫通列を別の敵に通す。",
         "follow_up": "自球の貫通で次のスタックと射線記録を再生成する。",
@@ -158,7 +159,7 @@ BALL_AIM_GUIDANCE: dict[str, dict[str, str]] = {
         "effect": "消費1ごとにプレイヤー錨数で2～4の追加ダメージ。+0/+1は5、+2は4以上消費で周囲へ直接ボーナスの半分の範囲ダメージ。最初の敵接触ではカテゴリ共通の敵錨1も付与する。",
         "target_pattern": "錨が多く、能力半径内に他の敵が密集した対象。",
         "shot_path": "別の錨付き敵に先に触れず、目的対象へ直接命中させる。",
-        "follow_up": "回収の5:1変換で得たプレイヤー錨を次の錨付与と決着倍率に使う。",
+        "follow_up": "単独でもカテゴリ共通の1印付与と単体回収は可能。ただし回収後の1印を次も回収するだけでは同じ敵に範囲閾値分を貯めにくい。独立した付与役や印の伝播で準備し、回収の5:1変換で得たプレイヤー錨を次の付与と決着倍率に使う。",
         "avoid": "錨が少ない孤立敵、または目的外の錨付き敵が経路を遮るショット。",
     },
     "player_origin_anchor": {
@@ -183,11 +184,14 @@ def _nonnegative_int(value: Any) -> int:
 def _resource_observation(
     definition_id: str,
     state: dict[str, Any],
+    ball: dict[str, Any] | None = None,
 ) -> dict[str, Any] | None:
     synergies = state.get("ball_synergies", {})
     synergies = synergies if isinstance(synergies, dict) else {}
     table = state.get("table", {})
     table = table if isinstance(table, dict) else {}
+    status = (ball or {}).get("status", {})
+    status = status if isinstance(status, dict) else {}
 
     if definition_id in {
         "player_heavy", "player_chain_impact", "player_collision_boost",
@@ -202,6 +206,13 @@ def _resource_observation(
             "kind": "heavy_stacks",
             "count": count,
             "available": count > 0,
+            "requires_resource": definition_id in {"player_chain_impact", "player_collision_boost"},
+            "resource_requirement_met": (
+                heavy_finisher_preview(count, _nonnegative_int(status.get("heavyCollisionConsumeAmount", 5)),
+                    float(status.get("heavyFinisherDamagePerCollision", 1)))[0] > 0
+                if definition_id == "player_chain_impact" else
+                count >= _nonnegative_int(status.get("heavySetupStackConsume", 3))
+                if definition_id == "player_collision_boost" else None),
             "current_enemy_collision_multiplier": float(
                 synergies.get("heavy_active_enemy_collision_multiplier", 1.0)
             ),
@@ -217,9 +228,15 @@ def _resource_observation(
         traces = synergies.get("pierce_traces", [])
         trace_count = len(traces) if isinstance(traces, list) else 0
         count = _nonnegative_int(synergies.get("pierce_stacks", trace_count))
+        consumed = effective_minion_consume(count, trace_count) if definition_id == "player_minion_finisher" else 0
         return {
             "kind": "pierce_stacks", "count": count,
             "trace_count": trace_count, "available": count > 0,
+            "requires_resource": definition_id == "player_minion_finisher",
+            "resource_requirement_met": consumed > 0 if definition_id == "player_minion_finisher" else None,
+            "effective_consumption": consumed,
+            "launch_count": len(minion_launches(traces, consumed, True,
+                float(status.get("radius", 2.4)))) if consumed else 0,
         }
 
     if definition_id in {
@@ -241,6 +258,11 @@ def _resource_observation(
         return {
             "kind": "shared_reflection_stacks", "count": count,
             "available": count > 0,
+            "requires_resource": definition_id in {"player_bounce", "player_ricochet_finisher"},
+            "resource_requirement_met": (
+                count >= _nonnegative_int(status.get("ricochetStackConsume", 6))
+                if definition_id == "player_ricochet_finisher" else count > 0
+                if definition_id == "player_bounce" else None),
             "setup_pending": _nonnegative_int(reflection.get(
                 "pending_setup_bonus", table.get("reflection_setup_pending")
             )),
@@ -266,6 +288,8 @@ def _resource_observation(
             if isinstance(enemy, dict) and _nonnegative_int(enemy.get("stacks")) > 0
         ] if isinstance(enemy_stacks, list) else []
         enemy_count = sum(target["stacks"] for target in targets)
+        area_threshold = _nonnegative_int(status.get("anchorFinisherAoeThreshold", 5))
+        area_radius = float(status.get("anchorFinisherAoeRadius", 8))
         return {
             "kind": "anchor_stacks", "count": player_count + enemy_count,
             "player_count": player_count, "enemy_count": enemy_count,
@@ -280,6 +304,12 @@ def _resource_observation(
                 synergies.get("origin_return_pending", False)
             ),
             "available": player_count + enemy_count > 0,
+            "requires_resource": definition_id in {"player_stop_shield", "player_anchor_finisher"},
+            "resource_requirement_met": enemy_count > 0 if definition_id in {
+                "player_stop_shield", "player_anchor_finisher"} else None,
+            "area_ready_target_ids": [target["target_id"] for target in targets
+                if target["stacks"] >= area_threshold]
+                if definition_id == "player_anchor_finisher" and area_threshold > 0 and area_radius > 0 else [],
         }
     return None
 
@@ -298,6 +328,6 @@ def attach_ball_aim_guidance(state: dict[str, Any]) -> None:
             if guidance is None:
                 continue
             ball["aim_guidance"] = dict(guidance)
-            resource = _resource_observation(definition_id, state)
+            resource = _resource_observation(definition_id, state, ball)
             if resource is not None:
                 ball["aim_guidance"]["current_resource"] = resource

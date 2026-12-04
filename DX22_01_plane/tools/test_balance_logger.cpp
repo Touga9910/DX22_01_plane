@@ -94,10 +94,13 @@ namespace
             Check(latest.at(key) == shot.at(key), std::string("Latest equals saved shot: ") + key);
         const json& combat = latest.at("combat_result");
         Check(combat.at("measurement_scope") == "all_recorded_enemy_hp_damage", "Combat measurement scope");
+        Check(combat.at("measurement_schema_version") == BalanceLogger::EnemyDamageMeasurementSchemaVersion,
+            "Combat measurement schema distinguishes legacy damage totals");
         for (const char* key : { "shot_no", "ball_id", "upgrade_level", "total_enemy_damage",
                  "player_enemy_damage", "enemy_enemy_damage", "player_enemy_hit_count",
                  "enemy_enemy_hit_count", "enemies_defeated", "enemies_alive_after",
-                 "player_hp_after", "decision_log" })
+                 "player_hp_after", "decision_log", "other_enemy_damage",
+                 "unattributed_enemy_damage", "non_collision_enemy_damage", "measurement_schema_version" })
             Check(combat.at(key) == shot.at(key), std::string("Combat summary equals saved shot: ") + key);
         return latest;
     }
@@ -180,6 +183,8 @@ namespace
     void CheckManagedConfiguration(const json& run)
     {
         Check(run.at("schema_version") == 4 && run.at("data_schema_version") == 4, "Run schema remains version 4");
+        Check(run.at("measurement_schema_version") == 2 && run.at("measurement").at("schema_version") == 2,
+            "Damage measurement schema 2 is explicit while outer schema stays compatible");
         Check(run.at("balance_version") == "fixture-1", "Registry balance version");
         Check(run.at("balance_config_hash") == "fixture-config", "Registry configuration hash");
         Check(run.at("build").at("git_commit") == "fixture-commit", "Registry commit");
@@ -245,6 +250,8 @@ namespace
         Check(shot.at("player_enemy_damage") == 1, "Pocket damage is not direct contact damage");
         Check(shot.at("non_collision_enemy_damage") == 15 && shot.at("total_enemy_damage") == 16,
             "Shot total includes pocket damage once");
+        Check(shot.at("other_enemy_damage") == 15 && shot.at("decision_log").at("actual_damage") == 16,
+            "Explicit pocket damage is an other subtotal and decision uses the same total");
         Check(shot.at("enemy_damage_events").back().at("source") == "boss_pocket", "Pocket source is recorded");
         logger.EndStage("clear", 50, 50, 0);
         const json result = ReadLog(path).at("stages")[0].at("stage_result");
@@ -252,6 +259,86 @@ namespace
             "Stage total includes pocket damage once");
         logger.EndRun("completed", 50, 50, 1);
         SaveCase("pocket_damage_attribution", path);
+    }
+
+    // Exercise the actual logging order: applied HP loss is reported once by
+    // EnemyBall, then the same hit is described by attack-specific telemetry.
+    void TestUnclassifiedHpDamage(BalanceLogger& logger)
+    {
+        const fs::path path = BeginRun(logger);
+        BeginStage(logger);
+        json latestShots = json::array();
+        BeginShot(logger);
+        logger.RecordPierceMinionSpawn(501, 3, 0, 0, 1, 0, 4);
+        logger.RecordEnemyDamage("minion_target", 1);
+        logger.RecordPierceAttack(PierceAttackSource::Minion, 501, 101, 3, 1, true);
+        logger.EndShot(48, 1, 1);
+        json shot = ReadLog(path).at("stages")[0].at("shots")[0];
+        Check(shot.at("player_enemy_hit_count") == 0 && shot.at("enemy_enemy_hit_count") == 0,
+            "A minion-only hit does not invent a player/enemy collision");
+        Check(shot.at("unattributed_enemy_damage") == 1 && shot.at("other_enemy_damage") == 1 &&
+            shot.at("total_enemy_damage") == 1 && shot.at("decision_log").at("actual_damage") == 1,
+            "Minion HP loss before any classified contact reaches all generic totals once");
+        Check(shot.at("pierce_attack").at("sources").at("minion").at("applied_hp_damage") == 1 &&
+            shot.at("bounce_axis").at("attack_timeline")[0].at("source") == "ability_or_unclassified_damage",
+            "Dedicated minion/timeline measurements agree without being added a second time");
+        latestShots.push_back(CheckLatestMatchesShot(logger, shot));
+
+        BeginShot(logger);
+        logger.RecordDamageCollision(BalanceCollisionType::PlayerEnemy);
+        logger.RecordEnemyDamage("minion_with_existing_context", 2);
+        logger.RecordPierceAttack(PierceAttackSource::Minion, 501, 101, 2, 2, true);
+        logger.EndShot(48, 1, 1);
+        shot = ReadLog(path).at("stages")[0].at("shots")[1];
+        Check(shot.at("player_enemy_damage") == 2 && shot.at("unattributed_enemy_damage") == 0 &&
+            shot.at("other_enemy_damage") == 0 && shot.at("total_enemy_damage") == 2,
+            "An existing contact context retains its legacy attribution without duplicating minion HP loss");
+        latestShots.push_back(CheckLatestMatchesShot(logger, shot));
+
+        BeginShot(logger);
+        logger.RecordEnemyDamage("area_target_before_contact", 3);
+        logger.RecordDamageCollision(BalanceCollisionType::PlayerEnemy);
+        logger.RecordEnemyDamage("direct_target", 2);
+        logger.RecordDamageCollision(BalanceCollisionType::EnemyEnemy);
+        logger.RecordEnemyDamage("first_enemy", 1);
+        logger.RecordEnemyDamage("second_enemy", 4);
+        logger.RecordNonCollisionEnemyDamage("boss_pocket", "boss", 5);
+        logger.EndShot(48, 0, 2);
+        shot = ReadLog(path).at("stages")[0].at("shots")[2];
+        int ledgerDamage = 0;
+        for (const json& damage : shot.at("enemy_damage_events"))
+            ledgerDamage += damage.at("damage").get<int>();
+        Check(shot.at("player_enemy_damage") == 2 && shot.at("enemy_enemy_damage") == 5 &&
+            shot.at("unattributed_enemy_damage") == 3 && shot.at("non_collision_enemy_damage") == 5 &&
+            shot.at("other_enemy_damage") == 8 && shot.at("total_enemy_damage") == 15 && ledgerDamage == 15 &&
+            shot.at("decision_log").at("actual_damage") == 15,
+            "Area, both enemy-contact sides, and explicit noncollision damage form three exclusive total buckets");
+        latestShots.push_back(CheckLatestMatchesShot(logger, shot));
+        logger.RecordEnemyDamage("after_shot_ignored", 99);
+        Check(logger.GetLatestShotCombatResult().at("total_enemy_damage") == 15,
+            "Post-shot HP reports cannot mutate the completed measurement");
+        logger.EndStage("clear", 48, 50, 2);
+        const json result = ReadLog(path).at("stages")[0].at("stage_result");
+        Check(result.at("player_enemy_damage") == 4 && result.at("enemy_enemy_damage") == 5 &&
+            result.at("other_enemy_damage") == 9 && result.at("total_enemy_damage") == 18 &&
+            result.at("unattributed_enemy_damage") == 4 && result.at("non_collision_enemy_damage") == 5,
+            "Stage aggregates the same exclusive damage buckets as its three shots");
+
+        BeginStage(logger, "unknown_contact_with_known_ability");
+        BeginShot(logger);
+        logger.RecordEnemyDamage("known_area", 3);
+        logger.RecordDamageCollision(BalanceCollisionType::PlayerEnemy);
+        logger.EndShot(48, 1, 0);
+        shot = ReadLog(path).at("stages")[1].at("shots")[0];
+        Check(shot.at("other_enemy_damage") == 3 && shot.at("total_enemy_damage").is_null() &&
+            shot.at("decision_log").at("actual_damage").is_null(),
+            "A known ability amount does not replace an unobserved collision with zero");
+        latestShots.push_back(CheckLatestMatchesShot(logger, shot));
+        logger.EndStage("clear", 48, 50, 0);
+        Check(ReadLog(path).at("stages")[1].at("stage_result").at("total_enemy_damage").is_null(),
+            "Stage preserves an unknown collision total despite known other damage");
+        logger.EndRun("completed", 48, 50, 2);
+        SaveCase("unclassified_hp_damage", path, latestShots);
     }
 
     /// <summary>
@@ -542,6 +629,7 @@ int main()
         logger.RecordEvent("ignored_before_run");
         TestSchemaAndBatchedWrites(logger);
         TestPocketDamageAttribution(logger);
+        TestUnclassifiedHpDamage(logger);
         TestUnknownAndZeroDamage(logger);
         TestTimelineAndTacticalAggregation(logger);
         TestCrossAxisSupportGeneration(logger);

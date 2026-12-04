@@ -6,6 +6,7 @@
 #include "Renderer.h"
 #include "TableGeometry.h"
 #include "TableVisualMesh.h"
+#include "TableVisualPlacement.h"
 #include "TransformComponent.h"
 
 #include <algorithm>
@@ -56,7 +57,7 @@ void TableFrameRenderComponent::Draw()
 
     camera.SetCamera();
 
-    Matrix worldMatrix = transform->GetWorldMatrix();
+    Matrix worldMatrix = TableVisualPlacement::World(transform->GetWorldMatrix());
     Renderer::SetWorldMatrix(&worldMatrix);
 
     ID3D11DeviceContext* deviceContext = Renderer::GetDeviceContext();

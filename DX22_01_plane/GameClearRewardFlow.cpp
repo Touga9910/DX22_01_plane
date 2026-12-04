@@ -115,9 +115,14 @@ bool Game::IsClearRewardChosen() const
 /// </summary>
 void Game::RollClearRewardBallOffers()
 {
-	m_RewardState->SetBallOffers(
-		m_RunController->Deck().RollCatalogOfferIndices(
-			kClearRewardBallOfferSize));
+    const auto roll = m_RunController->Deck().RollBuildContinuationOffers(
+        kClearRewardBallOfferSize);
+    m_RewardState->SetBallOffers(roll.catalogIndices);
+    RecordBalanceEvent("ball_offer_roll", {
+        {"source", "clear_reward"}, {"catalog_indices", roll.catalogIndices},
+        {"continuation_offer_index", roll.continuationOfferIndex},
+        {"axis", roll.axisId}, {"missing_role", roll.missingRole},
+    });
 }
 
 /// <summary>

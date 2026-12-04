@@ -393,6 +393,30 @@ class ServerSchemaTests(unittest.TestCase):
             ["hp_recovery", "ball_upgrade"],
         )
 
+    def test_stage_need_keeps_profile_finisher_above_optional_deck_target(self):
+        from build_profiles import load_build_profiles
+        profiles,_=load_build_profiles(Path(__file__).resolve().parent/'build_profiles.json')
+        for profile,setup,consumer,finisher in (
+            ('heavy','player_heavy','player_collision_boost','player_chain_impact'),
+            ('bounce','player_cushion_charge','player_bounce','player_ricochet_finisher'),
+            ('anchor','player_origin_anchor','player_stop_shield','player_anchor_finisher')):
+            with self.subTest(profile=profile):
+                state=self._stage_choice_state(['battle','rest','shop'],money=50)
+                state['deck_balls']=[{'definition_id':'player_guard','status':{'attack':1}} for _ in range(12)]
+                state['deck_balls'] += [{'definition_id':setup},{'definition_id':consumer}]
+                embedded={'build_profile':{'id':profile},'build_policy':profiles[profile]}
+                context=build_stage_choice_context(state,embedded)
+                self.assertTrue(context['build_progress']['functional_completion'])
+                self.assertTrue(context['need_signals']['new_ball'])
+                self.assertEqual(context['build_progress']['missing_resource_finishers'],[finisher])
+                # Direct build profiles use the same path as embedded control profiles.
+                direct={**profiles[profile],'id':profile}
+                self.assertTrue(build_stage_choice_context(state,direct)['need_signals']['new_ball'])
+                state['deck_balls'].append({'definition_id':finisher})
+                self.assertFalse(build_stage_choice_context(state,embedded)['need_signals']['new_ball'])
+                standard={'build_profile':{'id':'standard'},'build_policy':profiles['standard']}
+                self.assertFalse(build_stage_choice_context(state,standard)['need_signals']['new_ball'])
+
     def test_need_signals_reorder_fixed_wanted_rewards(self) -> None:
         effective = build_dynamic_wanted_reward_order(
             self._wanted_rewards(),

@@ -240,6 +240,54 @@
       "actual_result": null,
       "balance_config_hash": "1936ad740238123fb1f41cde9e3a2293fdef6bed070958d3a572ed4330b84649",
       "git_commit": "23c6d0128a8cc849419531c77eccfc86ea6636e1"
+    },
+    {
+      "version": "B0021",
+      "changed_at": "2026-12-02T14:08:42Z",
+      "target": "build_continuation_ball_offers",
+      "before": "B0020: reward offers sampled independently and shops ignore chosen deck axes",
+      "after": "B0021: keep random prefix and supplement one unlocked missing setup or resource finisher for committed axes",
+      "reason": "Normal runs exposed triplicate rewards and delayed completion of chosen build roles",
+      "expected_impact": "Players retain random choices while gaining a purchasable continuation of an acquired or upgraded axis; starter Heavy alone does not force an axis",
+      "actual_result": null,
+      "balance_config_hash": "9e984a1010c675113e63e66bfc4f68e1c890daa144ab12d2c7194614faad5077",
+      "git_commit": "44582b23041cb28b99843939638e1ae6fe4808ff"
+    },
+    {
+      "version": "B0022",
+      "changed_at": "2026-12-02T14:09:25Z",
+      "target": "restored_shop_offer_telemetry",
+      "before": "B0021 candidate: restoring a shop records temporary offers before saved stock replaces them",
+      "after": "B0022: suppress temporary restored-shop rolls while preserving saved offers and RNG",
+      "reason": "Independent review found supply diagnostics could count unseen restoration rolls",
+      "expected_impact": "Offer supply measurements count actual shop presentations; no gameplay distribution change",
+      "actual_result": null,
+      "balance_config_hash": "29c5ced54eb5ed9a08eedb31cf8966fbf36225abaead3b822873ac074edf11cf",
+      "git_commit": "44582b23041cb28b99843939638e1ae6fe4808ff"
+    },
+    {
+      "version": "B0023",
+      "changed_at": "2026-12-02T14:19:20Z",
+      "target": "retained_acquired_axis_after_deck_compression",
+      "before": "B0022 candidate: removing the starter copy can hide a purchased same-definition axis at the original count",
+      "after": "B0023: retained acquired instance identity preserves the chosen axis through removal and save replay",
+      "reason": "Long-term construction should retain the intended axis when the original duplicate is removed",
+      "expected_impact": "Purchased Heavy still offers its resource finisher after removing starter Heavy; unchanged starter draws remain random",
+      "actual_result": null,
+      "balance_config_hash": "765e5ce29dcefaae7064052e5cb5deec0be3aa3fbf5bb61e9f9f32b599ff63a7",
+      "git_commit": "44582b23041cb28b99843939638e1ae6fe4808ff"
+    },
+    {
+      "version": "B0024",
+      "changed_at": "2026-12-02T18:44:36Z",
+      "target": "Boss prediction outcome and enemy-turn metadata",
+      "before": "Phase boss core defeat was published as full encounter clear despite remaining ordinary enemies or later phases; ordinary enemy incoming damage was omitted.",
+      "after": "Separate core defeat, phase-aware battle clear, dedicated minion retirement and current-board incoming damage; preserve legacy victory.",
+      "reason": "Observed normal run boss HP6 to0 while enemy5 HP5 remained, contradicting encounter_cleared=true.",
+      "expected_impact": "Prediction metadata, cache identity and candidate safety only; no trajectory, HP damage, enemy data or physical parameter change.",
+      "actual_result": null,
+      "balance_config_hash": "81d77e1bd3c2f2734c66806cc8e6894c50fd23c700477dfa90322ae1bdd06c0f",
+      "git_commit": "44582b23041cb28b99843939638e1ae6fe4808ff"
     }
   ]
 }
