@@ -103,8 +103,8 @@ namespace
             const Vector3 firstVelocity = Velocity(i);
             const Vector3 secondVelocity = Velocity(j);
             bodies[i].collision->ResolveBallPair(*bodies[j].collision);
-            // Corrected positions can enter a pocket or wall. Retire both sides
-            // before either can participate in another pair in this substep.
+            // 位置補正によって球がポケットや壁に入ることがある。
+            // 同じサブステップで別の球と衝突する前に、衝突した両球を処理する。
             if (IsActive(i) && (bodies[i].ball->GetPosition() != firstStart || Velocity(i) != firstVelocity))
                 bodies[i].collision->ResolveEnvironment(firstStart, walls, interior, pockets);
             if (IsActive(j) && (bodies[j].ball->GetPosition() != secondStart || Velocity(j) != secondVelocity))
@@ -150,8 +150,8 @@ ContinuousBallStepper::Result BallPhysicsWorld::Step(
         body.collision->ClearStoppedShotMomentum();
         body.ball->BeginPhysicsStep();
     }
-    // Canonical spatial order, independent of storage/creation order for distinct
-    // bodies. Equal-time contact clusters retain this stable sequential order.
+    // 別々の物体は、格納順や生成順に依存しない一定の空間順序で並べる。
+    // 同時刻に複数の接触が起きても、この順序で処理する。
     for (auto& body : world.bodies)
     {
         const auto* enemy = body.ball->GetGameObject()->GetComponent<EnemyBall>();

@@ -60,8 +60,8 @@ namespace BallShotPrediction
     struct Result
     {
         std::vector<DirectX::SimpleMath::Vector3> path;
-        // Each new wall/non-piercing ball contact marks an outgoing segment.
-        // The full simulation and path remain available to AI callers.
+        // 壁または貫通しない球と新たに接触すると、接触後の軌道区間が始まる。
+        // AI はシミュレーション結果と軌道の全体を参照できる。
         std::vector<std::size_t> reflectionPathIndices;
         ContactGuide initialContactGuide;
         std::vector<Ball> balls;
@@ -72,8 +72,8 @@ namespace BallShotPrediction
         int ticks = 0, substeps = 0, damage = 0;
         int bossFixedDamage = 0, breakBallHits = 0;
         int bossPocketDamage = 0, bossPocketCount = 0;
-        // Physics endpoint remains unchanged. These describe the following
-        // shot-end transition, before any enemy attack or next player shot.
+        // 物理シミュレーションの終点はそのまま保持する。以下は、
+        // 敵の攻撃や次のプレイヤーショットの前に起きるショット終了時の遷移を表す。
         bool bossEncounterCleared = false;
         int bossMinionsRetiredAfterShot = 0;
         bool bossRecoveryStrongAttackAnnounced = false;
@@ -120,9 +120,9 @@ namespace BallShotPrediction
         }
     };
 
-    // Immutable game-owned values plus a stable list of world objects captured
-    // immediately before a synchronous prediction. The predictor never reaches
-    // back into the Game orchestrator.
+    // 同期予測の直前に取得する、ゲーム側の読み取り専用の値と順序が固定されたワールド内オブジェクトの一覧。
+    // 予測処理は一覧と取得済みの値を使い、
+    // 進行管理を担う Game にアクセスしない。
     struct Input
     {
         std::vector<BallComponent*> balls;
@@ -148,8 +148,8 @@ namespace BallShotPrediction
         bool cushionBoostConsumed = false;
     };
 
-    // Predict through the last physics tick, before healing/respawn/enemy turn.
-    // Mouse launches preserve the existing first-tick friction skip; AI launches do not.
+    // 回復、再出現、敵のターンが始まる前の最後の物理更新まで予測する。
+    // マウスで撃つ場合は従来どおり初回の摩擦を省略し、AI が撃つ場合は初回から摩擦を適用する。
     Result Predict(const Input& input, const PlayerBall& player,
         const DirectX::SimpleMath::Vector3& velocity, bool skipFirstPlayerFriction, const PlayerBallData* offer = nullptr);
     std::uint64_t WorldKey(const Input& input);

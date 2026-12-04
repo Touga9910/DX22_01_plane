@@ -135,7 +135,7 @@ void PlayerBall::Update()
 {
 	if (IsDefeated()) return;    // 倒されている場合は更新しない
 	RefreshNuisanceDebuffs();
-	// Sample held debug keys once; fixed ticks apply the sampled acceleration.
+	// デバッグキーの押下状態を一度取得し、固定更新ごとに取得済みの加速度を適用する。
 	m_DebugMoveInput = Vector3::Zero;
 	const bool keyboardCaptured = ImGui::GetCurrentContext() != nullptr &&
 		ImGui::GetIO().WantCaptureKeyboard;
@@ -167,12 +167,12 @@ void PlayerBall::FixedUpdate()
     else if (!m_SkipSimulationOnNextFixedUpdate &&
 		GameBattleView::State() == BattleState::BallsMoving)
     {
-        // An enemy can put the idle cue ball back in motion.
+        // 敵球との衝突で、停止中の手球が再び動き出すことがある。
         UpdateStopByFriction();
     }
 	m_SkipSimulationOnNextFixedUpdate = false;
 	UpdateTrailLife();           // 軌跡の寿命とフェードを更新する
-	// Movement is performed for all balls together by BallPhysicsWorld.
+	// 全ての球の移動は BallPhysicsWorld がまとめて行う。
 }
 
 /// <summary>
