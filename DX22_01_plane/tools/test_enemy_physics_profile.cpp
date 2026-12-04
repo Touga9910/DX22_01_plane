@@ -32,7 +32,7 @@ void AssertProfile(const BallStatus& status)
     assert(Near(status.mass, ExpectedMass(status.radius)));
 }
 
-// Use the same impact and friction functions as the live world and forecast.
+// 実プレイのワールドおよび予測と同じ衝突・摩擦関数を使う。
 float ReceivingSpeed(const BallStatus& status)
 {
     BallPhysicsRules::Body player, enemy;

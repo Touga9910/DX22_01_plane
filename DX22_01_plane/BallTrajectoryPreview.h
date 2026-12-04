@@ -57,8 +57,8 @@ namespace BallTrajectoryPreview
 		double milliseconds = 0.0;
 	};
 
-	// Captures only physical values needed before the first blocking contact.
-	// It deliberately excludes HP, damage, buffs, rewards and shot evaluation.
+	// 最初の進路を遮る接触までに必要な物理値だけを取得する。
+	// HP、ダメージ、強化効果、報酬、ショット評価は対象外とする。
 	Input Capture(
 		const std::vector<BallComponent*>& balls,
 		const std::vector<TableFrame*>& tableFrames,
@@ -72,8 +72,8 @@ namespace BallTrajectoryPreview
 		int pierceMaximumUses,
 		float pierceSpeedRetention);
 
-	// Simulates the displayed incoming route only. Shared collision/friction
-	// rules are used, but combat state and post-contact chains are not created.
+	// 表示する進入軌道だけをシミュレートする。
+	// 共通の衝突・摩擦ルールを使い、戦闘状態や接触後の連鎖は生成しない。
 	Result Predict(
 		Input input,
 		const DirectX::SimpleMath::Vector3& velocity,

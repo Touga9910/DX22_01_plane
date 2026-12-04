@@ -12,7 +12,7 @@
 #include <string>
 #include <vector>
 
-// Value-only rules: usable by real components and a disposable prediction world.
+// 値だけを扱うルール。実プレイのコンポーネントと使い捨ての予測用ワールドで共用できる。
 namespace BallPhysicsRules
 {
     using DirectX::SimpleMath::Vector3;
@@ -44,7 +44,7 @@ namespace BallPhysicsRules
         std::vector<std::uintptr_t> touching;
     };
 
-    // Closed rectangle only for the boss; ordinary balls retain pocket openings.
+    // ボス用の壁だけを閉じた長方形にし、通常の球が通るポケットの開口部は残す。
     /// <summary>
     /// 盤面の大きさからボス戦で使う四辺の壁の線分を組み立てる。
     /// </summary>
@@ -59,8 +59,8 @@ namespace BallPhysicsRules
         }};
     }
 
-    // Only living-enemy contacts already traversed by piercing bypass ordinary
-    // separation. Exhausted pierce charges still need an exit direction.
+    // 貫通して通過済みの生存中の敵との接触では、通常の押し離しを省略する。
+    // 貫通回数を使い切った後も、敵の外へ出る方向が必要になる。
     /// <summary>
     /// プレイヤーが貫通した敵の中にいるとき、その接触から抜ける方向を求める。
     /// </summary>
@@ -111,8 +111,8 @@ namespace BallPhysicsRules
     {
         if (pierceExit)
         {
-            // Stay above the world's sqrt(0.03) stopped threshold while inside
-            // a pierced enemy. Resume ordinary braking immediately after exit.
+            // 貫通した敵の内部では、速度をワールドの停止しきい値 sqrt(0.03) より大きく保つ。
+            // 敵から抜けた直後に通常の減速へ戻す。
             constexpr float minimumExitSpeed = 0.2f;
             const Vector3 previous = velocity;
             velocity = *pierceExit * (std::max)(minimumExitSpeed, velocity.Length() - friction);
@@ -160,10 +160,10 @@ namespace BallPhysicsRules
         return Collision::DistanceSquaredPointToSegment(pocket.center, { start, end }) <= trigger * trigger;
     }
 
-    // Defeated enemies remain on the table, so a pocket trigger cannot retire
-    // them. Move the retained body back to the trigger rim and reflect only an
-    // inward velocity; leaving it inside would make CCD rediscover TOI=0 for
-    // every iteration of every fixed tick.
+    // 撃破済みの敵は盤面に残すため、ポケットに入っても取り除かない。
+    // 球をポケットの判定境界まで戻し、内向きの速度だけを反射させる。
+    // 球を判定範囲内に残すと、CCD が固定更新中の反復ごとに
+    // 衝突時刻 TOI = 0 を検出し直してしまう。
     /// <summary>
     /// 移動区間がポケットに入ったボールを外側に戻し、速度の向きを調整する。
     /// </summary>
@@ -218,8 +218,8 @@ namespace BallPhysicsRules
         const float distance = normal.Length();
         if (distance > body.status.radius + BallCcdGeometry::ContactSlop) return false;
         const Vector3 inward = BallCcdGeometry::InwardNormal(wall, interior);
-        // The flat face points into the table. End caps use their radial normal,
-        // preventing a glancing hit from snapping sideways onto the infinite line.
+        // 壁の平面部では盤面の内側を向く法線を使う。端部では中心から外向きの法線を使い、
+        // かすめた球が壁の延長線まで横に押し出されるのを防ぐ。
         if (projection > 0.0f && projection < 1.0f) normal = inward;
         else if (distance > 0.000001f) normal /= distance;
         else normal = inward;
@@ -252,8 +252,8 @@ namespace BallPhysicsRules
             std::find(b.pierced.begin(), b.pierced.end(), a.id) != b.pierced.end();
     }
 
-    // True means a NEW approaching contact episode (one attack event). Further
-    // solver iterations can still adjust velocity/position without dealing damage.
+    // true は、球同士が近づいて新たに接触し、攻撃が1回発生することを示す。
+    // 以降の反復ではダメージを重ねずに速度と位置を調整できる。
     /// <summary>
     /// 球同士の接触を解決し、貫通、アンカー、反発を踏まえて位置と速度を更新する。
     /// </summary>
@@ -298,10 +298,10 @@ namespace BallPhysicsRules
             piercing.pierced.push_back(aPierces ? b.id : a.id);
 			if (piercing.status.abilities.refractAfterPierce)
 			{
-				// Give the piercing ball the line-of-centres trajectory that the
-				// struck target would receive in an ordinary collision. The target
-				// itself keeps its pre-impact velocity. A centred hit therefore
-				// continues straight, while an off-centre hit bends toward its centre.
+				// 通常の衝突で衝突相手が受ける、両球の中心を結ぶ方向の軌道を貫通球に与える。
+				// 衝突相手は衝突前の速度を保つ。
+				// 中心に当たると貫通球は直進し、
+				// 中心を外して当たると相手の中心へ向けて軌道が曲がる。
 				Vector3 transferDirection = aPierces ? -normal : normal;
 				transferDirection.y = 0.0f;
 				const float speed = piercing.velocity.Length();
@@ -359,9 +359,9 @@ namespace BallPhysicsRules
 			reduceLightweightSpeedLoss(b, bVelocityBeforeImpact, a.enemy);
             if (!newContact)
             {
-                // The legacy 2*restitution response may retain closing velocity
-                // for low restitution. Project persistent contacts to non-closing
-                // motion without introducing another attack or artificial bounce.
+                // 従来の反発係数を2倍する処理では、反発係数が小さいと球同士が近づく相対速度が残ることがある。
+                // 接触が続く間は、球同士が近づかないように速度を補正する。
+                // この補正による追加の攻撃や反発は発生させない。
                 const float closing = (a.velocity - b.velocity).Dot(normal);
                 if (closing < 0.0f)
                 {
@@ -416,7 +416,7 @@ namespace BallPhysicsRules
         const int damageA = dealtDamage(b, defeatedB, a, speedB);
         const int damageB = dealtDamage(a, defeatedA, b, speedA);
 
-        // Use both pre-contact owners so a single impact cannot relay its own momentum back.
+        // 両球の接触前のショット所有者を参照し、同じ衝突で伝えた勢いが元の球に伝わり返すのを防ぐ。
         const float velocityGainA = (beforeA.velocity - a.velocity).Dot(towardB);
         const float velocityGainB = (b.velocity - beforeB.velocity).Dot(towardB);
         const bool drivesA = b.shotMomentum.playerDriven && speedB > 0.0f &&

@@ -130,7 +130,7 @@ int main()
         piercer.velocity = Vector3(0.2f,0,0);
         target.position = Vector3(4.8f,0,0);
         assert(Pair(piercer,target));
-        assert(piercer.pierceUses == piercer.pierceLimit); // Last charge still needs to exit.
+        assert(piercer.pierceUses == piercer.pierceLimit); // 最後の貫通回数を使い切った後も、敵の外へ出る必要がある。
         int stopped = 0, extraHits = 0;
         Vector3 a, exit;
         bool finished = false, protectedOverlap = false;
@@ -151,16 +151,16 @@ int main()
         piercer.position = target.position; piercer.velocity = Vector3::Zero;
         piercer.pierced = {target.id};
         assert(PierceExitDirection(piercer,target,exit) && exit.LengthSquared()>0.99f);
-        piercer.velocity = Vector3(-0.1f,0,0); // Follow a wall-reflected direction.
+        piercer.velocity = Vector3(-0.1f,0,0); // 壁で反射した後の進行方向を使う。
         assert(PierceExitDirection(piercer,target,exit) && exit.x<0);
         piercer.pierced.clear();
-        assert(!PierceExitDirection(piercer,target,exit)); // No new overlap bypass.
+        assert(!PierceExitDirection(piercer,target,exit)); // 新たに重なった球との押し離しは省略しない。
         piercer.pierced = {target.id}; target.enemy = false;
-        assert(!PierceExitDirection(piercer,target,exit)); // Neutrals are not pierced.
+        assert(!PierceExitDirection(piercer,target,exit)); // 中立球は貫通しない。
 
-        // Reproduce the old retained-corpse classification: treating it as a
-        // combat enemy starts pierce bypass, then forced-exit friction holds
-        // the player at 0.2 (> sqrt(0.03)) while the overlap remains.
+        // 撃破済みの敵球を盤面に残した際の旧分類を再現する。
+        // 戦闘対象の敵として扱うと、貫通時に押し離しが省略され、
+        // 重なりが解消するまで脱出時の摩擦処理で手球の速度が 0.2（> sqrt(0.03)）に保たれる。
         Body corpse;
         piercer = Body{};
         piercer.id = 3; corpse.id = 4;
@@ -182,8 +182,8 @@ int main()
         assert(Near(piercer.velocity.LengthSquared(), 0.04f));
         assert(stopCount == 0);
 
-        // The corrected corpse keeps the same physical body but clears the
-        // combat-enemy flag, so the ordinary impulse resolves the overlap.
+        // 修正後は撃破済みの敵球を物理ワールドに残し、戦闘対象のフラグを解除する。
+        // 重なりは通常の衝突インパルスで解消される。
         piercer = Body{};
         corpse = Body{};
         piercer.id = 3; corpse.id = 4;
@@ -198,8 +198,8 @@ int main()
         assert(piercer.pierced.empty() && piercer.pierceUses == 0);
         assert(corpse.velocity.LengthSquared() > 0.03f);
     }
-    // One reflection shows the incoming segment and one outgoing segment,
-    // ending at the second contact. AI keeps the complete path.
+    // 反射回数が1回の場合、接触前と接触後の軌道を次の接触まで表示する。
+    // AI 用には軌道全体を保持する。
     BallShotPrediction::Result preview;
     preview.path.resize(20);
     assert(preview.PreviewPointCount(1) == 20 && !preview.PreviewReachesLimit(1));
@@ -209,13 +209,13 @@ int main()
     assert(preview.PreviewPointCount(1) == 10 && preview.PreviewReachesLimit(1));
     assert(preview.PreviewPointCount(2) == 15 && preview.PreviewPointCount(3) == 18);
     assert(preview.path.size() == 20);
-    preview.reflectionPathIndices = {4, 4}; // Simultaneous corner contacts.
+    preview.reflectionPathIndices = {4, 4}; // 角で複数の接触が同時に起きる。
     assert(preview.PreviewPointCount(1) == 5);
     BallStatus status;
     status.radius = 2.0f;
     Vector3 velocity(0.1f, 0, 0), acceleration(1, 0, 0);
     int count = 0;
-    // An incoming enemy can give an idle cue ball a sub-threshold speed.
+    // 動いている敵球が停止中の手球に当たると、手球に停止しきい値未満の速度が生じることがある。
     assert(HasResidualMotion(velocity));
     assert(!PlayerFriction(velocity, acceleration, status, 0.02f, count));
     assert(Near(velocity.x, 0.08f) && Near(acceleration.x, -0.02f));
@@ -223,8 +223,8 @@ int main()
     assert(PlayerFriction(velocity, acceleration, status, 0.02f, count));
     assert(velocity == Vector3::Zero && acceleration == Vector3::Zero);
 
-    // Valid high-friction profiles must brake to rest rather than overshooting
-    // into a permanent +0.4/-0.6 velocity cycle.
+    // 有効な高摩擦の設定では、減速で速度の符号が反転し続けて
+    // +0.4 と -0.6 を繰り返すことなく停止する。
     for (const float friction : { 0.02f, 0.4f, 1.0f, 10.0f })
     {
         Vector3 enemyVelocity(0.4f, 0, 0);
@@ -239,7 +239,7 @@ int main()
         assert(enemyVelocity == Vector3::Zero);
     }
 
-    // Selected power and friction affect travel; no implicit normalization to power 8.
+    // 選択したショット威力と摩擦が移動距離に影響する。威力を暗黙に 8 へ正規化しない。
     auto distance = [&](float power) {
         Vector3 v(power, 0, 0), a = Vector3::Zero;
         int stop = 0;
@@ -259,7 +259,7 @@ int main()
     player.pierceLimit = 2;
     assert(Pair(player, enemy));
     assert(player.pierceUses == 1 && Near(player.velocity.x, 3));
-    assert(!Pair(player, enemy)); // One damage per continuous pierced overlap.
+    assert(!Pair(player, enemy)); // 貫通した球と重なり続けている間、ダメージは1回だけ発生する。
     player.position = Vector3(10, 0, 0);
     assert(!Pair(player, enemy) && player.pierced.empty());
     player.position = Vector3::Zero;
@@ -273,7 +273,7 @@ int main()
 	refracting.status.abilities.refractAfterPierce = true;
 	refracting.pierceLimit = 1;
 	refracting.pierceRetention = 0.7f;
-	// A centred hit keeps travelling forward, just like ordinary pierce.
+	// 中心に当たった球は通常の貫通と同様に直進する。
 	refracting.velocity = Vector3(5.0f, 0.0f, 0.0f);
 	stationaryEnemy.position = Vector3(4.0f, 0.0f, 0.0f);
 	stationaryEnemy.status.radius = 2.4f;
@@ -282,8 +282,8 @@ int main()
 	assert(stationaryEnemy.velocity == Vector3::Zero);
 	assert(refracting.pierceUses == 1);
 
-	// Approaching a target from its lower-right transfers the normal impact
-	// route to the piercing ball: it bends left/up and the enemy still does not move.
+	// 右下から当てると、法線方向の衝突による軌道を貫通球に適用する。
+	// 貫通球は左上に曲がり、敵球は動かない。
 	refracting = Body{}; stationaryEnemy = Body{};
 	refracting.id = 13; stationaryEnemy.id = 14;
 	refracting.player = true; stationaryEnemy.enemy = true;
@@ -322,8 +322,8 @@ int main()
     assert(!Wall(player, {Vector3(10, 0, -10), Vector3(10, 0, 10)}, Vector3::Zero));
     assert(PocketHit(Vector3(-10, 50, 0), Vector3(10, 50, 0), 2, {Vector3::Zero, 1}));
 
-    // The playable cloth is 2:1, side pockets are wider, and all six pocket
-    // openings have a rear cushion outside their trigger.
+    // プレイ面の縦横比は長辺と短辺で 2:1 とし、サイドポケットは広くする。
+    // 全6個のポケットの開口部には、判定範囲の外側に奥のクッションを設ける。
     assert(Near(TableConfig::GetFieldWidth(), TableConfig::GetFieldDepth() * 2.0f));
     assert(TableConfig::SIDE_POCKET_MOUTH_HALF_WIDTH >
         TableConfig::CORNER_POCKET_MOUTH_HALF_WIDTH);
@@ -347,7 +347,7 @@ int main()
     }
     assert(foundTopSidePocketRear);
 
-    // A shot through the middle is pocketed before reaching the rear cushion.
+    // ポケットの中央を通るショットは奥のクッションに届く前にポケットに入る。
     const Collision::Sphere topSidePocket{
         Vector3(0.0f, 0.0f, TableConfig::GetFieldDepth() * 0.5f),
         TableConfig::POCKET_RADIUS
@@ -358,8 +358,8 @@ int main()
         2.4f,
         topSidePocket));
 
-    // A near miss outside the trigger catches the rounded end of that rear
-    // cushion instead of leaving the table through the pocket gap.
+    // ポケット判定のすぐ外側を通る球は、開口部から盤面の外に出る代わりに、
+    // 奥のクッションの丸い端部に当たる。
     Body pocketNearMiss;
     pocketNearMiss.status.radius = 2.4f;
     pocketNearMiss.status.restitution = 1.0f;
@@ -408,7 +408,7 @@ int main()
         firstEnemy.enemy = secondEnemy.enemy = true;
         cue.player = true;
         auto direct = ContactDamage(cue, firstEnemy, 1, 99, false, false, ordinaryShot, 3);
-        assert(direct.second == 1); // attack and impact are independent
+        assert(direct.second == 1); // 攻撃と衝突は別々に扱う。
         auto secondary = ContactDamage(firstEnemy, secondEnemy, 99, 77,
             false, false, ordinaryShot, 3);
         assert(secondary.first == 3 && secondary.second == 3);

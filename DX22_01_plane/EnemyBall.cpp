@@ -271,7 +271,7 @@ void EnemyBall::FixedUpdate()
 
     BallPhysicsRules::EnemyFriction(m_Ball->GetMutableVelocity(), m_Ball->GetMutableFriction());
 
-    // Movement is performed after EVERY ball has applied friction for this tick.
+    // この更新で全ての球に摩擦を適用した後、球を移動させる。
 }
 
 /// <summary>
@@ -288,7 +288,7 @@ void EnemyBall::Draw(Camera* cam)
 
     cam->SetCamera();
 
-    // The reward screen can freeze the world before the fade has finished.
+    // 報酬画面に移ると、フェードが完了する前にワールドが停止することがある。
     const bool battleFinished = GameBattleView::State() == BattleState::Finished;
     m_RenderComponent->SetDefeatVisualProgress(
         battleFinished && IsDefeated() ? 1.0f : m_DefeatVisualProgress);
@@ -332,8 +332,8 @@ void EnemyBall::Defeat()
     const Vector3 velocity = m_Ball->GetMutableVelocity();
     const Vector3 acceleration = m_Ball->GetMutableAcceleration();
     m_Ball->Defeat();
-    // BallComponent has a generic defeat stop for actors that leave play.
-    // Enemy corpses stay on the table, so preserve the exact physical state.
+    // BallComponent は盤面から退場する物体を撃破時に停止させる。
+    // 撃破済みの敵球は盤面に残るため、物理状態をそのまま保持する。
     m_Ball->GetMutableVelocity() = velocity;
     m_Ball->GetMutableAcceleration() = acceleration;
     CompleteDefeatTransition(defeatSnapshot);
@@ -383,8 +383,8 @@ void EnemyBall::CompleteDefeatTransition(const EnemyDefeatSnapshot& snapshot)
 
     GameBattleEvents::EnemyDefeated(this, snapshot);
 
-    // Remove this ball as a protection/swarm source immediately. The ball
-    // itself remains in the physics world and is still refreshed by rendering.
+    // この球を護衛・群れ効果の発生源から直ちに除外する。
+    // 球自体は物理ワールドに残り、描画時も更新される。
     for (EnemyBall* enemy : GameRuntime::World().GetComponents<EnemyBall>())
     {
         if (enemy != nullptr && enemy != this && enemy->CanParticipateInCombat())
@@ -771,8 +771,8 @@ void EnemyBall::RegisterWallImpact(float collisionSpeed)
 	}
 	const int previousStage = IsBrittle() ? 1 : 0;
 	const int previousAttack = GetAttack();
-	// Repeated qualifying impacts refresh the same one-action state. They do
-	// not stack additional weak attacks.
+	// 条件を満たす衝突が繰り返されると、次の1回の行動に適用される状態を更新する。
+	// 弱攻撃の回数は加算しない。
 	m_BrittleActionsRemaining =
 		m_EnemyData.boardAbility.brittleActionCount;
 	if (previousStage == 0)
@@ -1149,8 +1149,8 @@ void EnemyBall::AdvanceTurnGimmicks()
     m_NuisanceBallObject = nullptr;
     if (m_NuisanceTurnsUntilSpawn <= 0)
     {
-        // The previous ball disappeared during the completed shot. Start the
-        // full cooldown now; do not consume one turn on the same boundary.
+        // 直前のショット中に前の球が消えたため、ここからクールダウンを開始する。
+        // 開始した時点では残りターン数を減らさない。
         m_NuisanceTurnsUntilSpawn =
             (std::max)(1, m_EnemyData.nuisanceBall.respawnDelayTurns);
     }

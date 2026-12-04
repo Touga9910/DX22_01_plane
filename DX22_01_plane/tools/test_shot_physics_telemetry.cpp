@@ -26,14 +26,14 @@ int main()
 	second.velocity = { -1.0f, 0.0f, 0.0f };
 	assert(BallPhysicsRules::Pair(first, second));
 
-	// A continuing contact is resolved physically but is not a new event.
+	// 継続中の接触には物理応答を適用するが、新しいイベントとしては扱わない。
 	first.position = { 0.0f, 0.0f, 0.0f };
 	second.position = { 1.9f, 0.0f, 0.0f };
 	first.velocity = { 1.0f, 0.0f, 0.0f };
 	second.velocity = { -1.0f, 0.0f, 0.0f };
 	assert(!BallPhysicsRules::Pair(first, second));
 
-	// Separation clears the contact episode, so a later impact is new.
+	// 球が離れると接触状態が解除され、次の衝突は新しいイベントになる。
 	second.position = { 2.1f, 0.0f, 0.0f };
 	first.velocity = second.velocity = DirectX::SimpleMath::Vector3::Zero;
 	assert(!BallPhysicsRules::Pair(first, second));

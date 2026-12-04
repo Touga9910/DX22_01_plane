@@ -138,7 +138,7 @@ bool BreakBall::Reposition()
                 if ((p - BallCcdGeometry::ClosestXZ(p, wall)).Length() < radius + 1.0f) return false;
         return true;
     };
-    // Stable preferred positions, followed by a complete deterministic interior grid.
+    // 優先する配置候補を一定の順序で試した後、盤面内部の全ての格子点を決まった順序で調べる。
     std::vector<Vector3> candidates = {
         m_HasPreferredPosition
             ? m_PreferredPosition
@@ -158,7 +158,7 @@ bool BreakBall::Reposition()
             {{"ball_id", m_Index}, {"position", {p.x, p.y, p.z}}});
         return true;
     }
-    // Never force an overlapping spawn; retry at the next shot boundary.
+    // 他の球と重なる配置を避け、次のショットの切り替わりで再試行する。
     BalanceLogger::GetInstance().RecordEvent("break_ball_reposition_deferred", {{"ball_id", m_Index}});
     return false;
 }

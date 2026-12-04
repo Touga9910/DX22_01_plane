@@ -244,8 +244,8 @@ void BallCollisionComponent::ResolveEnvironment(
 			static_cast<int>(index),
 			"table");
     }
-    // Walls only change motion; rebuilding unchanged contact histories for each
-    // wall copied the same vectors repeatedly during every TOI iteration.
+    // 壁との衝突は運動状態だけを変える。
+    // 壁ごとに接触履歴を組み直すと、TOI の反復ごとに同じベクターを何度もコピーすることになる。
     SetPosition(body.position);
     m_PhysicsComponent->Velocity() = body.velocity;
 	ClearStoppedShotMomentum();
@@ -259,8 +259,8 @@ bool BallCollisionComponent::TryGetPierceExitDirection(Vector3& direction) const
 {
     if (m_PiercedBalls.empty() || !CanSimulate()) return false;
     const auto player = CapturePhysicsBody();
-    // Enumerate live components before dereferencing remembered contacts: a
-    // remembered pointer may belong to an object removed since the last tick.
+    // 記録した接触先を参照する前に、現存するコンポーネントを列挙する。
+    // 前回の更新後に削除されたオブジェクトをポインターが指している可能性がある。
     for (const auto* other :
         GameRuntime::World().GetComponents<BallCollisionComponent>())
         if (other && other != this &&
@@ -305,7 +305,7 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 	if (otherPlayer != nullptr && second.pierceUses == secondPierceUsesBefore &&
 		directionChanged(secondVelocityBefore, second.velocity))
 		GameBattleEvents::PlayerDirectionChange(second.position);
-    // Living escorts and their in-shot wrecks use the same one-use impact rule.
+    // 生存中の護衛球とショット中に撃破された護衛球に同じ1回限りの衝突ルールを適用する。
     if (myEnemy && otherEnemy)
     {
         if (myEnemy->IsBossMinion() && otherEnemy->IsArmorBoss() && !otherEnemy->IsDefeated())
@@ -322,8 +322,8 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
     m_ShotMomentum = first.shotMomentum;
     otherContact.m_ShotMomentum = second.shotMomentum;
 
-    // Neutral contacts do not deal direct contact damage or consume damage relics.
-    // A player's chain-impact ability may still use the neutral as its blast center.
+    // 中立球との接触では、直接ダメージを与えず、ダメージ系レリックも消費しない。
+    // プレイヤーの連鎖衝突能力では、中立球を爆発の中心にできる。
     if (first.breakBall || second.breakBall)
     {
         const Vector3 firstPosition = first.position;
@@ -847,10 +847,10 @@ BallPhysicsRules::Body BallCollisionComponent::CapturePhysicsBody() const
     body.player = GetGameObject()->GetComponent<PlayerBall>() != nullptr;
 	body.minion = GetGameObject()->GetComponent<PierceMinion>() != nullptr;
     const auto* enemy = GetGameObject()->GetComponent<EnemyBall>();
-    // A defeated enemy remains an active physical sphere, but it is no longer
-    // an enemy interaction target. Keeping this flag set made piercing balls
-    // enter the overlap-bypass/forced-exit path against retained corpses and
-    // could keep their speed above the shot-stop threshold indefinitely.
+    // 撃破済みの敵球は物理シミュレーションに残し、敵としての相互作用の対象から外す。
+    // このフラグを残すと、貫通球が撃破済みの球に対して
+    // 押し離しを省略する処理と強制脱出処理に入り、
+    // 速度がショット終了のしきい値を上回り続けることがある。
     body.enemy = enemy != nullptr && enemy->CanParticipateInCombat();
     body.boss = enemy && enemy->IsArmorBoss();
 	if (enemy != nullptr)
