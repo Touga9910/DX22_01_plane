@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include <algorithm>
+#include <cmath>
 #include "SceneTransitionTiming.h"
 // Game、描画、物理、セーブに依存しない。開始の確定は一度だけ行う。
 class TitleSequence
@@ -8,16 +9,18 @@ public:
     enum class Phase { Idle, Approach, Settle, Break, Fade, Ready, Committed };
     static constexpr float ApproachDuration = .8f;
     static constexpr float SettleDuration = .2f;
+    float approachDuration=ApproachDuration;
     float fadeDuration = SceneTransitionTiming{}.fadeOutSeconds;
     Phase phase=Phase::Idle;
     float time=0;
     /// <summary>
     /// フェード時間を設定し、待機中のタイトル演出を開始する。
     /// </summary>
-    bool Begin(float fadeSeconds = SceneTransitionTiming{}.fadeOutSeconds)
+    bool Begin(float fadeSeconds = SceneTransitionTiming{}.fadeOutSeconds,float approachSeconds=ApproachDuration)
     {
         if(phase!=Phase::Idle)return false;
         fadeDuration=SceneTransitionTiming::ClampSeconds(fadeSeconds, SceneTransitionTiming{}.fadeOutSeconds);
+        approachDuration=std::isfinite(approachSeconds)?std::clamp(approachSeconds,ApproachDuration,1.8f):ApproachDuration;
         phase=Phase::Approach;time=0;return true;
     }
     /// <summary>
@@ -31,7 +34,7 @@ public:
     {
         if(phase==Phase::Idle)return 0;
         if(phase!=Phase::Approach)return 1;
-        const float remaining=1-std::clamp(time/ApproachDuration,0.0f,1.0f);
+        const float remaining=1-std::clamp(time/approachDuration,0.0f,1.0f);
         return 1-remaining*remaining*remaining;
     }
     /// <summary>
@@ -41,7 +44,7 @@ public:
     {
         if(phase==Phase::Idle||phase==Phase::Ready||phase==Phase::Committed)return;
         time+=std::clamp(dt,0.0f,.1f);
-        if(phase==Phase::Approach&&time>=ApproachDuration){phase=Phase::Settle;time=0;}
+        if(phase==Phase::Approach&&time>=approachDuration){phase=Phase::Settle;time=0;}
         else if(phase==Phase::Settle&&time>=SettleDuration){phase=Phase::Break;time=0;}
         else if(phase==Phase::Break&&((rackHit&&time>=3.0f)||time>=5.0f)){phase=Phase::Fade;time=0;}
         else if(phase==Phase::Fade&&time>=fadeDuration){phase=Phase::Ready;time=0;}

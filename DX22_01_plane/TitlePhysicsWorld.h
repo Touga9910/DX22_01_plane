@@ -107,7 +107,7 @@ struct TitlePhysicsWorld
                 // タイトル専用のブレイク演出を1回加える。2列目の両端の球には外向きの進路があり、
                 // 手球に向かう小さな成分も含まれる。
                 breakFanApplied=true;
-                const float fanSpeed=(std::min)(speed*.32f,2.8f);
+                const float fanSpeed=(std::min)(speed*.44f,3.6f);
                 if(active[2])balls[2].velocity=Vector3(-.45f,0,-.893f)*fanSpeed;
                 if(active[3])balls[3].velocity=Vector3(-.45f,0,.893f)*fanSpeed;
             }

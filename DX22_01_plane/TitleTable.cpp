@@ -1,4 +1,6 @@
-﻿#include "TitleTable.h"
+﻿#pragma execution_character_set("utf-8")
+
+#include "TitleTable.h"
 #include "GameObject.h"
 #include "Ground.h"
 #include "GroundRenderComponent.h"
@@ -8,22 +10,25 @@
 #include "TransformComponent.h"
 #include "RenderViewOverride.h"
 #include "Renderer.h"
-#include "Application.h"
 #include "Camera.h"
 #include "GameSceneCommands.h"
-#include <cmath>
 #include "PlayerBallDataLoader.h"
 #include "StageDataLoader.h"
 #include "ShotPowerRules.h"
+#include "TableVisualPlacement.h"
+#include "TitleCameraMotion.h"
 #include "imgui/imgui.h"
+#include <cmath>
+#include <utility>
+
 using namespace DirectX::SimpleMath;
-/// <summary>
-/// タイトルのビリヤード台と演出に使うリソースを解放する。
-/// </summary>
+namespace
+{
+    constexpr double TitleTickSeconds=1.0/60.0;
+}
+
 TitleTable::~TitleTable(){Release();}
-/// <summary>
-/// ビリヤード台、球、演出のリソースを解放し、投影情報を無効にする。
-/// </summary>
+
 void TitleTable::Release()
 {
     m_Ready=false;
@@ -31,30 +36,33 @@ void TitleTable::Release()
     for(auto& visual:m_Visual)visual.reset();
     m_Table.reset();m_Frame.reset();m_Vfx.ClearActive();m_ProjectionValid=false;
 }
-/// <summary>
-/// タイトル演出の台、ラック、手球、物理とエフェクトを初期化する。
-/// </summary>
+
+// タイトル内の16球ラックを用意する。待機中は視点だけを動かす。
 void TitleTable::Awake()
 {
     Release();
-    m_Physics=TitlePhysicsWorld{};m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;m_Age=0;m_Released=false;m_Accumulator=0;m_EffectFrame=0;m_Vfx.Reset();
-    m_CameraBlend=0;m_Physics.breakFanEnabled=true;
+    m_Physics=TitlePhysicsWorld{};m_Vfx.Reset();m_Accumulator=0;m_Age=0;m_EffectFrame=0;
+    m_CameraBlend=m_Yaw=m_StartYaw=0;m_Starting=m_Released=false;
+    m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;
     BallStatus fallback;fallback.radius=2.4f;fallback.mass=2;fallback.restitution=.8f;fallback.friction=.02f;
     const auto data=PlayerBallDataLoader::Load("assets/data/player_status.json",fallback,PlayerRunStatus{});
-    auto cue=data.defaultBallStatus;
-    for(const auto& ball:data.ballDefinitions)if(ball.definitionId=="player_standard")cue=ball.status;
-    auto numbered=cue;
-    for(const auto& enemy:StageDataLoader::LoadEnemyDefinitions("assets/data/enemy_data.json"))if(enemy.id=="enemy_normal")numbered=enemy.status;
-    // タイトル専用の番号球は、ブレイク後により遠くまで惰性で進む。
-    constexpr float NumberedBallFrictionScale = .65f;
-    numbered.friction *= NumberedBallFrictionScale;
+    m_CueStatus=data.defaultBallStatus;
+    for(const auto& ball:data.ballDefinitions)
+        if(ball.definitionId=="player_standard")m_CueStatus=ball.status;
+    m_NumberedStatus=m_CueStatus;
+    for(const auto& enemy:StageDataLoader::LoadEnemyDefinitions("assets/data/enemy_data.json"))
+        if(enemy.id=="enemy_normal")m_NumberedStatus=enemy.status;
+    // ブレイクの散り方は、先に調整したタイトル専用の値を引き継ぐ。
+    m_NumberedStatus.friction*=.65f;m_NumberedStatus.restitution=.9f;
     m_Physics.impact=[this](const CollisionImpactEvent& event)
     {
         GameSceneCommands::PlayTitleCollision(event);
         if(event.collisionKind==CombatCollisionKind::Wall)return;
         if(m_ShakeCooldown<=0&&GameSceneCommands::TitleShakeEnabled())
         {
-            const auto shake=CollisionPresentationRules::ImpactShake(CollisionPresentationRules::Classify(event.relativeApproachSpeed),event.collisionKind==CombatCollisionKind::EnemyEnemy);
+            const auto shake=CollisionPresentationRules::ImpactShake(
+                CollisionPresentationRules::Classify(event.relativeApproachSpeed),
+                event.collisionKind==CombatCollisionKind::EnemyEnemy);
             if(shake.lifetime>0)
             {
                 m_ShakeLifetime=(std::max)(m_ShakeLifetime,shake.lifetime);
@@ -66,7 +74,8 @@ void TitleTable::Awake()
         vfx.worldPosition=event.worldPosition;
         vfx.collisionAxis=event.firstTargetPosition-event.secondTargetPosition;
         vfx.strength=CollisionPresentationRules::Classify(event.relativeApproachSpeed);
-        vfx.priority=vfx.strength==CollisionPresentationRules::Strength::Strong?2:vfx.strength==CollisionPresentationRules::Strength::Medium?1:0;
+        vfx.priority=vfx.strength==CollisionPresentationRules::Strength::Strong?2:
+            vfx.strength==CollisionPresentationRules::Strength::Medium?1:0;
         vfx.secondaryCollision=event.collisionKind==CombatCollisionKind::EnemyEnemy;
         vfx.frame=m_EffectFrame;vfx.density=GameSceneCommands::TitleEffectDensity();
         m_Vfx.Spawn(vfx);
@@ -74,52 +83,83 @@ void TitleTable::Awake()
     m_Table=std::make_unique<GameObject>("TitleTableVisual");
     GroundRenderComponent::AttachTo(*m_Table);
     m_Table->AddComponent<Ground>();
-    // 枠の形状はすでにテーブル座標なので、専用のオブジェクトで保持する。
     for(int i=0;i<16;++i)
     {
-        auto& b=m_Physics.balls[i]; b.id=i+1;b.status=i==0?cue:numbered;b.player=i==0;b.enemy=i!=0;
-        b.position={-44,TableConfig::FIELD_HEIGHT,0};
         m_Visual[i]=std::make_unique<GameObject>("TitleBall");
-        if(i) m_Visual[i]->AddComponent<TagComponent>(GameObjectTag::Enemy);
+        if(i)m_Visual[i]->AddComponent<TagComponent>(GameObjectTag::Enemy);
         auto* render=m_Visual[i]->AddComponent<BallRenderComponent>();
         render->LoadModel("assets/model/golf_ball.obj","assets/model/");
         render->SetSpecularStrength(.8f);render->SetEnvironmentStrength(.25f);
     }
-    // ラックの中心線上を直進せず、側面から近づく。
-    m_Physics.balls[0].position.z=-12.0f;
-    const float spacing=numbered.radius*2+.02f;
-    int i=1;
-    for(int row=0;row<5;++row) for(int col=0;col<=row;++col)
-        m_Physics.balls[i++].position={19+row*spacing*.87f,TableConfig::FIELD_HEIGHT,(col-row*.5f)*spacing};
-    m_Ready=true;
+    ResetRack();m_Ready=true;
 }
-/// <summary>
-/// タイトル演出の時間と表示を更新し、手球の発射後は球の物理を固定刻みで進める。
-/// </summary>
-void TitleTable::Step(float dt,bool released,float cameraBlend)
+
+void TitleTable::ResetRack()
+{
+    auto impact=std::move(m_Physics.impact);
+    m_Physics=TitlePhysicsWorld{};m_Physics.impact=std::move(impact);m_Physics.breakFanEnabled=true;
+    for(int i=0;i<16;++i)
+    {
+        auto& ball=m_Physics.balls[i];ball.id=i+1;ball.status=i==0?m_CueStatus:m_NumberedStatus;
+        ball.player=i==0;ball.enemy=i!=0;ball.position={-44,TableConfig::FIELD_HEIGHT,-12};
+    }
+    const float spacing=m_NumberedStatus.radius*2+.02f;int slot=1;
+    for(int row=0;row<5;++row)for(int col=0;col<=row;++col)
+        m_Physics.balls[slot++].position={19+row*spacing*.87f,TableConfig::FIELD_HEIGHT,(col-row*.5f)*spacing};
+}
+
+float TitleTable::StartApproachSeconds() const
+{
+    return TitleCameraMotion::ApproachSeconds(m_Yaw);
+}
+
+void TitleTable::BeginStart()
+{
+    if(!m_Ready||m_Starting)return;
+    m_StartYaw=TitleCameraMotion::NormalizeYaw(m_Yaw);m_Starting=true;
+    m_Released=false;m_Accumulator=0;m_CameraBlend=0;
+    m_Vfx.ClearActive();ResetRack();
+}
+
+// START後の接近で初期角度へ戻し、静止して狙いを見せた後にだけ発射する。
+void TitleTable::Step(float dt,bool released,float cameraBlend,bool idle)
 {
     if(!m_Ready)return;
-    m_CameraBlend=std::clamp(cameraBlend,0.0f,1.0f);
+    dt=std::isfinite(dt)?std::clamp(dt,0.0f,.1f):0.0f;
+    if(released&&!m_Starting)BeginStart();
+    if(idle&&!m_Starting&&!released)
+    {
+        constexpr float IdleYawPerSecond=DirectX::XM_2PI/240.0f;
+        m_Yaw=TitleCameraMotion::NormalizeYaw(m_Yaw+dt*IdleYawPerSecond);
+        m_CameraBlend=0;
+    }
+    else
+    {
+        m_CameraBlend=std::isfinite(cameraBlend)?std::clamp(cameraBlend,0.0f,1.0f):0.0f;
+        m_Yaw=TitleCameraMotion::YawAtBlend(m_StartYaw,m_CameraBlend);
+    }
     m_Age+=dt;++m_EffectFrame;
     m_ShakeCooldown=(std::max)(0.0f,m_ShakeCooldown-dt);
     m_ShakeLifetime=GameSceneCommands::TitleShakeEnabled()?(std::max)(0.0f,m_ShakeLifetime-dt):0;
-    if(m_ShakeLifetime>0)m_ShakePhase+=1.65f;
+    if(m_ShakeLifetime>0)m_ShakePhase+=1.65f*dt*60;
     m_Vfx.Update(dt,GameSceneCommands::TitleEffectsEnabled());
     if(!released)return;
     if(!m_Released)
     {
         m_Released=true;
-        auto direction=m_Physics.balls[1].position-m_Physics.balls[0].position;direction.y=0;direction.Normalize();
+        auto direction=m_Physics.balls[1].position-m_Physics.balls[0].position;
+        direction.y=0;direction.Normalize();
         m_Physics.balls[0].velocity=direction*ShotPowerRules::AtFraction(.95f);
         GameSceneCommands::PlayTitleCue(true,ShotPowerRules::AtFraction(.95f));
     }
-    m_Accumulator+=std::clamp(dt,0.0f,.1f);
-    while(m_Accumulator>=1.0f/60)
-    {m_Accumulator-=1.0f/60;m_Physics.Tick();}
+    m_Accumulator+=dt;
+    while(m_Accumulator+1e-9>=TitleTickSeconds)
+    {
+        m_Accumulator=(std::max)(0.0,m_Accumulator-TitleTickSeconds);
+        m_Physics.Tick();
+    }
 }
-/// <summary>
-/// タイトルのカメラを設定してビリヤード台と球を描き、演出用の投影情報を保存する。
-/// </summary>
+
 void TitleTable::Draw()
 {
     auto* context=Renderer::GetDeviceContext();
@@ -134,6 +174,7 @@ void TitleTable::Draw()
     const float aspect=viewport.Width/viewport.Height;
     const float distance=(230.0f-50.0f*m_CameraBlend)*(std::max)(1.0f,1.0f/aspect);
     Vector3 eye(-distance*.60f+std::sin(m_Age*.08f)*1.3f*(1-m_CameraBlend),distance*.62f,-distance*.56f);
+    eye=Vector3::Transform(eye,Matrix::CreateRotationY(m_Yaw));
     const auto shake=CollisionPresentationRules::ShakeOffset(m_ShakePhase,m_ShakeLifetime,m_ShakeStrength);
     const Vector3 targetPoint(shake.x,1,shake.z);
     RenderViewOverride::View view{DirectX::XMMatrixLookAtLH(eye,targetPoint,Vector3::UnitY),
@@ -141,48 +182,46 @@ void TitleTable::Draw()
     m_View=view.view;m_Projection=view.projection;
     m_Viewport={viewport.TopLeftX,viewport.TopLeftY,viewport.Width,viewport.Height};m_ProjectionValid=true;
     {
-        RenderViewOverride::Scope scope(view);
-        m_Table->Draw();
-        // タイトル専用の枠オブジェクト。衝突やチャージのゲーム用コンポーネントは持たない。
-        if(!m_Frame){m_Frame=std::make_unique<GameObject>("TitleFrame");m_Frame->AddComponent<TableFrameRenderComponent>()->SetChargeIndicatorsEnabled(false);}
+        RenderViewOverride::Scope scope(view);m_Table->Draw();
+        if(!m_Frame)
+        {
+            m_Frame=std::make_unique<GameObject>("TitleFrame");
+            m_Frame->GetTransform()->SetPosition(Vector3(0,TableConfig::FIELD_HEIGHT,0));
+            m_Frame->AddComponent<TableFrameRenderComponent>()->SetChargeIndicatorsEnabled(false);
+        }
         m_Frame->Draw();
         for(int i=0;i<16;++i)
         {
             if(!m_Physics.active[i])continue;
-            auto* r=m_Visual[i]->GetComponent<BallRenderComponent>();
-            const float scale=m_Physics.balls[i].status.radius/(std::max)(.001f,r->GetModelBaseRadius());
+            auto* render=m_Visual[i]->GetComponent<BallRenderComponent>();
+            const float scale=m_Physics.balls[i].status.radius/(std::max)(.001f,render->GetModelBaseRadius());
             const auto rotation=Matrix::CreateFromQuaternion(m_Physics.rotation[i]);
-            Matrix world=Matrix::CreateScale(scale)*rotation*Matrix::CreateTranslation(m_Physics.balls[i].position);
-            r->DrawMesh(world);
-
+            auto position=m_Physics.balls[i].position;
+            position.y=TableVisualPlacement::FeltHeight+m_Physics.balls[i].status.radius;
+            const Matrix world=Matrix::CreateScale(scale)*rotation*Matrix::CreateTranslation(position);
+            render->DrawMesh(world);
         }
     }
-    context->RSSetViewports(count,&previous);
-    Camera::GetInstance().SetCamera();
-    // 後続の描画処理は、従来どおり常に自身のカメラを設定する。
+    context->RSSetViewports(count,&previous);Camera::GetInstance().SetCamera();
 }
 
-namespace { const TitleTable* activeProjector=nullptr;
-    /// <summary>
-    /// 現在のタイトル台の投影処理を使い、ワールド座標を画面座標へ変換する。
-    /// </summary>
-    bool ProjectTitle(const Vector3& world,ImVec2& screen){return activeProjector&&activeProjector->Project(world,screen);}
+namespace
+{
+    const TitleTable* activeProjector=nullptr;
+    bool ProjectTitle(const Vector3& world,ImVec2& screen)
+    {return activeProjector&&activeProjector->Project(world,screen);}
 }
-/// <summary>
-/// タイトル表示の投影情報からワールド座標を画面座標に変換し、投影後の深度を確認する。
-/// </summary>
+
 bool TitleTable::Project(const Vector3& world,ImVec2& screen)const
 {
     if(!m_ProjectionValid)return false;
     const auto projected=DirectX::XMVector3Project(world,m_Viewport[0],m_Viewport[1],m_Viewport[2],m_Viewport[3],0,1,m_Projection,m_View,Matrix::Identity);
-    Vector3 p;DirectX::XMStoreFloat3(&p,projected);
-    if(!std::isfinite(p.x)||!std::isfinite(p.y)||p.z<0||p.z>1)return false;
+    Vector3 point;DirectX::XMStoreFloat3(&point,projected);
+    if(!std::isfinite(point.x)||!std::isfinite(point.y)||point.z<0||point.z>1)return false;
     const auto* vp=ImGui::GetMainViewport();
-    screen={vp->Pos.x+p.x/m_RenderWidth*vp->Size.x,vp->Pos.y+p.y/m_RenderHeight*vp->Size.y};return true;
+    screen={vp->Pos.x+point.x/m_RenderWidth*vp->Size.x,vp->Pos.y+point.y/m_RenderHeight*vp->Size.y};return true;
 }
-/// <summary>
-/// タイトル画面の台の表示範囲に、座標を投影したエフェクトを描く。
-/// </summary>
+
 void TitleTable::DrawEffects(ImDrawList* draw)
 {
     if(!m_ProjectionValid)return;

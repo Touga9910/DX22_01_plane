@@ -77,7 +77,7 @@ void TitleScene::Update()
     {
         if(Input::GetKeyTrigger(VK_SPACE)||Input::GetKeyTrigger(VK_ESCAPE)||Input::GetKeyTrigger(VK_RETURN))m_Sequence.Skip();
         m_Sequence.Advance(dt,m_Table->RackHit());
-        m_Table->Step(dt,m_Sequence.phase==TitleSequence::Phase::Break||m_Sequence.phase==TitleSequence::Phase::Fade,m_Sequence.CameraBlend());
+        m_Table->Step(dt,m_Sequence.phase==TitleSequence::Phase::Break||m_Sequence.phase==TitleSequence::Phase::Fade,m_Sequence.CameraBlend(),false);
         if(m_Sequence.ConsumeStart())
         {
             m_Table->Release();
@@ -95,7 +95,9 @@ void TitleScene::Update()
     {
     case 0:
         if(m_CanContinue&&!m_ConfirmNewRun){m_ConfirmNewRun=true;m_Message=UiText::OverwriteConfirm;return;}
-        m_Sequence.Begin(GameView::CaptureTitle().transitionTiming.fadeOutSeconds);GameSceneCommands::PlayTitleCue(false,1);return;
+        if(m_Sequence.Begin(GameView::CaptureTitle().transitionTiming.fadeOutSeconds,m_Table->StartApproachSeconds()))
+        {m_Table->BeginStart();GameSceneCommands::PlayTitleCue(false,1);}
+        return;
     case 1:
         if(m_CanContinue)
         {
@@ -125,12 +127,29 @@ void TitleScene::DrawUI()
     const auto* vp=ImGui::GetMainViewport();
     const float w=vp->WorkSize.x,h=vp->WorkSize.y;
     ui.scale=(std::min)(w*.35f/560.0f,h/900.0f);
-    ui.origin=ImVec2(vp->WorkPos.x,vp->WorkPos.y+(h-900*ui.scale)*.5f);
-    d->AddRectFilled(vp->WorkPos,ImVec2(vp->WorkPos.x+w*.35f,vp->WorkPos.y+h),IM_COL32(7,12,23,255));
-    d->AddRectFilledMultiColor(ImVec2(vp->WorkPos.x+w*.35f,vp->WorkPos.y),ImVec2(vp->WorkPos.x+w*.43f,vp->WorkPos.y+h),IM_COL32(7,12,23,220),0,0,IM_COL32(7,12,23,220));
-    if(m_Logo) ui.Art("assets/UI/Title/logo.png",42,108,492,112);
-    else {ui.Text("CAROMINO",42,108,492,112,64,Gold,false);}
-    ui.Text("BILLIARDS × ROGUELIKE",48,222,472,40,23,Cream,false);
+    ui.origin=ImVec2(vp->WorkPos.x+(w*.35f-560*ui.scale)*.5f,vp->WorkPos.y+(h-900*ui.scale)*.5f);
+    const ImU32 brass=IM_COL32(207,176,112,255),ivory=IM_COL32(242,237,218,255);
+    const ImU32 quiet=IM_COL32(150,172,172,255),disabled=IM_COL32(86,108,113,255);
+    const float seam=vp->WorkPos.x+w*.35f;
+    d->AddRectFilledMultiColor(vp->WorkPos,ImVec2(seam,vp->WorkPos.y+h),
+        IM_COL32(11,31,36,255),IM_COL32(8,24,30,255),IM_COL32(5,17,23,255),IM_COL32(7,23,28,255));
+    d->AddRectFilledMultiColor(ImVec2(seam,vp->WorkPos.y),ImVec2(vp->WorkPos.x+w*.415f,vp->WorkPos.y+h),
+        IM_COL32(8,24,30,238),IM_COL32(8,24,30,0),IM_COL32(5,17,23,0),IM_COL32(5,17,23,238));
+    d->AddLine(ui.At(29,69),ui.At(29,839),IM_COL32(189,156,92,38),ui.scale);
+    for(int ball=0;ball<3;++ball)
+        d->AddCircleFilled(ui.At(49+ball*14.0f,75),3.0f*ui.scale,
+            ball==0?brass:IM_COL32(189,156,92,76));
+    d->AddLine(ui.At(97,75),ui.At(499,75),IM_COL32(189,156,92,69),ui.scale);
+    ui.Text("BILLIARDS LOUNGE",48,92,452,24,13,brass,false);
+    if(m_Logo)ui.Art("assets/UI/Title/logo.png",42,136,472,91);
+    else
+    {
+        ui.Text("CAROMINO",49,143,466,83,64,IM_COL32(0,0,0,80),false);
+        ui.Text("CAROMINO",47,140,466,83,64,ivory,false);
+    }
+    ui.Text("BILLIARDS × ROGUELIKE",49,235,452,30,20,brass,false);
+    ui.Text("狙いを定め、一球から連鎖を。",49,274,452,30,17,quiet,false);
+    d->AddLine(ui.At(49,317),ui.At(499,317),IM_COL32(189,156,92,58),ui.scale);
     const char* names[TitleMenuCount]={
         m_ConfirmNewRun?"START (overwrite)":"START","CONTINUE","SETTINGS",
 #if defined(NDEBUG) && !defined(_DEBUG)
@@ -138,42 +157,83 @@ void TitleScene::DrawUI()
 #endif
         "QUIT"
     };
+    const char* descriptions[TitleMenuCount]={
+        m_ConfirmNewRun?"保存済みランを上書きして始める。":"新しいランを始める。",
+        m_CanContinue?"保存したランの続きから。":"保存されたランはありません。",
+        "映像・音量・操作を整える。",
+#if defined(NDEBUG) && !defined(_DEBUG)
+        "台と球の挙動を試す。",
+#endif
+        "ラウンジを出る。"
+    };
+    const char* numbers[]{"1","2","3","4","5"};
     if(!m_Sequence.Active()&&m_QuitFade<0)
     {
         for(int i=0;i<TitleMenuCount;++i)
         {
-            const float y=335+i*MenuRowSpacing;
+            const float y=340+i*MenuRowSpacing;
             const bool enabled=i!=1||m_CanContinue;
             const bool clicked=ui.Hit(names[i],48,y,452,MenuRowHeight);
             const bool hovered=ImGui::IsItemHovered();
-            if(i==1&&hovered)ImGui::SetTooltip("%s\n%s",UiText::ContinueRun,m_SaveSummary.c_str());
+            if(i==1&&hovered)
+            {
+                if(m_CanContinue)ImGui::SetTooltip("%s\n%s",UiText::ContinueRun,m_SaveSummary.c_str());
+                else ImGui::SetTooltip("保存されたランはありません。");
+            }
             if(enabled&&hovered&&(ImGui::GetIO().MouseDelta.x!=0||ImGui::GetIO().MouseDelta.y!=0)&&m_Menu.GetIndex()!=i)
             {m_Menu.SetIndex(i,TitleMenuCount);m_HoverFlash=.35f;GameSceneCommands::PlayTitleCue(false,.3f);m_ConfirmNewRun=false;}
             const bool selected=m_Menu.GetIndex()==i;
+            const bool lit=enabled&&(selected||hovered);
+            if(lit)
+            {
+                const float pulse=.5f+.5f*std::sin(m_Table->Age()*2.1f);
+                const int glow=selected?static_cast<int>(15+5*pulse+18*std::clamp(m_HoverFlash/.35f,0.0f,1.0f)):8;
+                d->AddRectFilledMultiColor(ui.At(44,y-2),ui.At(509,y+MenuRowHeight),
+                    IM_COL32(207,176,112,glow),IM_COL32(207,176,112,0),
+                    IM_COL32(207,176,112,0),IM_COL32(207,176,112,glow));
+                d->AddLine(ui.At(99,y+MenuRowHeight-3),ui.At(493,y+MenuRowHeight-3),
+                    IM_COL32(207,176,112,selected?62:26),ui.scale);
+            }
             if(selected)
             {
-                d->AddRectFilled(ui.At(44,y),ui.At(504,y+MenuRowHeight),IM_COL32(213,177,96,26),8*ui.scale);
-                d->AddCircleFilled(ui.At(62,y+MenuRowHeight*.5f),4*ui.scale,Gold);
+                d->AddLine(ui.At(25,y+24),ui.At(48,y+24),enabled?brass:disabled,1.6f*ui.scale);
+                d->AddCircleFilled(ui.At(47,y+24),1.8f*ui.scale,enabled?ivory:disabled);
             }
-            ui.Text(names[i],86,y+(MenuRowHeight-52.0f)*.5f,400,52,35,!enabled?IM_COL32(95,101,110,255):selected?Gold:Cream,false);
+            d->AddCircleFilled(ui.At(70,y+24),11.5f*ui.scale,lit?ivory:IM_COL32(14,34,40,255));
+            d->AddCircle(ui.At(70,y+24),11.5f*ui.scale,!enabled?IM_COL32(86,108,113,120):lit?brass:IM_COL32(189,156,92,90),32,ui.scale);
+            ui.Text(numbers[i],59,y+12,22,24,12,lit?IM_COL32(12,27,32,255):enabled?quiet:disabled,true);
+            const ImU32 label=!enabled?disabled:selected?ivory:IM_COL32(199,207,201,255);
+            ui.Text(names[i],102,y+(i==0?0.0f:5.0f),394,i==0?42.0f:36.0f,i==0?38.0f:29.0f,label,false);
+            if(selected||!enabled)
+                ui.Text(descriptions[i],103,y+43,392,20,13,!enabled?disabled:selected?quiet:brass,false);
             if(enabled&&clicked&&!m_ShowProgression&&!m_ShowQuit)m_Menu.Confirm(i,TitleMenuCount);
         }
-        ui.Text(m_Message.c_str(),48,705,465,66,18,Cream,false);
+        ui.Text(m_Message.c_str(),49,711,450,53,17,m_ConfirmNewRun?brass:quiet,false);
+        d->AddLine(ui.At(49,772),ui.At(499,772),IM_COL32(189,156,92,51),ui.scale);
         if(ui.Hit("progression",48,784,240,36)&&!m_ShowQuit)m_ShowProgression=true;
-        ui.Text("アセンション・実績",48,784,250,36,19,Cream,false);
+        const bool progressionHover=ImGui::IsItemHovered();
+        ui.Text("アセンション・実績",49,790,250,30,18,progressionHover?brass:quiet,false);
 #if !defined(NDEBUG) || defined(_DEBUG)
         if(ui.Hit("title_debug",320,784,180,36)&&!m_ShowQuit)GameSceneCommands::OpenDebugMode();
-        ui.Text("DEBUG",320,784,180,36,18,Cream,false);
+        ui.Text("DEBUG",376,791,124,28,15,ImGui::IsItemHovered()?brass:quiet,false);
 #endif
+        ui.Text("矢印キーで選択   ENTERで決定",49,840,450,24,12,IM_COL32(116,143,148,255),false);
     }
-    else ui.Text("START",86,345,400,52,40,Gold,false);
+    else if(m_Sequence.Active())
+    {
+        d->AddLine(ui.At(49,364),ui.At(83,364),brass,1.6f*ui.scale);
+        ui.Text("START",102,340,394,46,38,ivory,false);
+        ui.Text("ブレイクショットへ。",103,390,392,28,16,quiet,false);
+    }
 #if !defined(NDEBUG) || defined(_DEBUG)
-    ui.Text("CAROMINO / DEVELOPMENT",48,849,470,30,16,Cream,false);
+    ui.Text("DEVELOPMENT BUILD",49,870,450,20,10,IM_COL32(88,119,125,255),false);
 #endif
     m_Table->DrawEffects(d);
     if(m_Sequence.Active())
     {
-        ui.Text("SPACE / ESC / ENTER : SKIP",650,832,800,40,22);
+        d->AddText(ImGui::GetFont(),16*ui.scale,
+            ImVec2(seam+26*ui.scale,vp->WorkPos.y+h-46*ui.scale),
+            IM_COL32(150,172,172,220),"SPACE / ESC / ENTER : SKIP");
         ImGui::SetCursorScreenPos(vp->WorkPos);
         if(ImGui::InvisibleButton("skip_title",vp->WorkSize))m_Sequence.Skip();
 

@@ -36,7 +36,7 @@ int main()
     const float spacing=4.82f;int slot=1;
     for(int row=0;row<5;++row)for(int col=0;col<=row;++col)
     {
-        auto& b=spread.balls[slot++];b.status.mass=1;b.status.friction=.013f;
+        auto& b=spread.balls[slot++];b.status.mass=1;b.status.friction=.013f;b.status.restitution=.9f;
         b.position={19+row*spacing*.87f,TableConfig::FIELD_HEIGHT,(col-row*.5f)*spacing};
     }
     spread.balls[0].position.z=-12.0f;
@@ -44,10 +44,50 @@ int main()
     breakDirection.Normalize();
     spread.balls[0].velocity=breakDirection*ShotPowerRules::AtFraction(.95f);
     bool returnsTowardCue=false;float backwardTravel=0;
+    // 発射からフェード開始までの180tickを測定する。1半径以上動いた番号球を数える。
+    // 距離は各tickの位置差の合計で比較し、壁反射中の経路を過大評価しない。
+    std::array<float,16> travel{};
+    float peakWidth=0;
     for(int tick=0;tick<180;++tick)
     {
         const auto before=spread.balls;
-        assert(!spread.Tick().limitReached);
+        const auto previouslyActive=spread.active;
+        const auto result=spread.Tick();
+        assert(!result.limitReached);
+        assert(result.advancedFraction>0.99999);
+        float left=1000,right=-1000;
+        for(int i=0;i<16;++i)
+        {
+            const auto& b=spread.balls[i];
+            assert(BallCcdGeometry::Finite(b.position)&&BallCcdGeometry::Finite(b.velocity));
+            if(i>0&&previouslyActive[i])travel[i]+=(b.position-before[i].position).Length();
+            if(!spread.active[i])continue;
+            assert(std::abs(b.position.x)<=TableConfig::GetFieldWidth()*.5f+.01f);
+            assert(std::abs(b.position.z)<=TableConfig::GetFieldDepth()*.5f+.01f);
+            if(i>0){left=(std::min)(left,b.position.z);right=(std::max)(right,b.position.z);}
+        }
+        const float width=(std::max)(0.0f,right-left);
+        peakWidth=(std::max)(peakWidth,width);
+        if(tick==29||tick==59||tick==179)
+        {
+            int moved=0,moving=0;float distance=0;
+            for(int i=1;i<16;++i)
+            {
+                if(travel[i]>=spread.balls[i].status.radius)++moved;
+                if(spread.active[i]&&spread.balls[i].velocity.LengthSquared()>=.03f)++moving;
+                distance+=travel[i];
+            }
+            std::cout<<"Title spread tick "<<tick+1<<": moved="<<moved
+                <<", still moving="<<moving<<", cumulative travel="<<distance<<", width="<<width
+                <<", peak width="<<peakWidth<<"\n";
+            assert(moved==15);
+            // 変更前は30tickで距離363.7・幅55.2、60tickで距離612.1だった。
+            // 初期の広がりと反射後も続く連鎖を検証し、単一時刻の幅だけでは判定しない。
+            if(tick==29){assert(distance>420);assert(width>58);assert(moving>=12);}
+            if(tick==59){assert(distance>750);assert(moving>=7);}
+            // 変更前の3秒総移動700.7・最大幅64.7から、演出が弱くなる退行を検出する。
+            if(tick==179){assert(distance>950);assert(peakWidth>65);}
+        }
         for(int flank:{2,3})
         {
             if(spread.balls[flank].velocity.x<-.2f)returnsTowardCue=true;
@@ -57,5 +97,5 @@ int main()
     assert(spread.hit&&spread.breakFanApplied&&returnsTowardCue&&backwardTravel>10);
     assert(!collision.breakFanApplied); // アクセントは明示的に有効化し、タイトル内に限定する.
     std::cout<<"Title flank backward travel: "<<backwardTravel<<"\n";
-    std::cout<<"PASS: live tick units/friction, CCD transfer, real cushion walls, pocket removal\n";
+    std::cout<<"PASS: live tick units/friction, CCD transfer, real cushion walls, pocket removal, visible title break spread\n";
 }
