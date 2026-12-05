@@ -5,38 +5,53 @@
 #include <cmath>
 #include <limits>
 
-// ボールの連続衝突判定（CCD）で使用する幾何計算をまとめる
-// 時刻は1/60秒の物理tickを1.0とした割合で表し、位置・速度はゲーム内単位をそのまま使用
+/// @brief 球の連続衝突判定に使う接触時刻とXZ平面上の幾何を計算する。
+/// @details 時刻は秒ではなく、従来の1/60秒の物理tickを1.0とした割合で表す。
+/// 位置・半径はゲーム内の距離単位、速度は1tickあたりの同じ距離単位を使う。
+/// Vector3 は DirectX::SimpleMath::Vector3 をこの名前空間へ導入したもの。
+/// @note 各関数はワールドや入力オブジェクトを変更しない。ClosestXZ() の出力引数だけは書き込み先になる。
+/// 幾何計算の関数は不正な入力を一括検証するものではなく、不正値に対して常に NoHit を返す保証はない。
 namespace BallCcdGeometry
 {
     using DirectX::SimpleMath::Vector3;
-    inline constexpr float ContactSlop = 0.0001f;      // 接触判定の丸め誤差を吸収する許容幅
-    inline constexpr float ReleaseSlop = 0.001f;       // 接触状態を解除したとみなすための余白
-    inline constexpr float ApproachEpsilon = 0.00001f; // 接近中か判定する際の微小しきい値
-    inline constexpr double NoHit = (std::numeric_limits<double>::infinity)(); // 指定区間内に衝突しないことを表す特殊値
+    inline constexpr float ContactSlop = 0.0001f;      ///< 接触判定の丸め誤差を吸収する距離の許容幅（ゲーム内距離単位）。
+    inline constexpr float ReleaseSlop = 0.001f;       ///< 接触継続状態の解除判定に使う距離の余白（ゲーム内距離単位）。
+    inline constexpr float ApproachEpsilon = 0.00001f; ///< 接近とみなす速度の微小しきい値（ゲーム内距離単位/tick）。
+    inline constexpr double NoHit = (std::numeric_limits<double>::infinity)(); ///< 接触候補がないことを示す正の無限大。有限の接触時刻より後として比較できる。
 
-    // Vector3の全成分が有限値であればtrueを返す
-    /// <summary>
-    /// ベクトルの3成分がいずれも有限値かを判定する。
-    /// </summary>
+    /// @brief ベクトルの3成分がすべて有限値かを判定する。
+    /// @param[in] v 検査するベクトル。
+    /// @retval true x、y、zのすべてが有限値。
+    /// @retval false 少なくとも1成分がNaNまたは無限大。
     inline bool Finite(const Vector3& v)
     {
         return std::isfinite(v.x) && std::isfinite(v.y) && std::isfinite(v.z);
     }
-    // 2つのVector3の内積をdouble精度で計算
-    /// <summary>
-    /// 2つのベクトルの内積を倍精度で計算する。
-    /// </summary>
+    /// @brief 3成分の内積をdouble精度で計算する。
+    /// @param[in] a 内積の一方のベクトル。
+    /// @param[in] b 内積の他方のベクトル。
+    /// @return 各成分をdouble精度で乗算・加算した内積。
+    /// @note 入力の有限性は検査しない。
     inline double Dot(const Vector3& a, const Vector3& b)
     {
         return static_cast<double>(a.x) * b.x + static_cast<double>(a.y) * b.y + static_cast<double>(a.z) * b.z;
     }
 
-    // 相対位置offset・相対速度velocityから、半径radiusの球面へ最初に接触する時刻を返す
-    // remaining以内に接触しない場合はNoHitを返す。すでに食い込んでいる場合やtrigger指定時は0.0を返せる
-    /// <summary>
-    /// 相対位置と速度から球の接触時刻を求め、残り時間内の解を返す。
-    /// </summary>
+    /// @brief 相対運動から、判定球面へ最初に接触する時刻を求める。
+    /// @param[in] offset 判定球面の中心から移動点までの相対位置。3成分すべてを使う。
+    /// @param[in] velocity 移動点の相対速度（ゲーム内距離単位/tick）。
+    /// @param[in] radius 判定球面の半径。2球の判定では呼び出し側で半径の和を渡す。
+    /// @param[in] remaining 探索する残り時間（tick割合）。
+    /// @param[in] trigger 初期接触範囲内なら、移動方向によらず時刻0の接触として扱うか。
+    /// @return 残り時間内の最初の接触時刻（tick割合）、または NoHit。
+    /// @retval 0 許容幅内にあり、trigger がtrue、深い食い込み、十分な接近運動のいずれかに該当する場合。
+    /// @retval NoHit 初期接触の即時判定に該当せず、有効な接近・移動・時間内の接触解が得られない場合。
+    /// @pre 入力成分は有限で、radius と remaining は0以上であること。
+    /// @details 初期距離が radius + ContactSlop 以下なら、trigger がtrue、
+    /// 距離が max(0, radius - ContactSlop) より小さい、または相対位置と速度の内積が
+    /// -ApproachEpsilon * radius 未満の場合に0を返す。それ以外の初期接触は NoHit とし、
+    /// 離反・接線移動による時刻0の接触の繰り返しを避ける。
+    /// @note この関数自身はY成分を除外しない。XZ平面だけの判定では呼び出し側でY成分を0にする。
     inline double SphereTime(const Vector3& offset, const Vector3& velocity, double radius,
         double remaining, bool trigger = false)
     {
@@ -59,11 +74,14 @@ namespace BallCcdGeometry
         return time >= 0.0 && time <= remaining ? time : NoHit;
     }
 
-    // XZ平面上でpointから線分segmentへ最も近い点を返す
-    // projectionが指定されている場合は、線分始点を0・終点を1とした投影係数も格納
-    /// <summary>
-    /// XZ平面で対象点に最も近い線分上の点を求め、必要なら線分上の比率を返す。
-    /// </summary>
+    /// @brief XZ平面で対象点に最も近い線分上の座標を求める。
+    /// @param[in] point 最近点を求める対象点。戻り値のY成分にもこの点のYを使う。
+    /// @param[in] segment XZ平面へ投影して使う線分。
+    /// @param[out] projection nullptr でなければ、始点を0・終点を1とした制限前の投影係数tを書き込む。
+    /// @return tを[0,1]へ制限して求めたXZ座標と、point.yを組み合わせた最近点。
+    /// @pre 入力の位置成分が有限で、projection が nullptr でない場合は書き込み可能であること。
+    /// @note projection に書くtは[0,1]へ制限しないため、負値や1を超える値も返る。
+    /// XZ方向の長さの二乗が1.0e-20以下ならtを0とし、始点のXZ座標を使う。
     inline Vector3 ClosestXZ(const Vector3& point, const Collision::Segment& segment, float* projection = nullptr)
     {
         Vector3 direction = segment.end - segment.start;
@@ -78,11 +96,13 @@ namespace BallCcdGeometry
         return closest;
     }
 
-    // 壁線分に対してinterior側を向くXZ平面上の法線を返す
-    // 長さを持たない線分の場合はUnitXを返す
-    /// <summary>
-    /// 壁の線分から、盤面の内側を向くXZ平面上の単位法線を求める。
-    /// </summary>
+    /// @brief 壁線分のXZ方向から、内側を向く単位法線を求める。
+    /// @param[in] wall 法線の基準とする壁線分。Y成分は方向計算に使わない。
+    /// @param[in] interior 法線を向けたい側を示す点。
+    /// @return 通常はinterior側を向く、Y成分が0の単位法線。短すぎる線分では UnitX。
+    /// @pre 入力の位置成分が有限であること。
+    /// @note XZ方向の長さの二乗が1.0e-12以下なら、内側の向きにかかわらず UnitX を返す。
+    /// interior が壁の支持直線上にある場合は、方向から最初に作った法線を反転せず使う。
     inline Vector3 InwardNormal(const Collision::Segment& wall, const Vector3& interior)
     {
         Vector3 direction = wall.end - wall.start;
@@ -94,12 +114,18 @@ namespace BallCcdGeometry
         return normal;
     }
 
-    // 移動する球と壁線分がremaining以内に最初に接触する時刻を返す
-    // すでに食い込んでいる、または接触状態で壁へ接近している場合は0を返す
-    // 衝突しない場合はNoHitを返す
-    /// <summary>
-    /// 移動中の球が壁の辺または端点に到達する時刻を求める。
-    /// </summary>
+    /// @brief 移動する球が壁の側面または端点へ最初に接触する時刻を求める。
+    /// @param[in] position 球の中心位置（ゲーム内距離単位）。
+    /// @param[in] velocity 球の速度（ゲーム内距離単位/tick）。計算ではY成分を0にする。
+    /// @param[in] radius 球の半径（ゲーム内距離単位）。
+    /// @param[in] wall XZ平面上の接触候補とする壁線分。
+    /// @param[in] remaining 探索する残り時間（tick割合）。
+    /// @return 側面と両端点の候補のうち、残り時間内の最初の接触時刻（tick割合）、または NoHit。
+    /// @retval 0 すでに許容幅を超えて食い込んでいる、または許容幅内で十分に接近している場合。
+    /// @retval NoHit 探索時間内に有効な接触候補がない場合。
+    /// @pre 入力成分は有限で、radius と remaining は0以上であること。
+    /// @note XZ方向の長さが1.0e-12以下の線分では、側面計算を行わず端点の候補だけを使う。
+    /// 始点と終点が一致する場合は、1個の端点との接触に相当する。入力の位置・速度・壁は変更しない。
     inline double WallTime(const Vector3& position, Vector3 velocity, float radius,
         const Collision::Segment& wall, double remaining)
     {
@@ -134,11 +160,18 @@ namespace BallCcdGeometry
         return earliest;
     }
 
-    // ボール中心とポケット中心の連続判定から、ポケットへ接触する時刻を返す
-    // 判定半径にはボール半径とポケット半径の合計を使用
-    /// <summary>
-    /// XZ平面でボールとポケットの接触時刻を求める。
-    /// </summary>
+    /// @brief XZ平面で、移動する球がポケットの判定範囲へ接触する時刻を求める。
+    /// @param[in] position 球の中心位置（ゲーム内距離単位）。
+    /// @param[in] velocity 球の速度（ゲーム内距離単位/tick）。
+    /// @param[in] radius 球の半径（ゲーム内距離単位）。
+    /// @param[in] pocket 判定するポケットの中心と半径。
+    /// @param[in] remaining 探索する残り時間（tick割合）。
+    /// @return 残り時間内の最初の接触時刻（tick割合）、または NoHit。
+    /// @retval 0 初期位置が許容幅込みの判定範囲内にある場合。静止中や離反中でも該当する。
+    /// @retval NoHit 探索時間内に有効な接触候補がない場合。
+    /// @pre 入力成分は有限で、球とポケットの半径および remaining は0以上であること。
+    /// @details 球半径とポケット半径の和で判定し、相対位置と速度のY成分を0にして
+    /// SphereTime() のトリガー判定を使う。入力オブジェクトは変更しない。
     inline double PocketTime(Vector3 position, Vector3 velocity, float radius,
         const Collision::Sphere& pocket, double remaining)
     {

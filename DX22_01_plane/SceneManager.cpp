@@ -10,30 +10,19 @@
 
 #include <utility>
 
-// SceneManagerを未初期化状態で生成する。
-/// <summary>
-/// 管理対象のシーンがない状態でシーン管理を初期化する。
-/// </summary>
+// 管理対象と生成関数が空の既定状態を使う。
 SceneManager::SceneManager() = default;
 
-// 所有している現在のシーンを安全に破棄する。
-/// <summary>
-/// 管理対象のシーンを含むシーン管理のリソースを破棄する。
-/// </summary>
+// 所有シーンと保存済みの生成関数をメンバーの破棄に任せる。
 SceneManager::~SceneManager() = default;
 
-/// <summary>
-/// 戦闘シーンを生成するときに使うファクトリーを登録する。
-/// </summary>
+// 次回の戦闘シーン生成に使う関数を置き換える。
 void SceneManager::SetBattleSceneFactory(BattleSceneFactory factory)
 {
 	m_BattleSceneFactory = std::move(factory);
 }
 
-// 初期シーンを生成して管理対象に設定する。
-/// <summary>
-/// 未初期化のシーン管理に最初のシーンを設定する。
-/// </summary>
+// 既に管理対象があれば再初期化せず、それ以外は通常の切り替えを行う。
 bool SceneManager::Initialize(SceneType sceneType)
 {
 	if (m_Current != nullptr)
@@ -43,10 +32,7 @@ bool SceneManager::Initialize(SceneType sceneType)
 	return Change(sceneType);
 }
 
-// 有効な遷移先シーンを生成し、現在のシーンと入れ替える。
-/// <summary>
-/// 遷移先の種別を検証し、現在のシーンを破棄して対象のシーンを生成する。
-/// </summary>
+// 範囲を検証し、旧シーンを破棄してから遷移先を生成する。
 bool SceneManager::Change(SceneType sceneType)
 {
 	if (sceneType < SceneType::Title || sceneType >= SceneType::Max)
@@ -69,20 +55,14 @@ bool SceneManager::Change(SceneType sceneType)
 	return true;
 }
 
-// 現在のシーンを破棄して未初期化状態へ戻す。
-/// <summary>
-/// 管理中のシーンを破棄し、シーン種別を未初期化の状態へ戻す。
-/// </summary>
+// シーンと種別を初期化し、登録済みの生成関数は維持する。
 void SceneManager::Reset()
 {
 	m_Current.reset();
 	m_CurrentType = SceneType::Max;
 }
 
-// 指定された種別に対応する具体的なシーンを生成する。
-/// <summary>
-/// シーン種別に対応するクラスまたは登録済みのファクトリーからシーンを構築する。
-/// </summary>
+// 戦闘だけは登録関数へ委譲し、ほかは対応するシーンの生成処理を呼ぶ。
 std::unique_ptr<Scene> SceneManager::Create(SceneType sceneType) const
 {
 	switch (sceneType)

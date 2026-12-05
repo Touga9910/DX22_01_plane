@@ -9,9 +9,7 @@
 
 using namespace DirectX::SimpleMath;
 
-/// <summary>
-/// 台枠の描画と衝突のコンポーネントを取得し、台枠を盤面の高さに配置する。
-/// </summary>
+// 既存の描画・衝突コンポーネントを借用し、両方がそろう場合に所有元を基準高さへ配置する。
 void TableFrame::Awake()
 {
     GameObject* owner = GetGameObject();
@@ -37,9 +35,7 @@ void TableFrame::Awake()
     }
 }
 
-/// <summary>
-/// 台枠の衝突線分をワールド座標に変換して返す。
-/// </summary>
+// 台枠の衝突線分をワールド座標に変換して返す。
 std::vector<Collision::Segment> TableFrame::GetWalls() const
 {
     std::vector<Collision::Segment> result;
@@ -68,9 +64,7 @@ std::vector<Collision::Segment> TableFrame::GetWalls() const
     return result;
 }
 
-/// <summary>
-/// ポケットの中心をワールド座標に変換し、当たり判定用の球を返す。
-/// </summary>
+// 中心をワールド変換し、設定半径へ符号付き最大スケールを掛けた球の一覧を作る。
 std::vector<Collision::Sphere> TableFrame::GetPocketSpheres() const
 {
     std::vector<Collision::Sphere> result;

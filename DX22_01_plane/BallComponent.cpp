@@ -9,9 +9,7 @@
 
 using namespace DirectX::SimpleMath;
 
-/// <summary>
-/// ボールが使う各コンポーネントを取得し、半径と衝突処理の初期状態を設定する。
-/// </summary>
+// 必要な兄弟5型を取得し、不足時は破棄を要求する。正常取得時の同期はコライダー半径だけ。
 void BallComponent::Awake()
 {
 	GameObject* owner = GetGameObject();
@@ -36,9 +34,7 @@ void BallComponent::Awake()
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// 変換コンポーネントの位置を返し、未設定時は原点を返す。
-/// </summary>
+// 変換コンポーネントの位置を返し、未設定時は原点を返す。
 Vector3 BallComponent::GetPosition() const
 {
 	const TransformComponent* transform = GetTransform();
@@ -47,9 +43,7 @@ Vector3 BallComponent::GetPosition() const
 		: Vector3::Zero;
 }
 
-/// <summary>
-/// 変換コンポーネントの回転を返し、未設定時は単位クォータニオンを返す。
-/// </summary>
+// 変換コンポーネントの回転を返し、未設定時は単位クォータニオンを返す。
 Quaternion BallComponent::GetRotation() const
 {
 	const TransformComponent* transform = GetTransform();
@@ -58,9 +52,7 @@ Quaternion BallComponent::GetRotation() const
 		: Quaternion::Identity;
 }
 
-/// <summary>
-/// 変換コンポーネントの拡大率を返し、未設定時は各軸の拡大率を1として扱う。
-/// </summary>
+// 変換コンポーネントの拡大率を返し、未設定時は各軸の拡大率を1として扱う。
 Vector3 BallComponent::GetScale() const
 {
 	const TransformComponent* transform = GetTransform();
@@ -69,9 +61,7 @@ Vector3 BallComponent::GetScale() const
 		: Vector3::One;
 }
 
-/// <summary>
-/// 変換コンポーネントがあればボールの位置を更新する。
-/// </summary>
+// 変換コンポーネントがあればボールの位置を更新する。
 void BallComponent::SetPosition(const Vector3& position)
 {
 	if (TransformComponent* transform = GetTransform())
@@ -80,9 +70,7 @@ void BallComponent::SetPosition(const Vector3& position)
 	}
 }
 
-/// <summary>
-/// 変換コンポーネントを通してボールに指定移動量を加える。
-/// </summary>
+// 変換コンポーネントを通してボールに指定移動量を加える。
 void BallComponent::Translate(const Vector3& movement)
 {
 	if (TransformComponent* transform = GetTransform())
@@ -91,9 +79,7 @@ void BallComponent::Translate(const Vector3& movement)
 	}
 }
 
-/// <summary>
-/// 変換コンポーネントがあればボールの回転を更新する。
-/// </summary>
+// 変換コンポーネントがあればボールの回転を更新する。
 void BallComponent::SetRotation(const Quaternion& rotation)
 {
 	if (TransformComponent* transform = GetTransform())
@@ -102,9 +88,7 @@ void BallComponent::SetRotation(const Quaternion& rotation)
 	}
 }
 
-/// <summary>
-/// 変換コンポーネントがあればボールの拡大率を設定する。
-/// </summary>
+// 変換コンポーネントがあればボールの拡大率を設定する。
 void BallComponent::SetScale(const Vector3& scale)
 {
 	if (TransformComponent* transform = GetTransform())
@@ -113,9 +97,7 @@ void BallComponent::SetScale(const Vector3& scale)
 	}
 }
 
-/// <summary>
-/// ボールのステータス全体を設定し、質量や反発係数などを物理側に反映する。
-/// </summary>
+// ボールのステータス全体を設定し、質量や反発係数などを物理側に反映する。
 void BallComponent::SetStatus(const BallStatus& status)
 {
 	m_StatusComponent->SetStatus(status);
@@ -127,36 +109,28 @@ void BallComponent::SetStatus(const BallStatus& status)
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// 現在HPを設定し、関連コンポーネントの状態を同期する。
-/// </summary>
+// 現在HPを既存の上限へ制限して設定し、物理半径をコライダーへ渡す。
 void BallComponent::SetHP(int hp)
 {
 	m_StatusComponent->SetCurrentHp(hp);
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// 最大HPを設定し、関連コンポーネントの状態を同期する。
-/// </summary>
+// 最大HPを設定して現在HPの超過分を切り詰め、コライダー半径を同期する。
 void BallComponent::SetMaxHP(int maxHp)
 {
 	m_StatusComponent->SetMaxHp(maxHp);
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// 撃破フラグを解除し、関連コンポーネントの状態を同期する。
-/// </summary>
+// 撃破フラグだけを解除し、物理半径をコライダーへ渡す。
 void BallComponent::ResetDefeated()
 {
 	m_StatusComponent->ResetDefeated();
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// 衝突コンポーネントが保持するショット中の能力状態を初期化する。
-/// </summary>
+// 衝突コンポーネントが保持するショット中の能力状態を初期化する。
 void BallComponent::ResetShotAbilityState()
 {
 	if (m_BallCollisionComponent != nullptr)
@@ -165,18 +139,14 @@ void BallComponent::ResetShotAbilityState()
 	}
 }
 
-/// <summary>
-/// 指定したステータス値を適用し、関連コンポーネントを同期する。
-/// </summary>
+// HPの全回復や撃破解除を行わず、調整値・物理係数・半径を反映する。
 void BallComponent::ApplyStatusValuesOnly(const BallStatus& status)
 {
 	ApplyStatusValues(status);
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// ステータス値を更新し、質量・反発・摩擦と半径を物理側に反映する。
-/// </summary>
+// ステータス値を更新し、質量・反発・摩擦と半径を物理側に反映する。
 void BallComponent::ApplyStatusValues(const BallStatus& status)
 {
 	m_StatusComponent->ApplyStatusValuesOnly(status);
@@ -187,9 +157,7 @@ void BallComponent::ApplyStatusValues(const BallStatus& status)
 	UpdateRadius();
 }
 
-/// <summary>
-/// 衝突半径に非負の値を設定し、ステータス・物理・コライダー間で同期する。
-/// </summary>
+// 衝突半径に非負の値を設定し、ステータス・物理・コライダー間で同期する。
 void BallComponent::SetRadius(float radius)
 {
 	BallStatus status = GetStatus();
@@ -199,9 +167,7 @@ void BallComponent::SetRadius(float radius)
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// 明示された半径を優先し、未指定なら描画モデルの寸法と拡大率から半径を求める。
-/// </summary>
+// 明示された半径を優先し、未指定なら描画モデルの寸法と拡大率から半径を求める。
 void BallComponent::UpdateRadius()
 {
 	if (GetStatus().radius > 0.0f)
@@ -224,9 +190,7 @@ void BallComponent::UpdateRadius()
 	SynchronizeComponents();
 }
 
-/// <summary>
-/// コライダーの半径を物理コンポーネントの半径に合わせる。
-/// </summary>
+// 取得済みのコライダーに、物理側の半径だけを設定する。
 void BallComponent::SynchronizeComponents()
 {
 	if (m_ColliderComponent != nullptr)
@@ -235,9 +199,7 @@ void BallComponent::SynchronizeComponents()
 	}
 }
 
-/// <summary>
-/// 未撃破のボールに防御補正込みのダメージを適用し、HPが尽きたら撃破処理を行う。
-/// </summary>
+// ステータス側だけの防御計算でHPを減らし、尽きたときに撃破処理を呼ぶ。
 void BallComponent::Damage(int damage)
 {
 	if (IsDefeated())
@@ -251,9 +213,7 @@ void BallComponent::Damage(int damage)
 	}
 }
 
-/// <summary>
-/// 防御計算後の正のダメージを与え、HPが尽きたら撃破処理を行う。
-/// </summary>
+// 防御計算後の正のダメージを与え、HPが尽きたら撃破処理を行う。
 void BallComponent::DamageAfterDefense(int damage)
 {
 	if (IsDefeated() || damage <= 0)
@@ -266,18 +226,14 @@ void BallComponent::DamageAfterDefense(int damage)
 	}
 }
 
-/// <summary>
-/// 外部から受け取ったダメージを共通のダメージ処理へ渡す。
-/// </summary>
+// 外部から受け取ったダメージを共通のダメージ処理へ渡す。
 void BallComponent::TakeDamage(int damage)
 {
 	// 外部から受け取ったダメージを、共通のダメージ処理へ渡す
 	Damage(damage);
 }
 
-/// <summary>
-/// ボールを撃破状態にして移動を止め、撃破時の処理を呼び出す。
-/// </summary>
+// ボールを撃破状態にして移動を止め、撃破時の処理を呼び出す。
 void BallComponent::Defeat()
 {
 	if (IsDefeated())
@@ -298,18 +254,14 @@ void BallComponent::Defeat()
 	}
 }
 
-/// <summary>
-/// 物理ステップ開始時の位置を保存し、速度のY成分をゼロにする。
-/// </summary>
+// 物理ステップ開始時の位置を保存し、速度のY成分をゼロにする。
 void BallComponent::BeginPhysicsStep()
 {
 	m_PhysicsComponent->OldPosition() = GetPosition();
 	m_PhysicsComponent->Velocity().y = 0.0f;
 }
 
-/// <summary>
-/// 物理ステップ中の水平移動からボールの転がり回転を更新する。
-/// </summary>
+// 物理ステップ中の水平移動からボールの転がり回転を更新する。
 void BallComponent::FinishPhysicsStep()
 {
 	// ==========================
@@ -350,17 +302,13 @@ void BallComponent::FinishPhysicsStep()
 	}
 }
 
-/// <summary>
-/// ボールの位置と運動状態を初期配置に戻す。
-/// </summary>
+// ボールの位置と運動状態を初期配置に戻す。
 void BallComponent::ResetToInitialPosition()
 {
 	ResetAtPosition(m_PhysicsComponent->InitialPosition());
 }
 
-/// <summary>
-/// ボールを指定位置へ戻し、速度・加速度・転がりとショット能力を初期化する。
-/// </summary>
+// ボールを指定位置へ戻し、速度・加速度・転がりとショット能力を初期化する。
 void BallComponent::ResetAtPosition(const Vector3& position)
 {
 	ResetShotAbilityState();
@@ -371,9 +319,7 @@ void BallComponent::ResetAtPosition(const Vector3& position)
 	m_PhysicsComponent->RollingRotation() = Quaternion::Identity;
 }
 
-/// <summary>
-/// ポケットに入ったときの専用処理を呼び、未登録時は速度と加速度を止める。
-/// </summary>
+// ポケットに入ったときの専用処理を呼び、未登録時は速度と加速度を止める。
 void BallComponent::OnPocketHit()
 {
 	if (m_PocketHandler)
@@ -386,9 +332,7 @@ void BallComponent::OnPocketHit()
 	m_PhysicsComponent->Acceleration() = DirectX::SimpleMath::Vector3::Zero;
 }
 
-/// <summary>
-/// 所有するゲームオブジェクトの破棄を要求する。
-/// </summary>
+// 所有するゲームオブジェクトの破棄を要求する。
 void BallComponent::Destroy()
 {
 	if (GameObject* owner = GetGameObject())
@@ -397,9 +341,7 @@ void BallComponent::Destroy()
 	}
 }
 
-/// <summary>
-/// ボールの拡大率などを確認・調整できるImGuiのデバッグ欄を描画する。
-/// </summary>
+// ボールの拡大率などを確認・調整できるImGuiのデバッグ欄を描画する。
 void BallComponent::DrawImGui(const std::string& label)
 {
 	ImGui::PushID(label.c_str());

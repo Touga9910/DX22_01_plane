@@ -25,6 +25,7 @@ bool Texture::Load(const std::string& filename)
     return UploadRgba(pixels.get(), width, height, channels);
 }
 
+// 入力画像を呼び出し中だけ借用してデコードし、成功時のみGPU資源を差し替える。
 bool Texture::LoadFromFemory(const unsigned char* data, int len)
 {
     if (data == nullptr || len <= 0) return false;
@@ -35,6 +36,7 @@ bool Texture::LoadFromFemory(const unsigned char* data, int len)
     return UploadRgba(pixels.get(), width, height, channels);
 }
 
+// 一時資源の作成をすべて終えてから、保持ビューと画像情報をまとめて置き換える。
 bool Texture::UploadRgba(const unsigned char* pixels, int width, int height, int channels)
 {
     ID3D11Device* device = Renderer::GetDevice();
@@ -65,6 +67,7 @@ bool Texture::UploadRgba(const unsigned char* pixels, int width, int height, int
     return true;
 }
 
+// 既存のビューだけをPSのスロット0へ設定する。
 void Texture::SetGPU()
 {
     if (ID3D11DeviceContext* context = Renderer::GetDeviceContext())

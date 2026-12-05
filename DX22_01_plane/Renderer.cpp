@@ -1,4 +1,6 @@
-﻿
+﻿/// @file
+/// @brief 共有Direct3D資源の作成・更新・解放と、パイプライン設定の実装。
+
 #include "Renderer.h"
 #include "Application.h"
 #include "TableConfig.h"
@@ -42,9 +44,7 @@ ID3D11BlendState* Renderer::m_pBlendStateATC{}; // 特定のアルファテス�
 
 
 
-/// <summary>
-/// Direct3Dデバイスとスワップチェーンを作成し、描画に必要なバッファとパイプライン状態を初期化する。
-/// </summary>
+// Direct3Dデバイスとスワップチェーンを作成し、描画に必要なバッファとパイプライン状態を初期化する。
 HRESULT Renderer::Init()
 {
 	HRESULT hr = S_OK;
@@ -226,9 +226,7 @@ HRESULT Renderer::Init()
 	return S_OK;
 }
 
-/// <summary>
-/// スワップチェーンのバックバッファから描画先のビューを作成し、深度バッファとそのビューを用意する。
-/// </summary>
+// スワップチェーンのバックバッファから描画先のビューを作成し、深度バッファとそのビューを用意する。
 HRESULT Renderer::CreateRenderAndDepthResources()
 {
 	// レンダーターゲットビュー作成
@@ -270,9 +268,7 @@ HRESULT Renderer::CreateRenderAndDepthResources()
 	return hr;
 }
 
-/// <summary>
-/// デバイスコンテキストの状態を解除し、描画に使用したDirect3Dリソースを解放する。
-/// </summary>
+// デバイスコンテキストの状態を解除し、描画に使用したDirect3Dリソースを解放する。
 void Renderer::Uninit()
 {
 	if (m_pDeviceContext != nullptr) m_pDeviceContext->ClearState();
@@ -302,9 +298,7 @@ void Renderer::Uninit()
 	SAFE_RELEASE(m_pDevice);
 }
 
-/// <summary>
-/// フレームの描画先と深度バッファを設定し、指定色と初期深度でそれぞれをクリアする。
-/// </summary>
+// フレームの描画先と深度バッファを設定し、指定色と初期深度でそれぞれをクリアする。
 void Renderer::DrawStart()
 {
 	if (!m_pDeviceContext || !m_pRenderTargetView || !m_pDepthStencilView) return;
@@ -320,18 +314,14 @@ void Renderer::DrawStart()
 	m_pDeviceContext->ClearDepthStencilView(m_pDepthStencilView, D3D11_CLEAR_DEPTH, 1.0f, 0);
 }
 
-/// <summary>
-/// スワップチェーンで描画済みのバックバッファを画面に表示する。
-/// </summary>
+// スワップチェーンで描画済みのバックバッファを画面に表示する。
 void Renderer::DrawEnd()
 {
 	// ダブルバッファの切り替えを行い画面を更新する
 	m_pSwapChain->Present(1, 0);
 }
 
-/// <summary>
-/// 戦闘中は台の中央上方に照明を置き、それ以外は従来の平行光源を使う。
-/// </summary>
+// 戦闘中は台の中央上方に照明を置き、それ以外は従来の平行光源を使う。
 void Renderer::SetBattleLighting(bool battle)
 {
 	LIGHT light{};
@@ -352,26 +342,20 @@ void Renderer::SetBattleLighting(bool battle)
 	SetLight(light);
 }
 
-/// <summary>
-/// 指定された平行光源の情報をGPUの定数バッファに転送する。
-/// </summary>
+// 指定された光源情報を内部定数バッファに転送する。再バインドは行わない。
 void Renderer::SetLight(LIGHT Light)
 {
 	// ライトの設定をGPU側へ送る
 	m_pDeviceContext->UpdateSubresource(m_pLightBuffer, 0, NULL, &Light, 0, 0);
 }
 
-/// <summary>
-/// 指定されたマテリアルの情報をGPUの定数バッファに転送する。
-/// </summary>
+// 指定されたマテリアルの情報をGPUの定数バッファに転送する。
 void Renderer::SetMaterial(MATERIAL Material)
 {
 	m_pDeviceContext->UpdateSubresource(m_pMaterialBuffer, 0, NULL, &Material, 0, 0);
 }
 
-/// <summary>
-/// 指定された拡縮率と移動量からUV変換行列を作り、GPUの定数バッファに転送する。
-/// </summary>
+// 指定された拡縮率と移動量からUV変換行列を作り、GPUの定数バッファに転送する。
 void Renderer::SetUV(float u, float v, float uw, float vh)
 {
 	//UVの行列作成
@@ -383,9 +367,7 @@ void Renderer::SetUV(float u, float v, float uw, float vh)
 
 
 
-/// <summary>
-/// 指定に応じて、深度テストと深度値の書き込みを同時に有効化または無効化する。
-/// </summary>
+// 指定に応じて、深度テストと深度値の書き込みを同時に有効化または無効化する。
 void Renderer::SetDepthEnable(bool Enable)
 {
 	if (Enable) 
@@ -400,9 +382,7 @@ void Renderer::SetDepthEnable(bool Enable)
 	}
 }
 
-/// <summary>
-/// 指定に応じて、アルファ・トゥ・カバレッジ用または通常のブレンドステートを設定する。
-/// </summary>
+// ATC用ポインターまたはブレンド無効ステートを設定する。現InitではATC用ステートを作成しない。
 void Renderer::SetATCEnable(bool Enable)
 {
 	// ブレンドファクター（透明度などの調整に使用）
@@ -410,19 +390,17 @@ void Renderer::SetATCEnable(bool Enable)
 
 	if (Enable)
 	{
-		// アルファテストとカバレッジ (ATC) を有効にするブレンドステートをセット
+		// ATC用ポインターを設定する。現在のInitでは作成されずnullのまま。
 		m_pDeviceContext->OMSetBlendState(m_pBlendStateATC, blendFactor, 0xffffffff);
 	}
 	else 
 	{
-		// 通常のブレンドステートをセット
+		// ブレンド無効のBS_NONEステートを設定する。
 		m_pDeviceContext->OMSetBlendState(m_pBlendState[0], blendFactor, 0xffffffff);
 	}
 }
 
-/// <summary>
-/// ワールド行列とビュー行列を単位行列にし、左上を原点とする2D描画用の平行投影行列を設定する。
-/// </summary>
+// ワールド行列とビュー行列を単位行列にし、左上を原点とする2D描画用の平行投影行列を設定する。
 void Renderer::SetWorldViewProjection2D()
 {
 	Matrix world = Matrix::Identity;			// 単位行列にする
@@ -447,9 +425,7 @@ void Renderer::SetWorldViewProjection2D()
 	m_pDeviceContext->UpdateSubresource(m_pProjectionBuffer, 0, NULL, &projection, 0, 0);
 }
 
-/// <summary>
-/// 指定されたワールド行列を転置し、GPUの定数バッファに転送する。
-/// </summary>
+// 指定されたワールド行列を転置し、GPUの定数バッファに転送する。
 void Renderer::SetWorldMatrix(Matrix* WorldMatrix)
 {
 	Matrix world;
@@ -459,9 +435,7 @@ void Renderer::SetWorldMatrix(Matrix* WorldMatrix)
 	m_pDeviceContext->UpdateSubresource(m_pWorldBuffer, 0, NULL, &world, 0, 0);
 }
 
-/// <summary>
-/// 指定されたビュー行列を転置し、GPUの定数バッファに転送する。
-/// </summary>
+// 指定されたビュー行列を転置し、GPUの定数バッファに転送する。
 void Renderer::SetViewMatrix(Matrix* ViewMatrix)
 {
 	Matrix view;
@@ -471,9 +445,7 @@ void Renderer::SetViewMatrix(Matrix* ViewMatrix)
 	m_pDeviceContext->UpdateSubresource(m_pViewBuffer, 0, NULL, &view, 0, 0);
 }
 
-/// <summary>
-/// 指定された投影行列を転置し、GPUの定数バッファに転送する。
-/// </summary>
+// 指定された投影行列を転置し、GPUの定数バッファに転送する。
 void Renderer::SetProjectionMatrix(Matrix* ProjectionMatrix)
 {
 	Matrix projection;
@@ -483,9 +455,7 @@ void Renderer::SetProjectionMatrix(Matrix* ProjectionMatrix)
 	m_pDeviceContext->UpdateSubresource(m_pProjectionBuffer, 0, NULL, &projection, 0, 0);
 }
 
-/// <summary>
-/// ウィンドウサイズに合わせて描画リソースを作り直し、縦横比を維持するビューポートを設定する。
-/// </summary>
+// ウィンドウサイズに合わせて描画リソースを作り直し、縦横比を維持するビューポートを設定する。
 HRESULT Renderer::ResizeWindow(int width, int height)
 {
 	if (width <= 0 || height <= 0) return E_INVALIDARG;
@@ -547,9 +517,7 @@ HRESULT Renderer::ResizeWindow(int width, int height)
 	return S_OK;
 }
 
-/// <summary>
-/// HLSLソースを優先してコンパイルし、ソースがなければコンパイル済みのバイトコードを読み込む。
-/// </summary>
+// HLSLソースを優先してコンパイルし、ソースがなければコンパイル済みのバイトコードを読み込む。
 HRESULT Renderer::CompileShader(const char* szFileName, LPCSTR szEntryPoint, LPCSTR szShaderModel, void** ppShaderObject, int* pShaderObjectSize)
 {
 	if (!szFileName || !szEntryPoint || !szShaderModel ||
@@ -694,9 +662,7 @@ HRESULT Renderer::CompileShader(const char* szFileName, LPCSTR szEntryPoint, LPC
 	return S_OK;
 }
 
-/// <summary>
-/// シェーダーのバイトコードと頂点要素の定義から、頂点シェーダーと入力レイアウトを作成する。
-/// </summary>
+// シェーダーのバイトコードと頂点要素の定義から、頂点シェーダーと入力レイアウトを作成する。
 HRESULT Renderer::CreateVertexShader(ID3D11VertexShader** ppVertexShader, ID3D11InputLayout** ppVertexLayout, D3D11_INPUT_ELEMENT_DESC* pLayout, unsigned int numElements, const char* szFileName)
 {
 	if (!m_pDevice || !ppVertexShader || !ppVertexLayout ||
@@ -705,7 +671,7 @@ HRESULT Renderer::CreateVertexShader(ID3D11VertexShader** ppVertexShader, ID3D11
 	void* ShaderObject = nullptr;
 	int	ShaderObjectSize = 0;
 
-	// ファイルの拡張子に合わせてコンパイル
+	// ソースを優先し、なければCSOを読む共有処理へ渡す
 	HRESULT hr = CompileShader(szFileName, "main", "vs_5_0", &ShaderObject, &ShaderObjectSize);
 	if (FAILED(hr)) return hr;
 	std::unique_ptr<unsigned char[]> shaderBytes(static_cast<unsigned char*>(ShaderObject));
@@ -730,16 +696,14 @@ HRESULT Renderer::CreateVertexShader(ID3D11VertexShader** ppVertexShader, ID3D11
 	return hr;
 }
 
-/// <summary>
-/// シェーダーのバイトコードからピクセルシェーダーを作成する。
-/// </summary>
+// シェーダーのバイトコードからピクセルシェーダーを作成する。
 HRESULT Renderer::CreatePixelShader(ID3D11PixelShader** ppPixelShader, const char* szFileName)
 {
 	if (!m_pDevice || !ppPixelShader) return E_INVALIDARG;
 	void* ShaderObject = nullptr;
 	int	ShaderObjectSize = 0;
 
-	// ファイルの拡張子に合わせてコンパイル
+	// ソースを優先し、なければCSOを読む共有処理へ渡す
 	HRESULT hr = CompileShader(szFileName, "main", "ps_5_0", &ShaderObject, &ShaderObjectSize);
 	if (FAILED(hr)) return hr;
 	std::unique_ptr<unsigned char[]> shaderBytes(static_cast<unsigned char*>(ShaderObject));
@@ -751,9 +715,7 @@ HRESULT Renderer::CreatePixelShader(ID3D11PixelShader** ppPixelShader, const cha
 	return hr;
 }
 
-/// <summary>
-/// 現在の頂点シェーダーを使ったまま、ピクセル出力を白に固定する。
-/// </summary>
+// 現在の頂点シェーダーを使ったまま、ピクセル出力を白に固定する。
 bool Renderer::BindSolidWhitePixelShader()
 {
 	if (!m_pDeviceContext || !m_pSolidWhitePixelShader) return false;
@@ -761,9 +723,7 @@ bool Renderer::BindSolidWhitePixelShader()
 	return true;
 }
 
-/// <summary>
-/// 指定された頂点データを初期値に、CPUから書き換え可能な頂点バッファを作成する。
-/// </summary>
+// 指定された頂点データを初期値に、CPUから書き換え可能な頂点バッファを作成する。
 bool Renderer::CreateVertexBufferWrite(
 	unsigned int stride,				// １頂点当たりバイト数
 	unsigned int vertexnum,				// 頂点数
@@ -792,9 +752,7 @@ bool Renderer::CreateVertexBufferWrite(
 
 	return true;
 }
-/// <summary>
-/// 指定のサイズで、GPUが使用する既定の定数バッファを作成する。
-/// </summary>
+// 指定のサイズで、GPUが使用する既定の定数バッファを作成する。
 bool Renderer::CreateConstantBuffer(
 	unsigned int bytesize,					// コンスタントバッファサイズ
 	ID3D11Buffer** pConstantBuffer) {			// コンスタントバッファ
@@ -816,9 +774,7 @@ bool Renderer::CreateConstantBuffer(
 
 	return true;
 }
-/// <summary>
-/// 指定のサイズで、CPUから書き換え可能な定数バッファを作成する。
-/// </summary>
+// 指定のサイズで、CPUから書き換え可能な定数バッファを作成する。
 bool Renderer::CreateConstantBufferWrite(
 	unsigned int bytesize,					// コンスタントバッファサイズ
 	ID3D11Buffer** pConstantBuffer) {			// コンスタントバッファ

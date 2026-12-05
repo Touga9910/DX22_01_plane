@@ -1,0 +1,161 @@
+作成日：2026年12月5日
+
+DX22 Doxygen生成確認結果
+
+確認結果
+最終50ヘッダーの通常版（Release API）とDebug API版をDoxygen 1.18.0で実生成し、両構成とも終了コード0・警告ログ0 byte・HTML/XML検証エラー0を確認した。
+生成した公開APIの件数は下記の期待値と一致し、成功結果をlogs/doxygen/latest.jsonへ反映した。
+50対象の基準確認実行：20261205_065919_6433114a
+実行開始：2026-12-05T06:59:19.822472+09:00
+実行終了：2026-12-05T07:00:16.669316+09:00
+Doxygenバージョン：1.18.0 (8e760943e5d9581a444cf327f43a0b4d20d29482)
+
+再現手順
+外側の作業フォルダー：C:\HAL\HAL_Program\DX22\DX22_01_plane - コピー
+PowerShellで次を1回実行する。
+
+    .\DX22_01_plane\tools\generate_doxygen.ps1
+
+内側のリポジトリ：C:\HAL\HAL_Program\DX22\DX22_01_plane - コピー\DX22_01_plane
+内側から実行する場合は次のコマンドを使う。
+
+    .\tools\generate_doxygen.ps1
+
+既定のModeはBothで、通常版とDebug API版を順に生成する。新しい実行フォルダーを作り、過去の出力は上書きしない。
+PythonやDoxygenの探索、Mode・OutputRootの指定方法はdocs/1205_Doxygen一括生成の使い方.txtを参照する。
+成功した場合だけlatest.jsonを更新する。入口は最新結果から取得できる。
+次の例は内側のリポジトリで実行する。
+
+    $doxygenResult = Get-Content -LiteralPath '.\logs\doxygen\latest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    Invoke-Item -LiteralPath $doxygenResult.indexes.release
+
+外側の作業フォルダーから開く場合は、次の例を使う。
+
+    $doxygenResult = Get-Content -LiteralPath '.\DX22_01_plane\logs\doxygen\latest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    Invoke-Item -LiteralPath $doxygenResult.indexes.release
+
+Debug API版は最後のreleaseをdebugへ置き換える。
+
+起動環境の追加確認
+Windows PowerShell 5.1で直接起動を拒否された環境でも、保存済み設定を変えずに、次の起動で両構成の生成・補正・検証が成功した。
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\DX22_01_plane\tools\generate_doxygen.ps1'
+
+実行：20261205_060926_d29be96b、終了コード0。外側の作業フォルダーから起動した。
+実行ポリシーの前後記録はlogs/build/DoxygenFinalAudit_20261205/powershell5_policy_before.jsonとpowershell5_policy_after.jsonで、一致している。
+この指定は当該起動プロセスだけに適用し、システムへ保存するポリシー設定は変更していない。内側からの起動方法は使い方資料に記載した。
+
+最終生成対象
+自作221ヘッダー中の次の50件をINPUT_NAMESに指定した。対象の公開説明は各ヘッダーに集約している。
+・基礎7：FixedStepClock、GameObject、GameWorld、BallCcdGeometry、ContinuousBallStepper、BallTrajectoryPreview、Camera。
+・ライフサイクルと表示6：Component、TransformComponent、Scene、SceneManager、RenderViewOverride、BattleViewportLayout。
+・ステータスと物理7：BallStatus、BallStatusComponent、BallMechanics、BallPhysicsRules、SynchronizedBallStepper、BallPhysicsWorld、BallPhysicsComponent。
+・球・環境・形状6：BallComponent、BallCollisionComponent、Collision、SphereColliderComponent、Pocket、TableFrame。
+・入力・遷移・状態表示5：input、SceneTransition、SceneTransitionTiming、StatusEffect、BallAbilityReadiness。
+・GPU資源4：Texture、Shader、Material、Renderer。
+・完全予測と実行入口3：BallShotPrediction、GameRuntime、SceneObjectFactory。
+・能力の共通ルール6：AnchorStackRules、AxisSupportRules、CushionChargeRules、HeavyCollisionRules、PierceTraceRules、ShotRelicRules。
+・戦闘・復帰の共通ルール6：BossCombatRules、BossEncounterRules、EnemyBoardAbilityRules、AreaImpactRules、EnemyGimmickRules、PocketReturnRules。
+入力資料はAPI案内・一括生成の使い方・コメント記載規約の3件。本確認資料と未整備候補資料は生成INPUTへ追加していない。
+
+公開API件数
+区分                         通常版     Debug API版
+自作compound（型・名前空間）     99          100
+公開関数                       507          511
+公開変数・定数・フィールド       444          449
+typedef/alias                    2            2
+列挙型                           5            5
+列挙値                          22           22
+マクロ                          52           52
+XMLからのHTML API参照検査       1131         1141
+公開関数はファイル直下の関数も含む。非公開の内部型と外部ライブラリの前方宣言名前空間は自作公開APIと区別している。
+Debug API版はドキュメント生成時だけ_DEBUGを定義する。追加分はCameraのBattleCameraAngles型、4つの角度操作関数、角度3フィールドと制限値2定数である。
+このDebug API版の生成は、ゲーム実行ファイルのDebug構成をビルドしたという意味ではない。
+
+文字別索引の補正
+補正対象は当該実行で生成したfunctions*.htmlとglobals*.html。ソース、既存Doxyfile、ビルド設定へは書き戻さない。
+~のindex_~からindex__7E、_のindex__からindex__5Fへの既知の不整合だけを、同一ページ・別ページの実在アンカーに照らして訂正する。
+元のアンカーが存在すれば維持し、未知の形式や存在しないリンク先は推測で補正せず失敗させる。
+平坦な一覧には文字見出しアンカーとulの区切りを加える。既存メンバーのli内容と順序を比較し、全候補のID重複・着地点と元バイト列を確認してから一括で書き込む。
+・release：候補78ページ、補正54ページ、~のhref訂正46件、_のhref訂正2件、文字見出しアンカー追加11件。
+・debug：候補78ページ、補正54ページ、~のhref訂正46件、_のhref訂正2件、文字見出しアンカー追加11件。
+補正済みの各構成78候補を対象に、補正coreをメモリー上で再計算した。追加変更の計画は両構成とも0件で、メンバーの内容・順序と、読み取ったHTMLの全バイト列が不変だった。
+補正helperのfixture検証でも、再適用・ID重複・未対応アンカー・別ページ参照・メンバー順序を確認している。最終実行の補正件数は各構成report.jsonを参照する。
+
+末尾コメントと記載例の確認
+初期値のない21フィールドで生じていた余分な単独「<」段落は、コメントをカンマ・セミコロンの直後へ移すことで解消した。説明本文、コード本体、文字列、既存の空白・空行、BOMと改行形式は変更していない。
+今回作成したDoxygen専用設定でSTRIP_CODE_COMMENTSをNOとし、規約のC++記載例にコメント記号と日本語注釈が残るようにした。既存ビルド設定を変更する処理ではない。
+XML検証にも単独の余分な末尾注釈記号を拒否する条件を追加した。以前の生成XMLは21件を検出して拒否し、修正後の両構成は同じAPI件数で合格した。
+根拠：logs/build/DoxygenFieldMarkup_20261205/completion_report.json、old_xml_rejection.json。
+独立確認：logs/build/DoxygenFieldMarkup_20261205/independent_generated_markup_h_z.json。両構成の全XML・全HTMLに単独の余分な「<」段落がなく、21フィールドのbriefとHTML上の対応、規約コード例の注釈保持を確認した。
+
+HTML/XML検証の範囲
+XMLでは、50入力の存在、対象compoundと公開説明、関数・変数・alias・enum・macroの件数とHTMLアンカーの実在を確認した。
+NormalizeBallStatusや同名ToStringなどのファイル直下APIも宣言元ヘッダーごとに照合し、Debug専用APIの分離を確認した。
+HTMLでは、ページ・id/nameアンカー・文字別索引の着地点、CSS/JavaScript/画像等へのローカル参照、UTF-8・置換文字・未解釈Doxygenタグを検査した。
+項目                           通常版     Debug API版
+HTMLページ  280  282
+ローカル参照  13564  13667
+fragment参照  7232  7285
+文字別索引の着地点  1668  1668
+重複ID                           0              0
+検証エラー                          0              0
+自動検査で参照を追跡したCSSは各構成4件・JavaScriptは各構成9件で、追跡したローカル参照に不整合はなかった。これらは生成ファイル全体の総数ではない。
+外部サイトへ通信してリンクを検証する処理や、任意JavaScriptの実行はしていない。文字列リテラルのimport参照は追跡するが、JSデータ配列内の文字列は一律にリンク扱いしない。
+自動検査は説明・件数・タグと参照の整合を確認するもので、API契約の意味の正しさすべてを証明するものではない。整備時には実装と呼び出し側の読み合わせも実施した。
+
+追加の独立確認
+・生成XMLの全公開関数を調べ、通常版507関数の名前付き引数579件・戻り値説明対象310関数、Debug版511関数の引数580件・戻り値説明対象312関数で説明漏れ0件だった。
+・ヘッダー別のToString検証では、両構成の正常例と各ヘッダーの片方だけを削除した例の計6件を確認した。期待関数件数だけを減らして一致させても、他方の同名関数で欠落を埋め合わせず拒否した。
+・全自作221ヘッダーを使う別の統合診断でも、50対象の99compound・1032member・文書化file8件の説明とタグ節が一致し、欠落・説明差は0だった。未整備側の診断警告2856件を、公開50対象の生成警告0と混ぜていない。統合診断からlatest.jsonは更新していない。
+・外側フォルダーからWindows PowerShell 5.1で-Mode Debugと別OutputRootを指定し、Debugだけの生成・補正・検証が成功した。既定のlogs/doxygen/latest.jsonは不変で、指定した出力先のlatest.jsonだけを更新した。
+追加検証の根拠：
+  logs/build/DoxygenFinalAudit_20261205/generated_function_contracts.json
+  logs/build/DoxygenCombatRules_20261205/xml_header_negative_tools_20261205_060434_1aeda9f6/report.json
+  logs/doxygen/header_integration_final50_20261205_0642_a_g/integration_comparison.json
+  logs/build/DoxygenFinalAudit_20261205/custom_debug_invocation.json
+
+変更範囲と不変確認
+今回の変更前コピーを基準にした最終監査では、対象ソース59件の差分がコメントだけであることを確認した。
+コメントを除いたコード本体・文字列・コード側の空白と既存空行、BOM、元の改行形式を維持し、対象外の既存799件もバイト列のハッシュが一致した。
+比較対象の既存ファイルは計858件で、想定外の変更は0件。HEADとの別照合でもコメント外は一致した。HEAD照合だけはGitの改行設定に由来する差を正規化しており、変更前コピーとの比較では正規化していない。
+この基準確認実行の前後監査でも、Git可視の既存1183ファイルの変更・読取不能は0件だった。
+新規生成用設定は実行フォルダー内に作成し、既存のゲームソース・文字列・外部ライブラリ・ビルド設定を生成処理で変更していない。
+
+ビルドと関連ネイティブテスト
+最終ゲームビルド：logs/build/VerifiedReleaseZ7_20261205_064006_265.log
+VerifiedReleaseZ7のBuildが成功し、当該ログの集計は警告0・エラー0。
+これは増分Buildの結果で、全翻訳単位を再コンパイルした全Rebuildの無警告保証ではない。
+GameRewardPresentation.cppは今回のソース変更対象外で、以前のビルドでは既存C4244が10箇所あった。
+既存警告の参照：logs/build/VerifiedReleaseZ7_20261204_210019_421.log。ログ末尾の再掲を重複件数として数えていない。
+最終6ルールに関連するネイティブ4件は、ビルド終了コード0・テスト終了コード0で成功した。
+結果：logs/native_tests/DoxygenCombatRules_20261205/summary.json
+・test_ball_synergy_rules：build 0 / test 0 / pass
+・test_ball_upgrade_runtime：build 0 / test 0 / pass
+・test_boss_encounter_rules：build 0 / test 0 / pass
+・test_enemy_action_runtime：build 0 / test 0 / pass
+末尾注釈の移動後もコメント外の同一性を再監査し、上記Release Buildを再実行して成功した。
+他の整備区間の関連テスト結果はlogs/native_tests内の各Doxygen関連フォルダーに保存している。ここでの4件を、全ネイティブテストの総数という意味では使わない。
+
+視覚確認の制約
+この環境のブラウザーURLポリシーがfile:を許可しないため、生成ページをブラウザー画面で開いて目視する確認は完了していない。
+根拠：logs/build/DoxygenFinalDomains_20261205/browser_preview_result.json
+実生成・HTML/XMLの静的解析・APIアンカー・ローカル参照・索引着地点の検証は完了している。画面幅による折り返し、実際のクリック操作、JavaScriptの画面上の挙動は確認範囲に含まない。
+
+結果を参照するファイル
+・全体：logs\doxygen\runs\20261205_065919_6433114a\report.json
+・通常版：logs\doxygen\runs\20261205_065919_6433114a\release\report.json
+・Debug API版：logs\doxygen\runs\20261205_065919_6433114a\debug\report.json
+・各構成の警告：logs\doxygen\runs\20261205_065919_6433114a/release/warnings.log、debug/warnings.log
+・元ソース監査：logs/build/DoxygenFinalAudit_20261205/report.json
+・独立監査：logs/build/DoxygenFinalAudit_20261205/independent_final50_comment_audit_a_g.json
+・最新入口：logs/doxygen/latest.json
+
+今後の対象
+自作221ヘッダーのうち、最終50対象を除く171件は本生成のINPUTに含めていない。
+docs/1205_Doxygen未整備候補.txtに7分類と次の優先15件を記載した。残る171件にはsummaryを持つ104件・計535ブロックの既存説明があり、役割を引き継ぎながら引数・戻り値・単位・所有・境界条件を補う方針とする。
+旧全ヘッダー監査の警告総数を、今回50対象の警告0という結果に合算していない。
+
+最終の区切り
+最終生成・コード不変監査の完了時刻：2026-12-05T07:00:30.902520+09:00
+記録：logs/build/DoxygenFinalAudit_20261205/delivery_final.json

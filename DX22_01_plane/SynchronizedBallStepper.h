@@ -5,25 +5,36 @@
 #include <cstddef>
 #include <limits>
 
-// 全ボールを同じ時間幅ずつ移動させてから接触判定を行う同期型ステッパー
-// ゲーム固有の移動・接触処理はAdapter側へ委譲
-// 時間は秒ではなく、従来の1/60秒物理tickを1.0とした割合で扱う
+/// @brief 全活動球を同じ時間幅で移動してから接触を解決する同期分割処理。
+/// @details ゲーム固有の状態変更はAdapterへ委譲する。時間は1/60秒の物理tickを1.0とした割合。
+/// @note 現行の実行時物理はContinuousBallStepperの連続判定を使い、このStep()は同期分割の検証用テストで使う。Resultは両実装で共有する。
 namespace SynchronizedBallStepper
 {
-    inline constexpr int MaxSubsteps = 256; // 1tick内で許可する分割更新回数の上限
-    // 1tick分のステップ処理結果。
+    inline constexpr int MaxSubsteps = 256; ///< @brief この同期分割処理で1tick内に許可する移動・接触解決の反復上限。
+    /// @brief ステッパーが試みた1tick分の進行結果。
+    /// @details 同期分割と連続判定で共有し、反復回数・進行割合・処理限界を報告する。
+    /// @note 空のワールドや継続条件による途中終了では、1tick未満でもlimitReachedはfalseになり得る。
     struct Result
     {
-        int substeps = 0;               // 実行した分割更新回数
-        double advancedFraction = 0.0; // 実際に進められたtick割合
-        bool limitReached = false;     // 不正値または分割上限により最後まで処理できなかったか
+        int substeps = 0;               ///< @brief 呼び出したステッパーが数えた反復回数。同期分割では移動・接触解決、連続判定では接触時刻探索の回数。
+        double advancedFraction = 0.0; ///< @brief 実際に進めたtick割合。1.0が1/60秒の固定更新1回分で、未処理時間は含めない。
+        bool limitReached = false;     ///< @brief 不正状態、または未処理時間を残した反復上限の通知。falseだけでは1tick完了を保証しない。
     };
 
-    // world内の全有効ボールを安全な距離幅で同期移動し、環境・ボール同士の接触を順に解決
-    // ボールが存在しない場合は初期値のResultを返す
-    /// <summary>
-    /// 安全な時間刻みで有効な球を同時に進め、環境と球同士の接触を解決する。
-    /// </summary>
+    /// @brief 速度と半径から時間幅を分割し、全活動球を同期して最大1tick進める。
+    /// @tparam Adapter Count()、IsActive(i)、Velocity(i)、Radius(i)、BeginSubstep()、Move(i,dt)、ResolveEnvironment(i)、ResolvePair(i,j)、ShouldContinue()を呼べる型。
+    /// @param[in,out] world 移動と接触解決の結果をその場で反映するワールド。
+    /// @return 反復回数、進行tick割合、不正状態または上限による未処理の有無。
+    /// @details Count()は対象数、IsActive(i)は処理参加条件、Velocity(i)はLength()を呼べる速度値（ゲーム内距離単位/tick）、Radius(i)は半径（ゲーム内距離単位）を返す。
+    /// 各反復でBeginSubstep()を呼び、全活動球のMove(i,dt)の後、環境、iが小さい順の球ペアへ解決を委譲する。dtは秒でなくtick割合。
+    /// Count()が0なら初期値のResultを返す。
+    /// @pre 呼び出し中の全indexを有効に保ち、各操作からの構造変更で参照先を無効にしないこと。距離と速度は共通のゲーム内単位を使うこと。
+    /// @note 各反復で活動球の速度長と半径を検査し、非有限値または半径0以下ならlimitReachedをtrueにして終了する。
+    /// 有限で正の時間幅を得られない場合も終了する。位置やゲーム固有状態を含む完全な妥当性検査ではない。
+    /// @note ShouldContinue()は移動・接触解決後に問い合わせる。最初の反復より前には確認せず、falseなら進行済み状態を残して途中終了する。
+    /// 途中終了自体はlimitReachedをtrueにしないが、同時に反復上限へ達して未処理時間が残ればtrueになる。
+    /// @note 最大MaxSubsteps回まで反復する。1.0e-9を超える残り時間があっても未検証区間を強制移動せず、適用済み結果も巻き戻さない。
+    /// 摩擦・停止回数・ダメージ規則はこの関数では実装せず、Adapter側が必要に応じて扱う。
     template<class Adapter>
     Result Step(Adapter& world)
     {

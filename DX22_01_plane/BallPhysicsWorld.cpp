@@ -35,50 +35,30 @@ namespace
         std::vector<Pocket*> pockets;
         Vector3 interior = Vector3::Zero;
         std::vector<Collision::Sphere> pocketSpheres;
-        /// <summary>
-        /// 物理計算に使うポケットの球形領域一覧を返す。
-        /// </summary>
+        // 物理計算に使うポケットの球形領域一覧を返す。
         const auto& PocketSpheres() const { return pocketSpheres; }
-        /// <summary>
-        /// 物理計算に使う壁の線分一覧を返す。
-        /// </summary>
+        // 物理計算に使う壁の線分一覧を返す。
         const auto& Walls() const { return walls; }
-        /// <summary>
-        /// 指定番号のボールの衝突計算用状態を取得する。
-        /// </summary>
+        // 指定番号のボールの衝突計算用状態を取得する。
         auto PhysicsBody(std::size_t i) const { return bodies[i].collision->CapturePhysicsBody(); }
 
-        /// <summary>
-        /// 今回の物理計算で扱うボールの個数を返す。
-        /// </summary>
+        // 今回の物理計算で扱うボールの個数を返す。
         std::size_t Count() const { return bodies.size(); }
-        /// <summary>
-        /// 指定番号のボールが衝突計算に参加できるかを返す。
-        /// </summary>
+        // 指定番号のボールが衝突計算に参加できるかを返す。
         bool IsActive(std::size_t i) const { return bodies[i].collision->CanSimulate(); }
-        /// <summary>
-        /// 指定番号のボールの衝突半径を返す。
-        /// </summary>
+        // 指定番号のボールの衝突半径を返す。
         float Radius(std::size_t i) const { return bodies[i].ball->GetRadius(); }
-        /// <summary>
-        /// 指定番号のボールの現在速度を返す。
-        /// </summary>
+        // 指定番号のボールの現在速度を返す。
         Vector3 Velocity(std::size_t i) const { return bodies[i].ball->GetVelocity(); }
-        /// <summary>
-        /// シミュレーションを続ける条件を実行側に問い合わせる。
-        /// </summary>
+        // シミュレーションを続ける条件を実行側に問い合わせる。
         bool ShouldContinue() const { return context.shouldContinue(); }
 
-        /// <summary>
-        /// 物理サブステップの開始位置を全ボール分保存する。
-        /// </summary>
+        // 物理サブステップの開始位置を全ボール分保存する。
         void BeginSubstep()
         {
             for (Body& body : bodies) body.movementStart = body.ball->GetPosition();
         }
-        /// <summary>
-        /// 指定時間だけボールを速度方向に進め、その移動を記録する。
-        /// </summary>
+        // tick割合だけ速度方向へ移動し、移動前後の位置をコールバックへ通知する。
         void Move(std::size_t i, float interval)
         {
 			const Vector3 from = bodies[i].ball->GetPosition();
@@ -86,16 +66,12 @@ namespace
 			context.traceMovement(
 				*bodies[i].ball, from, bodies[i].ball->GetPosition());
         }
-        /// <summary>
-        /// サブステップ内に移動したボールと壁・ポケットの接触を処理する。
-        /// </summary>
+        // サブステップ内に移動したボールと壁・ポケットの接触を処理する。
         void ResolveEnvironment(std::size_t i)
         {
             bodies[i].collision->ResolveEnvironment(bodies[i].movementStart, walls, interior, pockets);
         }
-        /// <summary>
-        /// 2球の衝突を解決し、速度や位置の変化を移動記録へ反映する。
-        /// </summary>
+        // 2球の衝突を解決し、位置または速度が変わった球の環境接触を処理し直す。
         void ResolvePair(std::size_t i, std::size_t j)
         {
             const Vector3 firstStart = bodies[i].ball->GetPosition();
@@ -113,9 +89,7 @@ namespace
     };
 }
 
-/// <summary>
-/// 活動中のボール、壁、ポケットを集め、連続衝突判定で物理ステップを進める。
-/// </summary>
+// 活動中のボール、壁、ポケットを集め、連続衝突判定で物理ステップを進める。
 ContinuousBallStepper::Result BallPhysicsWorld::Step(
     const BallPhysicsWorldContext& context)
 {
@@ -144,14 +118,15 @@ ContinuousBallStepper::Result BallPhysicsWorld::Step(
         activeBalls.push_back(ball);
         world.bodies.push_back({ ball, collision, ball->GetPosition() });
     }
+    // 接触履歴と停止時の勢いを整理してから、tick開始位置を保存する。
     for (Body& body : world.bodies)
     {
         body.collision->ForgetMissingContacts(activeBalls);
         body.collision->ClearStoppedShotMomentum();
         body.ball->BeginPhysicsStep();
     }
-    // 別々の物体は、格納順や生成順に依存しない一定の空間順序で並べる。
-    // 同時刻に複数の接触が起きても、この順序で処理する。
+    // 物理状態・戦闘値・敵IDなどのキーで処理順をそろえる。
+    // 同一キーではstable_sortが元の列挙順を保つため、生成順からの独立性までは保証しない。
     for (auto& body : world.bodies)
     {
         const auto* enemy = body.ball->GetGameObject()->GetComponent<EnemyBall>();
@@ -176,6 +151,7 @@ ContinuousBallStepper::Result BallPhysicsWorld::Step(
         for (const auto& wall : world.walls) world.interior += wall.start + wall.end;
         world.interior /= static_cast<float>(world.walls.size() * 2);
     }
+    // CCDの途中終了や限界到達時も、ここまでの実移動から転がり回転を更新する。
     const auto result = ContinuousBallStepper::Step(world);
     for (Body& body : world.bodies)
         if (body.collision->CanSimulate()) body.ball->FinishPhysicsStep();

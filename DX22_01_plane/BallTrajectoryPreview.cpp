@@ -24,9 +24,7 @@ namespace
 	constexpr int MaximumContactsPerTick = 32;
 	constexpr std::size_t MaximumPathPoints = 1000;
 
-	/// <summary>
-	/// 新しい位置が間隔と上限の条件を満たす場合に軌跡へ追加する。
-	/// </summary>
+	// 新しい位置が間隔と上限の条件を満たす場合に軌跡へ追加する。
 	void AddPathPoint(
 		BallTrajectoryPreview::Result& result,
 		const Vector3& position,
@@ -49,9 +47,7 @@ namespace
 		result.path.push_back(position);
 	}
 
-	/// <summary>
-	/// 2球が十分に離れたとき、貫通と接触の記録から相手を除く。
-	/// </summary>
+	// 2球が十分に離れたとき、貫通と接触の記録から相手を除く。
 	void EraseReleasedContact(
 		BallPhysicsRules::Body& player,
 		BallPhysicsRules::Body& other)
@@ -71,9 +67,7 @@ namespace
 }
 
 #ifndef BALL_TRAJECTORY_PREVIEW_PHYSICS_ONLY
-/// <summary>
-/// 指定されたボール、壁、ポケットから弾道プレビューの入力をコピーする。
-/// </summary>
+// 指定された一覧から、列挙順を保って物理入力をコピーする。
 BallTrajectoryPreview::Input BallTrajectoryPreview::Capture(
 	const std::vector<BallComponent*>& balls,
 	const std::vector<TableFrame*>& tableFrames,
@@ -161,9 +155,7 @@ BallTrajectoryPreview::Input BallTrajectoryPreview::Capture(
 	return input;
 }
 
-/// <summary>
-/// ゲームワールドから活動中のボールや盤面を収集し、弾道プレビューの入力を作る。
-/// </summary>
+// ワールドの列挙順に物理入力をコピーし、各球の利用可否はactiveへ記録する。
 BallTrajectoryPreview::Input BallTrajectoryPreview::Capture(
 	const GameWorld& world,
 	const BallComponent& player,
@@ -244,9 +236,7 @@ BallTrajectoryPreview::Input BallTrajectoryPreview::Capture(
 }
 #endif
 
-/// <summary>
-/// コピーした物理状態でショットを進め、プレビュー用の軌跡と接触を求める。
-/// </summary>
+// コピー内のショット球だけを移動し、表示する進入軌道と最初の遮断接触を求める。
 BallTrajectoryPreview::Result BallTrajectoryPreview::Predict(
 	Input input,
 	const Vector3& velocity,
@@ -428,9 +418,7 @@ BallTrajectoryPreview::Result BallTrajectoryPreview::Predict(
 }
 
 #ifndef BALL_TRAJECTORY_PREVIEW_PHYSICS_ONLY
-/// <summary>
-/// 弾道プレビューの再計算に使う、入力状態の識別ハッシュを求める。
-/// </summary>
+// キャッシュ判定用に選択した物理入力を順次ハッシュ化する。
 std::uint64_t BallTrajectoryPreview::WorldKey(
 	const GameWorld& world,
 	int pierceMaximumUses,

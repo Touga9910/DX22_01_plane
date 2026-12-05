@@ -1,0 +1,117 @@
+作成日：2026年12月5日
+
+# Doxygen一括生成の使い方 {#doxygen_workflow}
+
+## 実行方法
+
+リポジトリーのルートで、PowerShellから次のコマンドを実行する。
+
+    .\tools\generate_doxygen.ps1
+
+通常版とDebug API版を順に生成し、文字別索引を補正して、HTML・XML・参照リンク・元ファイルの不変を確認する。
+現在の外側の作業フォルダー（DX22_01_plane - コピー）から実行する場合は、次の形を使う。
+
+    .\DX22_01_plane\tools\generate_doxygen.ps1
+
+内側のリポジトリー（.slnとtoolsがあるDX22_01_plane）では、最初に示したコマンドを使う。
+それ以外の場所からはgenerate_doxygen.ps1を絶対パスで指定する。
+
+### Windows PowerShell 5.1で起動を制限される場合
+
+この環境では直接のスクリプト起動が実行ポリシーで拒否されたため、今回の起動プロセスだけに指定を付けて動作確認した。
+外側の作業フォルダーからは次のコマンドを使える。
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\DX22_01_plane\tools\generate_doxygen.ps1'
+
+内側のリポジトリーから実行する場合は次の形になる。
+
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File '.\tools\generate_doxygen.ps1'
+
+この指定は起動するプロセスだけに適用する。保存済みの実行ポリシーを変更するコマンドは使わず、実行前後の設定値が一致することを確認した。
+
+## 生成対象
+
+次の50ヘッダーを生成する。
+
+- 基礎：FixedStepClock、GameObject、GameWorld、BallCcdGeometry、ContinuousBallStepper、BallTrajectoryPreview、Camera。
+- ライフサイクルと表示：Component、TransformComponent、Scene、SceneManager、RenderViewOverride、BattleViewportLayout。
+- 共通ステータスと物理：BallStatus、BallStatusComponent、BallMechanics、BallPhysicsRules、SynchronizedBallStepper、BallPhysicsWorld、BallPhysicsComponent。
+- 球・環境・形状：BallComponent、BallCollisionComponent、Collision、SphereColliderComponent、Pocket、TableFrame。
+- 入力・遷移・状態表示：input、SceneTransition、SceneTransitionTiming、StatusEffect、BallAbilityReadiness。
+- GPU資源と描画：Texture、Shader、Material、Renderer。
+- 完全ショット予測と実行入口：BallShotPrediction、GameRuntime、SceneObjectFactory。
+- 能力の共通ルール：AnchorStackRules、AxisSupportRules、CushionChargeRules、HeavyCollisionRules、PierceTraceRules、ShotRelicRules。
+- 戦闘と復帰の共通ルール：BossCombatRules、BossEncounterRules、EnemyBoardAbilityRules、AreaImpactRules、EnemyGimmickRules、PocketReturnRules。
+
+公開APIの説明はヘッダーから取得する。Debug API版だけ、ドキュメント生成用の前処理で_DEBUGを定義する。
+
+## 必要なツール
+
+Python 3.10以降、Git、Doxygenが必要。
+Doxygen 1.18.0で生成と索引補正を検証済み。対応できない索引形式の場合は、補正内容を推測せず失敗として報告する。
+PythonはPATH、前回成功時の実行パス、利用可能なCodex同梱ランタイムから探す。
+Doxygenは-DoxygenPath、DOXYGEN_PATH環境変数、PATH、前回成功時の実行パス、以前の検証でlogs/build配下へ展開した実行ファイルの順に探す。
+ツールを明示する場合は次の形で指定する。
+
+    .\tools\generate_doxygen.ps1 -PythonPath 'C:\Python\python.exe' -DoxygenPath 'C:\Doxygen\doxygen.exe'
+
+通常版だけなら-Mode Release、Debug API版だけなら-Mode Debugを指定する。
+別の出力先を使う場合は-OutputRootを指定する。安全のため、出力先はこのリポジトリーのlogs配下に限定している。
+
+    .\tools\generate_doxygen.ps1 -Mode Release -OutputRoot '.\logs\doxygen_review'
+
+-OutputRootを指定した場合、runsとlatest.jsonも指定先の配下に作成する。以下のHTMLを開く例でも、latest.jsonのパスをその出力先へ変更する。
+
+## 出力
+
+既定ではlogs/doxygen/runs/実行日時_識別子/配下に、新しい出力を保存する。
+release/html/index.htmlとdebug/html/index.htmlが入口で、XML、生成ログ、警告、索引補正、リンク検証の結果も同じ実行フォルダーに残る。
+report.jsonが全体の結果、各構成のreport.jsonが詳細の結果になる。
+
+全工程が成功したときだけ、logs/doxygen/latest.jsonを今回の成功結果へ更新する。
+latest.jsonのindexesに、各HTML入口の絶対パスが入る。
+通常版のHTMLを開く場合は、内側のリポジトリーでPowerShellから次のように実行する。
+
+    $doxygenResult = Get-Content -LiteralPath '.\logs\doxygen\latest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    Invoke-Item -LiteralPath $doxygenResult.indexes.release
+
+外側の作業フォルダーから開く場合は、次の例を使う。
+
+    $doxygenResult = Get-Content -LiteralPath '.\DX22_01_plane\logs\doxygen\latest.json' -Raw -Encoding UTF8 | ConvertFrom-Json
+    Invoke-Item -LiteralPath $doxygenResult.indexes.release
+
+Debug API版を開く場合は、最後のreleaseをdebugへ置き換える。
+Modeを片方だけ指定した実行では、その構成の入口だけがindexesに入る。
+失敗時は終了コードが0以外になり、ログと結果を確認できる。前回成功結果の参照と過去の生成物は維持する。
+失敗した実行を調べるときは、コンソールの「失敗: .../report.json」に表示されたファイルを開く。
+latest.jsonは前回成功のままなので、そこから失敗した実行の結果を探さない。
+Pythonの未検出や出力先の拒否など、生成開始前のエラーはコンソールの表示を確認する。
+
+## 確認する内容
+
+- Doxygenの終了コードと警告ログ。警告が残った場合は成功として扱わない。
+- 総索引の文字別リンク、既存項目の内容・順序、アンカーの重複。
+- HTMLから参照されるページ、アンカー、CSS、JavaScript、画像等のローカル参照。
+- UTF-8、文字化けを示す置換文字、未解釈のDoxygenタグ。
+- XMLでの対象APIと公開説明の存在、公開API件数、通常版とDebug専用APIの分離。
+- 実行前に存在したGit管理対象と非無視ファイルのハッシュ。実行中の変更を検出した場合は成功結果を公開しない。
+
+JavaScriptそのものを実行する検証ではない。importの文字列参照は調べるが、navtree等のデータ配列内の文字列を一律にリンクとして扱うことはしない。
+外部サイトへのリンクは通信して検証しない。
+
+現在の50ヘッダーでは、公開関数は通常版507件・Debug API版511件として照合する。ファイル直下の関数も含む。
+列挙型5件・列挙値22件・マクロ52件も照合し、非公開の内部型は公開対象と区別する。
+名前空間にある公開のstatic定数もHTMLへ出力する。StatusEffectとEnemyBoardAbilityRulesにある同名のToStringは、宣言元ヘッダーごとに抽出と参照を確認する。
+将来、ゲーム本体のAPIを追加・削除した場合は、その変更内容を確認したうえでgenerate.pyのINPUT_NAMES、PRIMARY_COMPOUNDS、EXPECTED_COUNTS、EXPECTED_EXTRA_COUNTSも更新する。
+
+## 変更範囲
+
+生成に必要なDoxyfileは実行フォルダーへ新規作成する。
+ゲーム本体・既存文字列・外部ライブラリ・既存のビルド設定を変更する処理は含めていない。
+索引補正は、その実行で生成したHTMLにだけ行う。
+
+## 制作方針との関係
+
+プレイヤーに見える挙動や、取得前後の選択・狙い・連鎖は変えない。
+共有物理・予測・ワールド管理等の契約を確認しやすくし、今後の修正時に仕様の取り違えを減らすための資料生成手順として用いる。
+成功条件は、生成警告・リンク不整合がなく、元ファイルのハッシュが一致し、一回の実行で検証済みの通常版とDebug API版を得られること。

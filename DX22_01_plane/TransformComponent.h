@@ -4,20 +4,23 @@
 
 #include "Component.h"
 
+/// @brief 位置・回転・拡縮率を保持し、ワールド変換行列を生成するコンポーネント。
+/// @details 初期値は位置がゼロ、回転が単位クォータニオン、各軸の拡縮率が1。
+/// @note getter の参照は自身のメンバーへの借用値。setter による変更は同じ参照からも観測され、
+/// 自身の破棄後は使用できない。設定時の有限性検査や回転の正規化は行わない。
 class TransformComponent : public Component
 {
 public:
-    /// <summary>
-    /// 現在の位置を返す。
-    /// </summary>
+    /// @brief 保持する位置を取得する。
+    /// @return 位置のワールド座標への借用参照。値のコピーではない。
     const DirectX::SimpleMath::Vector3& GetPosition() const
     {
         return m_Position;
     }
 
-    /// <summary>
-    /// 位置を指定された座標に変更する。
-    /// </summary>
+    /// @brief 保持する位置を指定座標へ置き換える。
+    /// @param[in] position 設定するワールド座標。値をコピーして保持する。
+    /// @note 入力の有限性を検査しない。
     void SetPosition(
         const DirectX::SimpleMath::Vector3& position
     )
@@ -25,17 +28,16 @@ public:
         m_Position = position;
     }
 
-    /// <summary>
-    /// 現在の回転をクォータニオンで返す。
-    /// </summary>
+    /// @brief 保持する回転を取得する。
+    /// @return 回転クォータニオンへの借用参照。値のコピーではない。
     const DirectX::SimpleMath::Quaternion& GetRotation() const
     {
         return m_Rotation;
     }
 
-    /// <summary>
-    /// 回転を指定されたクォータニオンに変更する。
-    /// </summary>
+    /// @brief 保持する回転を指定クォータニオンへ置き換える。
+    /// @param[in] rotation 設定する回転。値をコピーして保持する。
+    /// @note 有限性や単位長を検査せず、正規化も行わない。
     void SetRotation(
         const DirectX::SimpleMath::Quaternion& rotation
     )
@@ -43,17 +45,16 @@ public:
         m_Rotation = rotation;
     }
 
-    /// <summary>
-    /// 各軸の現在の拡縮率を返す。
-    /// </summary>
+    /// @brief 保持する各軸の拡縮率を取得する。
+    /// @return X・Y・Z軸の倍率への借用参照。値のコピーではない。
     const DirectX::SimpleMath::Vector3& GetScale() const
     {
         return m_Scale;
     }
 
-    /// <summary>
-    /// 各軸の拡縮率を設定する。
-    /// </summary>
+    /// @brief 保持する各軸の拡縮率を置き換える。
+    /// @param[in] scale X・Y・Z軸の倍率。値をコピーして保持する。
+    /// @note 有限性や符号を検査せず、ゼロや負値もそのまま保持する。
     void SetScale(
         const DirectX::SimpleMath::Vector3& scale
     )
@@ -61,10 +62,9 @@ public:
         m_Scale = scale;
     }
 
-    // 現在位置へ移動量を加える
-    /// <summary>
-    /// 指定された移動量を現在の位置に加える。
-    /// </summary>
+    /// @brief 現在の位置へ指定した移動量を加える。
+    /// @param[in] movement ワールド座標の各成分へ加算する移動量。
+    /// @note 回転や拡縮率は変更せず、入力の有限性も検査しない。
     void Translate(
         const DirectX::SimpleMath::Vector3& movement
     )
@@ -72,10 +72,9 @@ public:
         m_Position += movement;
     }
 
-    // 描画に使用するワールド行列を生成する
-    /// <summary>
-    /// 拡縮、回転、平行移動を組み合わせてワールド変換行列を求める。
-    /// </summary>
+    /// @brief 保持する拡縮率・回転・位置からワールド変換行列を生成する。
+    /// @return Scale * Rotation * Translation の順で乗算した行列の値。
+    /// @note 保持している値は変更しない。回転値の正規化や不正値の補正も行わない。
     DirectX::SimpleMath::Matrix GetWorldMatrix() const
     {
         using namespace DirectX::SimpleMath;

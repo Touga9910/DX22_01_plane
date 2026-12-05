@@ -5,14 +5,10 @@
 
 #include <algorithm>
 
-/// <summary>
-/// ワールドが所有するゲームオブジェクトを解放する。
-/// </summary>
+// 所有コンテナーの破棄により、各GameObjectのデストラクターを呼び出す。
 GameWorld::~GameWorld() = default;
 
-/// <summary>
-/// 削除予定のオブジェクトを除き、所有する各コンポーネントに処理を適用する。
-/// </summary>
+// 所有元の巡回開始時だけ破棄要求を判定し、各コンポーネントの有効フラグは見ない。
 void GameWorld::VisitComponents(
 	ComponentVisitor visitor,
 	void* context) const
@@ -30,9 +26,7 @@ void GameWorld::VisitComponents(
 	}
 }
 
-/// <summary>
-/// 指定した名前でゲームオブジェクトを作成し、ワールドに登録する。
-/// </summary>
+// 構築済みのオブジェクトを所有コンテナーへ移し、借用ポインターを返す。
 GameObject* GameWorld::Create(const std::string& name)
 {
 	auto gameObject = std::make_unique<GameObject>(name);
@@ -41,9 +35,7 @@ GameObject* GameWorld::Create(const std::string& name)
 	return result;
 }
 
-/// <summary>
-/// ワールドが所有する指定オブジェクトへ遅延削除を要求する。
-/// </summary>
+// 所有関係を確認できた場合だけ、対象の破棄要求フラグを設定する。
 void GameWorld::RequestDestroy(GameObject* gameObject)
 {
 	if (gameObject != nullptr && Contains(gameObject))
@@ -52,9 +44,7 @@ void GameWorld::RequestDestroy(GameObject* gameObject)
 	}
 }
 
-/// <summary>
-/// 削除が要求されたゲームオブジェクトをワールドから取り除く。
-/// </summary>
+// 破棄要求済みのunique_ptrを除去し、その場で実体を破棄する。
 void GameWorld::RemoveDestroyed()
 {
 	std::erase_if(
@@ -65,13 +55,11 @@ void GameWorld::RemoveDestroyed()
 		});
 }
 
-/// <summary>
-/// 開始時点で存在するオブジェクトのフレーム更新を実行する。
-/// </summary>
+// 開始時の件数に対してUpdateを呼び、有効状態と破棄要求の判定はGameObject側へ委ねる。
 void GameWorld::Update()
 {
 	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
-	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
+	// 新しく生成したオブジェクトはこの呼び出しでは処理せず、別の走査から参加し得る。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -80,13 +68,11 @@ void GameWorld::Update()
 	}
 }
 
-/// <summary>
-/// 開始時点で存在するオブジェクトの固定時間更新を実行する。
-/// </summary>
+// 開始時の件数に対してFixedUpdateを呼び、有効状態と破棄要求の判定はGameObject側へ委ねる。
 void GameWorld::FixedUpdate()
 {
 	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
-	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
+	// 新しく生成したオブジェクトはこの呼び出しでは処理せず、別の走査から参加し得る。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -95,13 +81,11 @@ void GameWorld::FixedUpdate()
 	}
 }
 
-/// <summary>
-/// 開始時点で存在するオブジェクトの後処理更新を実行する。
-/// </summary>
+// 開始時の件数に対してLateUpdateを呼び、有効状態と破棄要求の判定はGameObject側へ委ねる。
 void GameWorld::LateUpdate()
 {
 	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
-	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
+	// 新しく生成したオブジェクトはこの呼び出しでは処理せず、別の走査から参加し得る。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -110,13 +94,11 @@ void GameWorld::LateUpdate()
 	}
 }
 
-/// <summary>
-/// 開始時点で存在するオブジェクトの描画を実行する。
-/// </summary>
+// 開始時の件数に対してDrawを呼び、有効状態と破棄要求の判定はGameObject側へ委ねる。
 void GameWorld::Draw()
 {
 	// コンポーネントがオブジェクトを追加し得るため、コールバックをまたいでベクターのイテレーターを保持しない。
-	// 新しく生成したオブジェクトは、この種の次回の処理へ回す。
+	// 新しく生成したオブジェクトはこの呼び出しでは処理せず、別の走査から参加し得る。
 	const std::size_t count = m_Objects.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
@@ -125,9 +107,7 @@ void GameWorld::Draw()
 	}
 }
 
-/// <summary>
-/// 全オブジェクトの終了処理を呼び出し、ワールドを空にする。
-/// </summary>
+// 全オブジェクトへのUninit呼び出しが完了してから、所有コンテナーを空にする。
 void GameWorld::Clear()
 {
 	for (const auto& gameObject : m_Objects)
@@ -137,9 +117,7 @@ void GameWorld::Clear()
 	m_Objects.clear();
 }
 
-/// <summary>
-/// 指定したゲームオブジェクトがワールドに登録され、削除予定になっていないかを返す。
-/// </summary>
+// 所有アドレスとの一致と破棄要求だけを判定し、有効フラグでは除外しない。
 bool GameWorld::Contains(const GameObject* gameObject) const
 {
 	if (gameObject == nullptr)
@@ -156,9 +134,7 @@ bool GameWorld::Contains(const GameObject* gameObject) const
 		});
 }
 
-/// <summary>
-/// 指定したコンポーネントのアドレスが、ワールド所有の有効なオブジェクトに属するかを返す。
-/// </summary>
+// 破棄要求のない所有元を対象に、コンポーネントの所有アドレスと照合する。
 bool GameWorld::Contains(const Component* component) const
 {
 	// 呼び出し側が、コンポーネントの破棄後もアドレスを保持している場合がある。
@@ -175,9 +151,7 @@ bool GameWorld::Contains(const Component* component) const
 	return false;
 }
 
-/// <summary>
-/// 指定したタグが付いた有効なゲームオブジェクトの一覧を返す。
-/// </summary>
+// 最初に取得したTagComponentを照合し、破棄要求のない所有元を一回ずつ追加する。
 std::vector<GameObject*> GameWorld::GetObjectsWithTag(GameObjectTag tag) const
 {
 	std::vector<GameObject*> result;

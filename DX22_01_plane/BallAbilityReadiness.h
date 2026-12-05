@@ -8,26 +8,44 @@
 #include <string>
 #include <vector>
 
-// 表示専用の評価。共有ルールの状態をコピーしてから消費結果を調べるため、
-// リソース、対象、ショットの選択は変更しない。
+/// @brief 球の能力準備を表示用に評価し、ヒントとバッジ配置の値を提供する。
+/// @details 消費を試す重量状態は局所コピーを使い、貫通状態は読み取り専用で参照する。資源・対象・ショット選択は変更しない。
+/// @note readyやoverchargedは表示上の条件であり、実際の発射許可、命中や効果成立を保証しない。
+/// LayoutBadge()だけはImGuiの現在フォントへ依存し、値評価の関数とは利用条件を分ける。
 namespace BallAbilityReadiness
 {
+    /// @brief 能力準備の表示へ渡す資源数と、借用する貫通状態。
+    /// @note 数値と敵錨一覧は自身の値。pierceの参照先は所有・延命しない。
     struct Context
     {
-        int heavyStacks = 0;
-        const PierceTraceRules::State* pierce = nullptr;
-        int reflectionStacks = 0;
-        int playerAnchorStacks = 0;
-        std::vector<int> livingEnemyMarks;
+        int heavyStacks = 0;///< @brief 表示評価へ渡す重量スタック数。重量の局所計算では0以上へ制限する。
+        const PierceTraceRules::State* pierce = nullptr;///< @brief ミニオン評価で読む貫通状態への借用ポインター。nullptrなら空の状態として評価する。
+        int reflectionStacks = 0;///< @brief 跳弾準備の必要数と比較する反射スタック数。
+        int playerAnchorStacks = 0;///< @brief アンカーの追加ダメージ段階を求める消費前の自錨数。
+        std::vector<int> livingEnemyMarks;///< @brief 呼び出し側が生存敵について収集した敵錨数。敵の実在や生存状態はここでは再確認しない。
     };
+    /// @brief 表示用ヒント文字列と準備判定の結果。
+    /// @note 文字列は自身で所有する。フラグはゲーム操作の許可や実行結果ではない。
     struct Result
     {
-        std::string hint;
-        bool ready = false;
-        bool overcharged = false;
+        std::string hint;///< @brief 能力準備の表示用テキスト。未対応IDでは空。
+        bool ready = false;///< @brief 該当能力の表示用準備条件を満たすか。実際のショット許可ではない。
+        bool overcharged = false;///< @brief 一部のフィニッシャーで追加の準備条件を満たすか。すべての能力に共通する強化保証ではない。
     };
+    /// @brief UTF-8のchar8_t列のアドレスを、同じバイト列のconst charポインターとして返す。
+    /// @param[in] value 読み替えるアドレス。nullptrなら戻り値もnullptr。
+    /// @return 元と同じバイト列への借用ポインター。文字コード変換やコピーは行わない。
+    /// @note 所有権と寿命は入力に従い、文字列として使う間は参照先を有効に保つ。
     inline const char* Text(const char8_t* value) { return reinterpret_cast<const char*>(value); }
 
+    /// @brief アンカーフィニッシャーの範囲攻撃準備を、指定した錨数と調整値から評価する。
+    /// @param[in] ball 判定する球の定義IDと調整値。
+    /// @param[in] marks 想定する相手の敵錨数。0以下ならfalse。
+    /// @param[in] playerStacks 消費前の自錨数。共有計算では負値を0として扱う。
+    /// @retval true 対応IDで、消費数がしきい値以上、追加ダメージの半分が正、範囲半径が正となる。
+    /// @retval false 表示用条件を満たさない。
+    /// @pre 調整値とスタック数は共有ルールが扱える範囲にし、整数の積がintで表せること。
+    /// @note 正規化や消費は行わない。敵の実在・位置・命中可能性、ショットの許可状態は検証しない。
     inline bool AnchorAreaAvailable(const PlayerBallData& ball, int marks, int playerStacks)
     {
         if (ball.definitionId != "player_anchor_finisher" || marks <= 0) return false;
@@ -39,6 +57,16 @@ namespace BallAbilityReadiness
             status.anchorFinisherAoeRadius > 0.0f;
     }
 
+    /// @brief 定義IDに応じ、能力準備の表示用ヒントとフラグを値として求める。
+    /// @param[in] ball 判定対象の定義IDと調整値。正規化や選択状態の変更はしない。
+    /// @param[in] context 共有資源数と敵錨数の入力。pierceが非nullなら参照先も呼び出し中有効に保つ。
+    /// @return 所有するヒント文字列と表示用フラグ。対応しないIDなら空文字列とfalseのフラグ。
+    /// @pre 調整値・資源数は共有ルールが扱える範囲にし、整数演算結果を表現可能にすること。
+    /// @details 重量の消費・準備判定は局所状態へコピーして試し、貫通状態は読み取り専用で使う。入力資源や実ワールドを更新しない。
+    /// 対応するのは重量連鎖、衝突強化、ミニオン・跳弾・アンカーのフィニッシャー、停止シールドの6定義ID。
+    /// @note readyは通常ショットや能力の使用許可ではなく、falseでも弱い効果などが発生し得る。命中や全戦闘結果は予測しない。
+    /// アンカーフィニッシャーは単体追撃候補があるだけでもreadyとなり、範囲攻撃準備とは一致しない。
+    /// @note ImGuiの状態を使う配置はLayoutBadge()が別に扱い、この評価関数は現在フォントを参照しない。
     inline Result Evaluate(const PlayerBallData& ball, const Context& context)
     {
         Result result;
@@ -122,7 +150,17 @@ namespace BallAbilityReadiness
         return result;
     }
 
-    struct BadgeLayout { ImVec2 minimum{}, maximum{}; float fontSize = 0; };
+    /// @brief ヒント用バッジの画面座標の矩形と文字サイズ。
+    struct BadgeLayout { ImVec2 minimum{}/**< @brief 矩形の左上画面座標（px）。 */, maximum{}/**< @brief 矩形の右下画面座標（px）。 */; float fontSize = 0/**< @brief 文字計測と描画に使うサイズ（px）。LayoutBadge()が現在フォントから計算する。 */; };
+    /// @brief カード内のヒント用矩形と、現在フォントで幅に収まるよう縮めた文字サイズを計算する。
+    /// @param[in] cardPosition カード左上の画面座標（px）。
+    /// @param[in] cardSize カードの幅と高さ（px）。
+    /// @param[in] hint 現在フォントで計測する、呼び出し中有効な終端NUL付き文字列。
+    /// @return 画面座標の矩形と文字サイズを持つ値。描画やクリック判定は行わない。
+    /// @pre ImGuiの現在コンテキストとフォントが利用可能で、文字列が非nullであること。
+    /// @details 基準文字サイズ13から、矩形幅の内側8pxを除いた幅（最低1px）と文字幅を比較して縮小する。
+    /// @note 上下方向の収まりや最小文字サイズは保証せず、矩形の正規化や入力全体の有限性検査も行わない。
+    /// 現在フォントへ依存するUI用の計算であり、Evaluate()とは利用条件が異なる。
     inline BadgeLayout LayoutBadge(ImVec2 cardPosition, ImVec2 cardSize, const char* hint)
     {
         BadgeLayout result;

@@ -1,17 +1,13 @@
 ﻿#include	"Shader.h"
 #include	"renderer.h"
 
-/// <summary>
-/// 指定されたファイルから頂点シェーダー、入力レイアウト、ピクセルシェーダーを作成する。
-/// </summary>
+// 作成処理へ委譲し、返された成否は使用しない。
 void Shader::Create(std::string vs, std::string ps)
 {
 	CreateChecked(vs, ps);
 }
 
-/// <summary>
-/// 既存のシェーダーを解放して指定ファイルから作り直し、作成の成否を返す。
-/// </summary>
+// 既存のシェーダーを解放して指定ファイルから作り直し、作成の成否を返す。
 bool Shader::CreateChecked(const std::string& vs, const std::string& ps)
 {
 	m_pVertexShader.Reset();
@@ -68,9 +64,7 @@ bool Shader::CreateChecked(const std::string& vs, const std::string& ps)
 	return true;
 }
 
-/// <summary>
-/// このオブジェクトのシェーダーと頂点入力レイアウトを描画パイプラインに設定する。
-/// </summary>
+// このオブジェクトのシェーダーと頂点入力レイアウトを描画パイプラインに設定する。
 void Shader::SetGPU()
 {
 	ID3D11DeviceContext* devicecontext = Renderer::GetDeviceContext();

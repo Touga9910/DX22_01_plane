@@ -1,0 +1,204 @@
+作成日：2026年12月5日
+
+DX22 Doxygen未整備候補（最終50対象を除く171ヘッダー）
+
+調査範囲と資料の位置づけ
+対象はリポジトリ直下のDX22_01_plane内にある自作221ヘッダー。外部ライブラリstb_image.hと下位ディレクトリーのvendorは含めない。
+調査時のINPUT_NAMESは50件。既存44件と最終追加6件の合計50件を本資料の対象外とし、残る171件から次の優先15件を選んだ。
+最終追加6件：BossCombatRules.h、BossEncounterRules.h、EnemyBoardAbilityRules.h、AreaImpactRules.h、EnemyGimmickRules.h、PocketReturnRules.h。
+これら6件は今回の整備・実生成確認の対象であり、本資料の『未整備』候補には重ねて数えない。生成成功の最終判定は当該実行のreport.json・警告ログ・検証結果を参照する。
+本資料の作成では未整備171件のソースと生成設定を変更していない。新規INPUTへの追加もしない。
+
+参照元
+リポジトリ基準：C:\HAL\HAL_Program\DX22\DX22_01_plane - コピー\DX22_01_plane
+・tools/doxygen/generate.py の INPUT_NAMES
+・logs/doxygen/header_audit_20261205/scope.json、xml、warnings.log
+・以下の現行ヘッダーと、記載した実装・呼び出し側
+行番号はこの資料を作成した時点のもの。以下のDX22_01_plane/...は上記リポジトリからの相対パス。
+
+既存コメントと生成不足の観測
+・未整備171件中、summaryブロックを持つヘッダーは104件、ブロック総数は535件。privateも含む原文の個数で、公開APIの網羅数ではない。
+・この171件には明示的な@brief/@param/@return/@retvalタグが見つからなかった。通常コメントやsummaryの説明が存在しない、という意味ではない。
+・旧XMLでは、たとえばBossPocketRulesの3関数、PlayerShieldRules::Absorb、EnemyChargeRulesの2関数にsummary本文が抽出されている。一方、引数・戻り値の専用説明は空だった。
+・GameShotPredictionの旧XMLでは7関数記録のうち説明付きは削除コンストラクターだけ。AreaImpactRulesの旧XMLは今回の整備前の参考記録であり、現行50対象の品質結果として扱わない。
+・旧全ヘッダー監査はreleaseのみの基準調査で、現行50対象の実生成結果ではない。本資料では旧警告総数を現在の結果へ合算・転記しない。
+・整備は既存の役割説明を引き継ぎ、param/return、単位、所有・借用、境界・副作用を補うことを中心とする。
+
+全体の仮分類
+名称と入口の役割による排他的な作業分類。厳密な依存層の分類ではない。
+・共有ルール・数値/幾何計算：15件
+・実行窓口・戦闘/シーン/ラン進行：52件
+・実体・データ・生成/関連コンポーネント：21件
+・表示・UI・レイアウト：37件
+・描画資源・モデル・音声：12件
+・計測・調整・設定/永続化：28件
+・共通型・起動/デバッグ補助：6件
+合計171件。各分類の全ファイル名は末尾に記載する。
+
+次の優先15件
+順位は警告数ではなく、既整備APIからの参照、誤読時の影響、実装の分岐と確認量を基準にした。
+
+01. BossPocketRules.h（最優先：ボスの安全配置と入球後復帰）
+  対象：DX22_01_plane/BossPocketRules.h:17・42・60。81行、summary 3件。
+  既存説明：既存summary3件が、配置可否・出現候補・復帰候補という役割を説明する。
+  補う契約：XZ判定、半径和に加える0.5、接線の扱い、探索順で最初の候補を返す点、optionalが空になる条件、返す座標のYをAPIごとに補う。FindSpawnPositionは希望点が安全なら元のYを保つが、代替点ではFIELD_HEIGHTへ置く。
+  読み合わせ：ボスHPや実体を直接変更せず、障害物・ポケット一覧は呼び出し中の借用。安全性の範囲は渡された一覧と標準盤面寸法であり、完全な経路探索や全ワールド配置保証としない。
+  接続・根拠：DX22_01_plane/BallShotPrediction.cpp:263・267、GamePocketLifecycle.cpp:76、GameBattleBridge.cpp:1423。
+
+02. EnemyPhaseActionRules.h（最優先：実行と予測で使う敵行動の補完）
+  対象：DX22_01_plane/EnemyPhaseActionRules.h:9・16・25。37行、summary 0件。
+  既存説明：summaryは0件だが、通常コメントに共通利用の目的とChargeAttackの倍率補完理由がある。
+  補う契約：Previewの引数6個と戻り行動を文書化する。usesPhaseAttackTimingがfalseならstunned等より先にplannedActionをそのまま返す。フェーズ時はstunnedならWaitを返す。それ以外ではWait以外の予定を保持し、予定がWaitの場合だけturnsUntilAttack<=1で補完する。
+  読み合わせ：PreviewDefeatは値で受けたsnapshotのコピーを返す。実際のタイマー・敵行動を進めず、予定がWaitからChargeAttackへ補完された時だけ倍率を置き換える。
+  接続・根拠：DX22_01_plane/BallShotPrediction.cpp:42、BattleController.cpp:856、GameDamageAndDefeat.cpp:273。
+
+03. EnemyChargeRules.h（最優先：チャージ妨害の事実と予測の境界）
+  対象：DX22_01_plane/EnemyChargeRules.h:16・32。76行、summary 2件。
+  既存説明：summary2件が、貫通軸の適用ダメージの蓄積と中断理由の計算を説明する。
+  補う契約：EvaluateShotのmovementDistanceは始点と終点のXZ変位の長さであり、経路の累積移動距離ではない。半径・移動距離・移動しきい値はワールド距離、直径倍率とHP比率は無次元と明記する。
+  読み合わせ：active=falseの既定結果、正の移動・正の貫通ダメージの追加条件、移動理由が優先される順序、負設定の部分補正と有限性/int加算前提を示す。関数自体は実敵のチャージを解除しない。
+  接続・根拠：DX22_01_plane/EnemyBall.cpp:554・916、BattleTypes.h:73。
+
+04. PlayerShieldRules.h（高：シールド消費とHP適用の分離）
+  対象：DX22_01_plane/PlayerShieldRules.h:10。18行、summary 1件。
+  既存説明：summary1件が、シールドを消費し残ダメージを返す役割を既に説明する。
+  補う契約：shieldはin,outで負値を0へ直す。damageは負値を0として扱い、戻り値は吸収量ではなくHPへ渡す残量。ダメージ0でも負のshieldが補正される。
+  読み合わせ：HPや撃破を変更する関数と誤認させず、シールド量・HPダメージの整数単位、コピーと実体どちらへ適用しているかを呼び出し側と分ける。
+  接続・根拠：DX22_01_plane/BallShotPrediction.cpp:249、GameDamageAndDefeat.cpp:58。
+
+05. BattleFlowRules.h（高：固定停止確認とフェーズ進行の共通判断）
+  対象：DX22_01_plane/BattleFlowRules.h:7・19・27・46・71・86。97行、summary 6件。
+  既存説明：summary6件が各判定の役割を説明する一方、PhaseStartStateの3フィールドと定数の文書はない。
+  補う契約：RequiredStoppedTicks=11は固定更新の回数で、秒や通常フレーム数ではない。BeginPhaseBattleの無効条件で全0を返す点、turnsPerPhaseをそのまま使う場合、勝利判定のlivingEnemyCount==0を明記する。
+  読み合わせ：入力の敵数や状態は呼び出し側が作る。ワールドを走査・敵を生成・シーンを進行する機能ではなく、予測completeと戦闘勝利を同一視しない。
+  接続・根拠：DX22_01_plane/BattleController.cpp:52・266・327・883、BallShotPrediction.cpp:966。
+
+06. ShotCombatRules.h（高：敵同士接触の基礎ダメージ）
+  対象：DX22_01_plane/ShotCombatRules.h:11。15行、summary 1件。
+  既存説明：summary1件と通常コメントに、追突力とレリック分を別々に非負として加算する意図がある。
+  補う契約：impactAttackとbonusをそれぞれmax(0,値)にすること、整数和の表現可能範囲、返す値へ防御・HP処理が含まれないことをparam/returnで明示する。
+  読み合わせ：球種別はこの関数が確認せず、BallPhysicsRules::ContactDamageがenemy同士の分岐で使う。単なる関数名の言い換えから、共有する計算範囲へ説明を広げる。
+  接続・根拠：DX22_01_plane/BallPhysicsRules.h:538・564。
+
+07. EnemyData.h（高：敵の設定値と実行状態の分担）
+  対象：DX22_01_plane/EnemyData.h:12・29・42・50・59。71行、summary 0件。
+  既存説明：summaryは0件。通常コメントは各データ群の役割、半径・摩擦・待機ターンなどの意味を多く説明する。
+  補う契約：3structと全fieldを対象に、ワールド距離/tick/ターン/無次元の違い、maxHpとBallStatusの役割、描画scaleと衝突半径の区別、状態効果の所有を整理する。
+  読み合わせ：設定値を保持するだけで正規化・ロード・実敵への適用は別処理。pocketDamageRatioなどはconsumerごとの参照範囲を確認し、BallShotPredictionが全設定を等しく利用すると断言しない。
+  接続・根拠：DX22_01_plane/EnemyBall.cpp:121、BallShotPrediction.cpp:70・115付近、EnemyGimmickRulesとEnemyBoardAbilityRules。
+
+08. BattleTypes.h（高：戦闘スナップショットと結果型の語彙）
+  対象：DX22_01_plane/BattleTypes.h:5・29・45・58・73・84。130行、summary 4件。
+  既存説明：summary4件に変換関数・WasInterruptedの役割があり、通常コメントには撃破前の事実採取という重要条件がある。
+  補う契約：EnemyDefeatSnapshotは撃破後の現在値でなく、HP変化前に採る予定行動の値。ChargeInterruptionResultの距離・しきい値・ダメージとWasInterruptedがreasonだけを見る点を文書化する。
+  読み合わせ：BattleState/Result/EnemyDamageKind等の全enum値、Waitが取消済み行動も表す点、ToStringの未知値fallbackと返す文字列の借用を定義する。状態機械がClearReward/GameOverを含むとはしない。
+  接続・根拠：DX22_01_plane/EnemyPhaseActionRules.h:25、EnemyChargeRules.h:32、EnemyBall.cppのダメージ・中断処理。
+
+09. PlayerBallData.h（高：候補球の値、カテゴリ、軸生成条件）
+  対象：DX22_01_plane/PlayerBallData.h:25・54・79・118・122・137。141行、summary 8件。
+  既存説明：summary8件と通常コメントが、カテゴリとdefinitionIdの分離、個体ID、強化表、カテゴリ別の最低保証を説明する。
+  補う契約：PlayerBallDataは値を所有し、upgradeLevelとCanUpgrade、2件のupgradeTable、instanceId=0の意味、BallUpgradeStep aliasを文書化する。AxisStackGenerationはカテゴリにより最低1を返すが、他カテゴリの値はそのまま返す。
+  読み合わせ：BallCategoryFromIdはheavy/pierce/bounce/anchorを先に判定し、その後definitionIdを参照する。categoryIdがstandardの場合にもdefinitionId側で別カテゴリになり得るため、全カテゴリIDが常に優先されると書かない。
+  接続・根拠：DX22_01_plane/BallShotPrediction.cppのoffer適用とshotCategory設定、BallAbilityReadiness.h、AxisSupportRules.h。
+
+10. GameShotPrediction.h（中高：Gameから2種類の予測へ渡す入口）
+  対象：DX22_01_plane/GameShotPrediction.h:25・29・30・35・36・40。46行、summary 1件。
+  既存説明：summary1件は削除コンストラクターのみ。通常コメントはGameを入力コンポーネントへ公開しない境界を説明する。
+  補う契約：Gameの有効期間、PlayerBall/offerの借用、速度のワールド距離/tick、skipFirstPlayerFriction、値を採る時点、入力構築時にvelocity.Length()をlaunchPowerへ使う点を示す。
+  読み合わせ：PreviewはBallTrajectoryPreviewの専用ループ、PredictはBallShotPredictionからContinuousへ進む。WorldKeyは部分キーで、WriteVerificationには条件付きファイル出力がある。
+  接続・根拠：DX22_01_plane/GameBattleBridge.cpp:547・597・611・623・637・645・658。
+
+11. BattleController.h（中高：実戦の終了処理と外部Hook）
+  対象：DX22_01_plane/BattleController.h:27・83・91・95・169・175。319行、summary 27件。
+  既存説明：summary27件は主にgetterなど。通常コメントにWorld非所有・外部処理境界・固定更新の呼び順がある。
+  補う契約：InitializeのWorldは借用しHooksは値で保持するが、捕捉先の延命まで保証しない。Updateは秒、OnFixedStepCompletedは固定tick単位で、trueの意味はcatch-up停止要求として説明する。
+  読み合わせ：ConsumeResultの読出し後None、参照getterの寿命と更新、CompleteShotの速度ゼロ化・復帰・敵攻撃への遷移を実装と照合する。予測completeはこの一連の実イベント完了ではない。
+  接続・根拠：DX22_01_plane/BattleController.cpp:159・249・290・399・478、GameFixedPhysics.cpp。
+
+12. EnemyBall.h（中高：撃破と物理的な残存の区別）
+  対象：DX22_01_plane/EnemyBall.h:38・48・55・59・110。554行、summary 72件。
+  既存説明：summary72件が各getter等の役割を説明し、通常コメントは致死後も球体を残す重要な前提を既に持つ。
+  補う契約：Awake/Initの兄弟コンポーネントと設定適用、借用getter、DefeatとRemoveFromFieldAfterPocketの違い、TakeDamageのHP・通知・勢い・チャージ記録への副作用を整理する。
+  読み合わせ：CanParticipateInCombat=falseはCCDからの削除と同義ではない。BossState/TurnState、予定行動、段階猶予、予測がCaptureする範囲を個別に記載し、bool失敗時に全状態不変と一括保証しない。
+  接続・根拠：DX22_01_plane/EnemyBall.cpp:121・324・400・517、BallCollisionComponentとBallShotPrediction::Capture。
+
+13. PlayerBall.h（中高：入力・ショット・ポケットと借用状態）
+  対象：DX22_01_plane/PlayerBall.h:53・63・91・107・118・126・199。445行、summary 31件。
+  既存説明：summary31件が役割を説明する。Shotは速度代入、SetStatusは予測dirty化も行い、名前だけでは処理範囲が異なる。
+  補う契約：Awake後のm_Ball結び付け、GetStatus/GetAuraStatusEffectsの参照寿命、GetBallの借用、直接getterがnull検査をしない条件、速度単位を示す。
+  読み合わせ：ShotとFireAutomatedShotの通知・初回摩擦の違い、TakeDamageのシールド適用前の最低1と、吸収後のHP減少が0にもなる処理順、OnPocketHitと復帰の時機、簡易プレビューの入力条件をCPPと照合する。
+  接続・根拠：DX22_01_plane/PlayerBall.cpp:31・159・336、GameShotStart.cpp、GameShotPredictionとの接点。
+
+14. GameRuntimeState.h（中：時計と計測スナップショットの詳細）
+  対象：DX22_01_plane/GameRuntimeState.h:105・114・120・126・127・154・176。232行、summary 4件。
+  既存説明：summary4件は主に参照getter。通常コメントにはGameの可変ループ基盤と所有範囲の説明がある。
+  補う契約：SceneManager/GameWorld/SceneTransitionの所有と借用を示し、秒・ミリ秒・tick・substepsの単位を全snapshot fieldへ補う。CaptureFrameTimingは内部参照、CaptureAimingPerformanceなどは値という差も必要。
+  読み合わせ：ResetPhysicsTiming後の次回経過時間置換、StopPhysicsCatchUp、累積DroppedSecondsと直近値の差を明記する。CompletedAimingSequenceは名前から照準終了と推測せず、activeかつ容量分サンプルを持つ時の実条件に合わせる。
+  接続・根拠：DX22_01_plane/GameRuntimeState.cpp:90・102・139・162・231・328・388、GameRuntime.h。
+
+15. ShotPhysicsTelemetry.h（中：物理結果の観測と時間単位）
+  対象：DX22_01_plane/ShotPhysicsTelemetry.h:18・67・84・119・135・173・221。306行、summary 10件。
+  既存説明：summary10件はprivateを含む。観測対象はルール側が判定してから渡すという通常コメントがある。
+  補う契約：全snapshot/event fieldのワールド距離・距離/tick・マイクロ秒・回数を明示し、BeginShot/Reset/EndShotの状態変化と返却コピーを説明する。
+  読み合わせ：EndShotは内部をinactiveにしてコピーを返し、2回目は空の値。enemyKeyは不透明ID。stableIndexは呼び出し側の観測用番号で、実行時の初期登録では元のenemies一覧の添字を使う。除外により欠番が生じ、保存先enemyDistances配列の添字や永続IDと一致する保証はない。初期登録後の追加には最大番号の次を使い、同ペアの集計だけ番号の順を揃える。RecordEnemyMovementはdistance<=0を無視するが、NaNや正の無限大は除外しない。
+  接続・根拠：DX22_01_plane/BalanceLoggerShot.cpp:50・152、BalanceLoggerEvents.cpp:24・42・54、BalanceLoggerTelemetryJson.cpp:42。
+
+推奨する区切り
+・第1段：1～6の小さな共有ルール。成立条件・戻り値と副作用を揃え、現行の物理・予測・最終6ルールへ説明を接続する。
+・第2段：7～10のデータ・語彙・予測入口。設定値、取得済みの値、呼び出し中の借用、実行状態の違いを揃える。
+・第3段：11～15の実行主体と計測。public APIだけを先に固定し、CPPの通知・状態遷移・例外/失敗時挙動を段階的に照合する。
+この順位は次の整備候補の資料であり、ここに挙げた全機能が未実装・不具合という判定ではない。観測した条件を文書化する際にも、コード修正とは分けて扱う。
+
+各分類のファイル一覧
+
+共有ルール・数値/幾何計算（15件）
+  BattleFlowRules.h、BossPocketRules.h、CollisionPresentationRules.h、CombatAudioRules.h、CombatPresentationRules.h
+  EnemyAttackTiming.h、EnemyChargeRules.h、EnemyHpScaling.h、EnemyPhaseActionRules.h、PlayerShieldRules.h
+  ShotCombatRules.h、ShotPowerRules.h、TableConfig.h、TableGeometry.h、TitlePhysicsWorld.h
+
+実行窓口・戦闘/シーン/ラン進行（52件）
+  Application.h、ApplicationLifecycle.h、BattleController.h、BattleDebugHotReload.h、BattleScene.h
+  BattleSceneObjectFactory.h、BattleSceneServices.h、BattleSceneSetup.h、BattleTypes.h、Game.h
+  GameBallSelectionState.h、GameBattleCommands.h、GameBattleEvents.h、GameBattleState.h、GameDebugController.h
+  GameDebugHost.h、GameEvent.h、GameMcpAudioDiagnostics.h、GameMcpBridge.h、GameMcpCommandHandlers.h
+  GameMcpCommands.h、GameMcpCommandValidation.h、GameMcpState.h、GameMcpStateSerialization.h、GameObjectTag.h
+  GamePauseState.h、GamePlayerState.h、GameRewardState.h、GameRunDefaults.h、GameRunSession.h
+  GameRuntimeState.h、GameSceneCommands.h、GameSceneDebugName.h、GameShotPrediction.h、GameStageOverrideState.h
+  GameTypes.h、RestSiteScene.h、ResultScene.h、RunController.h、RunEventRuntime.h
+  RunEventScene.h、RunMap.h、RunProgressConstants.h、RunProgressController.h、RunResultSnapshot.h
+  RunRouteCommands.h、ShopScene.h、StageBase.h、StageSelector.h、StageSelectScene.h
+  TitleScene.h、TitleTable.h
+
+実体・データ・生成/関連コンポーネント（21件）
+  BallFactory.h、BallRenderComponent.h、BossShotPlanner.h、BreakBall.h、EnemyActionPlanner.h
+  EnemyAttackComponent.h、EnemyBall.h、EnemyData.h、NuisanceBall.h、PierceMinion.h
+  PlayerAuraEffect.h、PlayerBall.h、PlayerBallData.h、PlayerDeck.h、PlayerRunAnalysis.h
+  PlayerRunStatus.h、PocketFactory.h、StageData.h、TableFrameCollisionComponent.h、TableFrameRenderComponent.h
+  TagComponent.h
+
+表示・UI・レイアウト（37件）
+  AxisFinisherPresentation.h、BallCardPresentation.h、BallUpgradePresentationData.h、BattleHandLayout.h、BattleHudReservations.h
+  BattleReadyPanel.h、ClearRewardPresentation.h、CollisionVfxSystem.h、CombatOverlayDrawing.h、DeckGalleryPresentation.h
+  EnemyInfoLayout.h、EnemyText.h、EnemyValidationLayout.h、GameBattleView.h、GamePresentation.h
+  GamePresentationPrimitives.h、GameShotTraceView.h、GameUi.h、GameView.h、GoldUi.h
+  IllustratedUi.h、LoungeServicePresentation.h、MenuSelection.h、PlayerBallText.h、PlayerBallUI.h
+  RelicSymbolPresentation.h、RewardFieldLayout.h、RouteVisualPath.h、RunEventView.h、RunRouteView.h
+  ShotResultPresentation.h、StageLayoutEditor.h、TableVisualMesh.h、TableVisualPlacement.h、TitleSequence.h
+  UiText.h、WindowWorkAreaLayout.h
+
+描画資源・モデル・音声（12件）
+  AssimpPerse.h、AudioFeedback.h、Ground.h、GroundRenderComponent.h、IndexBuffer.h
+  Mesh.h、MeshRenderer.h、sound.h、StaticMesh.h、Texture2D.h
+  Texture2DFactory.h、VertexBuffer.h
+
+計測・調整・設定/永続化（28件）
+  BalanceAutoPlayer.h、BalanceAutoPlayerPolicy.h、BalanceLogger.h、BalanceLoggerShotSummary.h、BalanceLoggerTelemetryJson.h
+  BalanceValidationController.h、BallStatusJson.h、DynamicBalanceController.h、EnemyValidationSettings.h、GameBalanceRuntime.h
+  GameEncounterBalance.h、GameMcpJson.h、GamePersistenceRuntime.h、GameRunSaveState.h、GameSaveManager.h
+  GameSettingsRuntime.h、LocalPerformanceLogger.h、NormalPlayBalance.h、PierceAttackTelemetry.h、PlayerBallDataLoader.h
+  PlayerBallSaveData.h、ProgressionProfile.h、RelicSaveData.h、RunStatisticsTracker.h、SettingsManager.h
+  ShotPhysicsTelemetry.h、StageDataLoader.h、StatusEffectJson.h
+
+共通型・起動/デバッグ補助（6件）
+  BuildPch.h、DebugBattleSetup.h、DebugRunPreset.h、DebugRunSetup.h、main.h
+  utility.h

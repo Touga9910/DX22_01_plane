@@ -4,18 +4,27 @@
 #include "SynchronizedBallStepper.h"
 #include <vector>
 
-// 全ボール・壁・ポケットの中から最も早い衝突時刻を求め、その時刻まで一括で進めるCCDステッパー
-// 接触解決後の速度で次の最短時刻を再計算
-// Bodyが保持する接触継続状態と、このTOI反復回数は別の概念として管理
+/// @brief 最初の接触時刻まで全有効球を同期移動する、連続衝突判定のステッパー。
+/// @details 1回の Step() は1tick分の進行を試みる。時刻は従来の1/60秒の物理tickを1.0とした割合で表す。
+/// 接触解決で変わった位置・速度を次の探索へ反映し、移動・接触の具体的な効果はAdapterへ委ねる。
+/// @note 球が保持する接触継続状態と、接触時刻の探索反復回数は別の概念として扱う。
+/// 摩擦やtick開始時の停止判定を実行する処理は、この名前空間には含まれない。
 namespace ContinuousBallStepper
 {
+    /// @brief 1tick内の探索反復回数、進めた時間割合、処理限界の有無を表す結果型。
+    /// @details substeps は初期時刻の処理を除く探索ループの実行回数で、時刻が進まない反復も数える。
+    /// advancedFraction は進めたtick割合で、1.0が1tickに相当する。
+    /// limitReached は検出した不正状態、または未処理時間を残した反復上限を表す。
+    /// @note 空のワールドやAdapterの途中終了要求では、進行が1tick未満でも limitReached はfalseになり得る。
+    /// 完了の判断では advancedFraction と呼び出し側の終了条件も確認する。
     using Result = SynchronizedBallStepper::Result;
-    inline constexpr int MaxIterations = 256; // 1tick内で許可する衝突時刻反復回数の上限
+    inline constexpr int MaxIterations = 256; ///< 1tick内で行う接触時刻探索・同期移動の反復上限。初期時刻の接触解決は回数に含めない。
 
-    // 位置・速度が有限で、半径と質量が正の有効な物理Bodyか判定
-    /// <summary>
-    /// 球の位置と速度が有限で、半径と質量が有限かつ正であることを確認する。
-    /// </summary>
+    /// @brief 球の位置・速度・半径・質量が、このステッパーの検査条件を満たすかを返す。
+    /// @param[in] body 検査する物理状態。
+    /// @retval true 位置と速度の全成分が有限で、半径と質量も有限かつ正。
+    /// @retval false 検査対象の値が上記の条件を満たさない。
+    /// @note その他の状態やワールドとの整合性までは検査せず、bodyも変更しない。
     inline bool Valid(const BallPhysicsRules::Body& body)
     {
         return BallCcdGeometry::Finite(body.position) && BallCcdGeometry::Finite(body.velocity) &&
@@ -23,15 +32,18 @@ namespace ContinuousBallStepper
             std::isfinite(body.status.mass) && body.status.mass > 0;
     }
 
-    // 現在時刻で発生している環境接触とボール同士の接触を解決
-    // 同時刻ではポケットを含む環境処理を先に行い、その後でボール同士を処理
-    /// <summary>
-    /// 現在時刻の環境接触を先に処理し、その後で有効な球同士の接触を解決する。
-    /// </summary>
+    /// @brief 現在時刻の環境接触を先に呼び出し、その後で有効な球同士の接触を処理する。
+    /// @tparam Adapter 件数・有効状態の照会と、環境・球同士の接触処理を提供する型。
+    /// @param[in,out] world 接触処理によって位置・速度・有効状態などが変わるワールド。
+    /// @details Adapterには Count()、IsActive(i)、ResolveEnvironment(i)、ResolvePair(i,j) が必要。
+    /// 有効な各球への環境処理を終えてから、添字順の組合せ i < j を処理する。
+    /// @pre 各照会とコールバックを通して、走査対象の添字を有効に保つこと。
+    /// @note 環境処理で無効になった球は、続く球同士の処理から除外する。
+    /// ポケットと壁の処理順やダメージなどの具体的な効果は、Adapter側の実装に従う。
     template<class Adapter>
     void ResolveContacts(Adapter& world)
     {
-        // 同一時刻ではポケット処理を壁・ボール同士の処理より優先
+        // 同一時刻では環境処理を終えてから球同士の処理へ進む。
         for (std::size_t i = 0; i < world.Count(); ++i)
             if (world.IsActive(i)) world.ResolveEnvironment(i);
         for (std::size_t i = 0; i < world.Count(); ++i)
@@ -42,11 +54,24 @@ namespace ContinuousBallStepper
             }
     }
 
-    // 1tick内の最短衝突時刻を反復探索し、未衝突区間を飛び越えずにworldを進める
-    // 不正なBody・壁・ポケットを検出した場合はlimitReachedをtrueにして終了
-    /// <summary>
-    /// 最短の衝突時刻を繰り返し求めて球を進め、異常入力や反復上限による未処理時間を報告する。
-    /// </summary>
+    /// @brief 1tick内の最初の接触時刻を繰り返し探索し、ワールドを同期移動させる。
+    /// @tparam Adapter 物理状態と環境の照会、移動・接触処理、継続判定を提供する型。
+    /// @param[in,out] world 移動と接触処理の結果を直接反映するワールド。
+    /// @return 探索反復回数、実際に進めたtick割合、処理限界の有無を格納した Result。
+    /// @details Adapterには Count()、IsActive(i)、PhysicsBody(i)、Walls()、PocketSpheres()、
+    /// BeginSubstep()、Move(i,dt)、ResolveEnvironment(i)、ResolvePair(i,j)、ShouldContinue() が必要。
+    /// PhysicsBody(i) はコピー可能な球の物理状態、環境の照会は壁線分とポケット球の範囲を返す。
+    /// Move(i,dt) のdtは秒ではなくtick割合であり、BeginSubstep() は接触処理の準備に使う。
+    /// @pre 各照会とコールバックを通して、走査対象の添字と物理状態へのアクセスを有効に保つこと。
+    /// @details 球が0個なら初期値の結果を返す。最初に有効球の位置・速度の有限性、有限かつ正の半径・質量、
+    /// 壁端点の有限性、ポケット中心の有限性と有限かつ0以上の半径を検査する。
+    /// 以降の探索反復でも有効球の物理状態を検査し、不正値を検出すると limitReached をtrueにして終了する。
+    /// 初期時刻の重なりを先に処理し、その後は最短時刻まで全有効球を動かして接触を解決する。
+    /// @note 探索ループは最大 MaxIterations 回（256回）。初期時刻の接触処理は substeps に含めない。
+    /// 反復上限で1.0e-9を超える未処理時間が残っても、未検証区間を強制移動せず limitReached で通知する。
+    /// すでにAdapterへ適用した移動・接触結果は巻き戻さない。
+    /// @note ShouldContinue() が初期接触処理後、または探索反復後にfalseを返すと、その時点で結果を返す。
+    /// この途中終了では limitReached をtrueにしないため、falseだけで1tick完了と判断しない。
     template<class Adapter>
     Result Step(Adapter& world)
     {
@@ -64,8 +89,8 @@ namespace ContinuousBallStepper
             {
                 result.limitReached = true; return result;
             }
-        // 開始時点ですでに重なっている物体を、時間を進めずに解消
-        // 開始時点のポケット重なりもここで処理するが、ダメージ発生には接近方向の相対運動が必要
+        // 開始時点の重なりを、時間を進めずに接触処理へ渡す。
+        // ポケットの初期重なりも処理する。具体的な効果はAdapter側で決める。
         world.BeginSubstep();
         ResolveContacts(world);
         if (!world.ShouldContinue()) return result;

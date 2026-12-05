@@ -12,33 +12,25 @@
 
 #include <algorithm>
 
-/// <summary>
-/// ゲームの実行時リソースを初期化する。
-/// </summary>
+// ゲームの実行時リソースを初期化する。
 bool GameRuntime::Initialize()
 {
 	return Game::Init();
 }
 
-/// <summary>
-/// 経過秒数を渡してゲームの1フレームを更新する。
-/// </summary>
+// 経過秒数を渡してゲームの1フレームを更新する。
 void GameRuntime::Update(double elapsedSeconds)
 {
 	Game::Update(elapsedSeconds);
 }
 
-/// <summary>
-/// ゲームのフレーム時間計測を初期状態へ戻す。
-/// </summary>
+// 固定物理時計の未消化時間を捨て、次の固定物理フレームを1回分の時間から再開させる。
 void GameRuntime::ResetFrameTiming()
 {
 	Game::ResetFrameTiming();
 }
 
-/// <summary>
-/// フレーム全体と更新、描画、画面提示の時間を現在のゲーム状態に関連付けて記録する。
-/// </summary>
+// フレーム全体と更新、描画、画面提示の時間を現在のゲーム状態に関連付けて記録する。
 void GameRuntime::RecordFrameTiming(
 	double frameMilliseconds,
 	double updateMilliseconds,
@@ -88,9 +80,7 @@ void GameRuntime::RecordFrameTiming(
 		game.GetBattleState() == BattleState::BallsMoving);
 }
 
-/// <summary>
-/// 弾道プレビューで予測計算にかかった時間と計算内容を計測に加える。
-/// </summary>
+// 弾道プレビューで予測計算にかかった時間と計算内容を計測に加える。
 void GameRuntime::RecordTrajectoryPreviewPrediction(
 	double milliseconds,
 	std::size_t copiedBalls)
@@ -100,42 +90,32 @@ void GameRuntime::RecordTrajectoryPreviewPrediction(
 		copiedBalls);
 }
 
-/// <summary>
-/// 弾道プレビューの盤面キーの生成時間を計測に加える。
-/// </summary>
+// 弾道プレビューの盤面キーの生成時間を計測に加える。
 void GameRuntime::RecordTrajectoryPreviewWorldKey(double milliseconds)
 {
 	CurrentGame().m_RuntimeState->RecordTrajectoryPreviewWorldKey(
 		milliseconds);
 }
 
-/// <summary>
-/// 弾道プレビューでキャッシュを再利用したことを計測に記録する。
-/// </summary>
+// 弾道プレビューでキャッシュを再利用したことを計測に記録する。
 void GameRuntime::RecordTrajectoryPreviewCacheReuse()
 {
 	CurrentGame().m_RuntimeState->RecordTrajectoryPreviewCacheReuse();
 }
 
-/// <summary>
-/// 弾道プレビューの更新が発生したことを計測に記録する。
-/// </summary>
+// 弾道プレビューの更新が発生したことを計測に記録する。
 void GameRuntime::RecordTrajectoryPreviewRefresh()
 {
 	CurrentGame().m_RuntimeState->RecordTrajectoryPreviewRefresh();
 }
 
-/// <summary>
-/// 最大威力の弾道プレビューでキャッシュを再利用したことを計測に記録する。
-/// </summary>
+// 最大威力の弾道プレビューでキャッシュを再利用したことを計測に記録する。
 void GameRuntime::RecordMaximumPowerPreviewCacheReuse()
 {
 	CurrentGame().m_RuntimeState->RecordMaximumPowerPreviewCacheReuse();
 }
 
-/// <summary>
-/// フレーム時間の計測が有効で、実際に計測中かを返す。
-/// </summary>
+// フレーム時間の計測が有効で、実際に計測中かを返す。
 bool GameRuntime::IsFrameTimingMeasurementActive()
 {
 	Game& game = CurrentGame();
@@ -143,9 +123,7 @@ bool GameRuntime::IsFrameTimingMeasurementActive()
 		game.m_RuntimeState->IsFrameTimingMeasurementActive();
 }
 
-/// <summary>
-/// フレーム時間の計測が有効な場合、ショット予測に要した時間を記録する。
-/// </summary>
+// フレーム時間の計測が有効な場合、ショット予測に要した時間を記録する。
 void GameRuntime::RecordShotPredictionTiming(double milliseconds)
 {
 	Game& game = CurrentGame();
@@ -157,49 +135,37 @@ void GameRuntime::RecordShotPredictionTiming(double milliseconds)
 	game.m_RuntimeState->RecordShotPredictionTiming(milliseconds);
 }
 
-/// <summary>
-/// ゲームの現在のフレームを描画する。
-/// </summary>
+// ゲームの現在のフレームを描画する。
 void GameRuntime::Draw()
 {
 	Game::Draw();
 }
 
-/// <summary>
-/// ゲームの終了処理を実行し、実行時リソースを解放する。
-/// </summary>
+// ゲームの終了処理を実行し、実行時リソースを解放する。
 void GameRuntime::Shutdown()
 {
 	Game::Uninit();
 }
 
-/// <summary>
-/// メインのカメラを参照として返す。
-/// </summary>
+// メインのカメラを参照として返す。
 Camera& GameRuntime::MainCamera()
 {
 	return Camera::GetInstance();
 }
 
-/// <summary>
-/// 実行中のゲームが保持するワールドを参照として返す。
-/// </summary>
+// 実行中のゲームが保持するワールドを参照として返す。
 GameWorld& GameRuntime::World()
 {
 	return Game::GetInstance()->m_RuntimeState->World();
 }
 
-/// <summary>
-/// 実行中のゲームの共有インスタンスを参照として返す。
-/// </summary>
+// 存在確認をせず、実行中の共有 Game を借用する。
 Game& GameRuntime::CurrentGame()
 {
 	return *Game::GetInstance();
 }
 
-/// <summary>
-/// 指定したゲームに指定名のゲームオブジェクトを作成する。
-/// </summary>
+// 指定したゲームに指定名のゲームオブジェクトを作成する。
 GameObject* GameRuntime::CreateObject(
 	Game& game,
 	const std::string& name)
@@ -207,17 +173,13 @@ GameObject* GameRuntime::CreateObject(
 	return game.CreateGameObject(name);
 }
 
-/// <summary>
-/// 実行中のゲームに指定名のゲームオブジェクトを作成する。
-/// </summary>
+// 実行中のゲームに指定名のゲームオブジェクトを作成する。
 GameObject* GameRuntime::CreateObject(const std::string& name)
 {
 	return CurrentGame().CreateGameObject(name);
 }
 
-/// <summary>
-/// 実行中のゲームから指定したゲームオブジェクトを削除する。
-/// </summary>
+// 現在のワールドに所属する場合だけ、オブジェクトの遅延破棄を要求する。
 void GameRuntime::DestroyObject(GameObject* object)
 {
 	Game::GetInstance()->DeleteGameObject(object);

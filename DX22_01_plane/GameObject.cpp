@@ -2,28 +2,20 @@
 
 #include "TransformComponent.h"
 
-// GameObject生成時にTransformComponentを自動追加する
-/// <summary>
-/// 指定名でゲームオブジェクトを作り、位置や姿勢を管理するコンポーネントを追加する。
-/// </summary>
+// TransformComponentの登録で所有元を設定し、Awakeまで実行する。
 GameObject::GameObject(const std::string& name)
     : m_Name(name)
 {
     m_Transform = AddComponent<TransformComponent>();
 }
 
-// 各コンポーネントに削除通知を送る
-/// <summary>
-/// 破棄時にコンポーネントの終了処理を呼び出す。
-/// </summary>
+// コンポーネント一覧を解放する前に、未完了の終了通知を行う。
 GameObject::~GameObject()
 {
 	Uninit();
 }
 
-/// <summary>
-/// 登録されているコンポーネントを終了させ、二重に終了処理が走らないようにする。
-/// </summary>
+// 全OnDestroy通知が正常に終わった後に、完了を記録する。
 void GameObject::Uninit()
 {
 	if (m_IsFinalized)
@@ -39,10 +31,7 @@ void GameObject::Uninit()
 	m_IsFinalized = true;
 }
 
-// 有効なコンポーネントを毎フレーム更新する
-/// <summary>
-/// 有効なコンポーネントを必要に応じて開始した後、フレーム更新を呼び出す。
-/// </summary>
+// 入口の状態判定後、呼び出し開始時の登録件数だけを処理する。
 void GameObject::Update()
 {
     if (!m_IsActive || m_DestroyRequested)
@@ -50,7 +39,7 @@ void GameObject::Update()
         return;
     }
 
-    // コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
+    // 走査開始時の件数を固定し、コールバック中の追加分はこの走査から除く。
     const std::size_t count = m_Components.size();
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -65,7 +54,7 @@ void GameObject::Update()
             continue;
         }
 
-        // Startは最初のUpdate前に一度だけ実行する
+        // 初回の開始処理から戻った後に開始済みを記録し、状態の再判定を挟まずUpdateを呼ぶ。
         if (!component->m_HasStarted)
         {
             component->Start();
@@ -76,10 +65,7 @@ void GameObject::Update()
     }
 }
 
-// 通常のUpdate後にコンポーネントを更新する
-/// <summary>
-/// 有効なコンポーネントのフレーム更新後の処理を呼び出す。
-/// </summary>
+// この段階ではStartを呼ばず、開始時の件数に対してLateUpdateを適用する。
 void GameObject::LateUpdate()
 {
     if (!m_IsActive || m_DestroyRequested)
@@ -87,7 +73,7 @@ void GameObject::LateUpdate()
         return;
     }
 
-    // コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
+    // 走査開始時の件数を固定し、コールバック中の追加分はこの走査から除く。
     const std::size_t count = m_Components.size();
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -104,10 +90,7 @@ void GameObject::LateUpdate()
     }
 }
 
-// 描画機能を持つコンポーネントを実行する
-/// <summary>
-/// 有効なコンポーネントの描画処理を呼び出す。
-/// </summary>
+// この段階ではStartを呼ばず、開始時の件数に対してDrawを適用する。
 void GameObject::Draw()
 {
     if (!m_IsActive || m_DestroyRequested)
@@ -115,7 +98,7 @@ void GameObject::Draw()
         return;
     }
 
-    // コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
+    // 走査開始時の件数を固定し、コールバック中の追加分はこの走査から除く。
     const std::size_t count = m_Components.size();
     for (std::size_t index = 0; index < count; ++index)
     {
@@ -132,18 +115,13 @@ void GameObject::Draw()
     }
 }
 
-// Sceneへ削除要求を送る
-/// <summary>
-/// ゲームオブジェクトを後続の処理で破棄するように予約する。
-/// </summary>
+// 管理側の削除処理に向け、破棄要求フラグだけを設定する。
 void GameObject::Destroy()
 {
     m_DestroyRequested = true;
 }
 
-/// <summary>
-/// 有効なコンポーネントを必要に応じて開始した後、固定時間ステップの更新を呼び出す。
-/// </summary>
+// 通常更新と共有する開始済みフラグを使い、固定更新を実行する。
 void GameObject::FixedUpdate()
 {
 	if (!m_IsActive || m_DestroyRequested)
@@ -151,7 +129,7 @@ void GameObject::FixedUpdate()
 		return;
 	}
 
-	// コールバックでコンポーネントが追加され得るため、新しい要素は次回の処理へ回す。
+	// 走査開始時の件数を固定し、コールバック中の追加分はこの走査から除く。
 	const std::size_t count = m_Components.size();
 	for (std::size_t index = 0; index < count; ++index)
 	{
