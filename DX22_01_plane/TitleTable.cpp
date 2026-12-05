@@ -14,9 +14,9 @@
 #include "GameSceneCommands.h"
 #include "PlayerBallDataLoader.h"
 #include "StageDataLoader.h"
-#include "ShotPowerRules.h"
 #include "TableVisualPlacement.h"
 #include "TitleCameraMotion.h"
+#include "TitleBreakShot.h"
 #include "imgui/imgui.h"
 #include <cmath>
 #include <utility>
@@ -42,7 +42,7 @@ void TitleTable::Awake()
 {
     Release();
     m_Physics=TitlePhysicsWorld{};m_Vfx.Reset();m_Accumulator=0;m_Age=0;m_EffectFrame=0;
-    m_CameraBlend=m_Yaw=m_StartYaw=0;m_Starting=m_Released=false;
+    m_CameraBlend=m_StartCameraBlend=m_Yaw=m_StartYaw=0;m_Starting=m_Released=false;
     m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;
     BallStatus fallback;fallback.radius=2.4f;fallback.mass=2;fallback.restitution=.8f;fallback.friction=.02f;
     const auto data=PlayerBallDataLoader::Load("assets/data/player_status.json",fallback,PlayerRunStatus{});
@@ -117,7 +117,23 @@ void TitleTable::BeginStart()
 {
     if(!m_Ready||m_Starting)return;
     m_StartYaw=TitleCameraMotion::NormalizeYaw(m_Yaw);m_Starting=true;
-    m_Released=false;m_Accumulator=0;m_CameraBlend=0;
+    m_StartCameraBlend=m_CameraBlend;m_Released=false;m_Accumulator=0;
+    m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;
+    m_Vfx.ClearActive();ResetRack();
+}
+
+void TitleTable::RestartPreview()
+{
+    if(!m_Ready)return;
+    m_Starting=false;BeginStart();
+}
+
+void TitleTable::ReturnToIdle()
+{
+    if(!m_Ready)return;
+    m_Starting=m_Released=false;m_Accumulator=0;
+    m_CameraBlend=m_StartCameraBlend=0;
+    m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;
     m_Vfx.ClearActive();ResetRack();
 }
 
@@ -135,8 +151,9 @@ void TitleTable::Step(float dt,bool released,float cameraBlend,bool idle)
     }
     else
     {
-        m_CameraBlend=std::isfinite(cameraBlend)?std::clamp(cameraBlend,0.0f,1.0f):0.0f;
-        m_Yaw=TitleCameraMotion::YawAtBlend(m_StartYaw,m_CameraBlend);
+        const float blend=std::isfinite(cameraBlend)?std::clamp(cameraBlend,0.0f,1.0f):0.0f;
+        m_CameraBlend=m_StartCameraBlend+(1-m_StartCameraBlend)*blend;
+        m_Yaw=TitleCameraMotion::YawAtBlend(m_StartYaw,blend);
     }
     m_Age+=dt;++m_EffectFrame;
     m_ShakeCooldown=(std::max)(0.0f,m_ShakeCooldown-dt);
@@ -147,10 +164,12 @@ void TitleTable::Step(float dt,bool released,float cameraBlend,bool idle)
     if(!m_Released)
     {
         m_Released=true;
-        auto direction=m_Physics.balls[1].position-m_Physics.balls[0].position;
-        direction.y=0;direction.Normalize();
-        m_Physics.balls[0].velocity=direction*ShotPowerRules::AtFraction(.95f);
-        GameSceneCommands::PlayTitleCue(true,ShotPowerRules::AtFraction(.95f));
+        // 発射時にだけ抽選し、タイトルへの入り直しでも乱数列を巻き戻さない。
+        // 本編の乱数や物理ルールには影響させない。
+        static std::mt19937 breakRandom{std::random_device{}()};
+        auto& cue=m_Physics.balls[0];
+        cue.velocity=TitleBreakShot::Velocity(cue.position,m_Physics.balls[1].position,breakRandom);
+        GameSceneCommands::PlayTitleCue(true,cue.velocity.Length());
     }
     m_Accumulator+=dt;
     while(m_Accumulator+1e-9>=TitleTickSeconds)

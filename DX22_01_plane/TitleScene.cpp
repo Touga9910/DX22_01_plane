@@ -62,6 +62,15 @@ void TitleScene::Init()
     m_Logo=std::filesystem::exists("assets/UI/Title/logo.png");
 }
 
+void TitleScene::BeginBreakPreview()
+{
+    const int selection=m_Menu.GetIndex();m_Menu=MenuSelection{};m_Menu.SetIndex(selection,TitleMenuCount);
+    m_ConfirmNewRun=false;m_Message.clear();
+    m_Sequence.RestartPreview(m_Table->StartApproachSeconds());
+    m_Table->RestartPreview();
+    GameSceneCommands::PlayTitleCue(false,1);
+}
+
 /// <summary>
 /// タイトルの演出を更新し、メニュー入力に応じてランの開始・再開、設定、終了確認を処理する。
 /// </summary>
@@ -73,6 +82,15 @@ void TitleScene::Update()
     m_LastTick=now;
     m_HoverFlash=(std::max)(0.0f,m_HoverFlash-dt);
     if(m_QuitFade>=0) { m_QuitFade+=dt; if(m_QuitFade>.45f) PostQuitMessage(0); return; }
+    if(m_Sequence.IsPreview())
+    {
+        if(Input::GetKeyTrigger(VK_ESCAPE))
+        {m_Sequence.CancelPreview();m_Table->ReturnToIdle();return;}
+        if(!ImGui::GetIO().WantTextInput&&Input::GetKeyTrigger('R'))BeginBreakPreview();
+        m_Sequence.Advance(dt,m_Table->RackHit());
+        m_Table->Step(dt,m_Sequence.phase==TitleSequence::Phase::Break,m_Sequence.CameraBlend(),false);
+        return;
+    }
     if(m_Sequence.Active())
     {
         if(Input::GetKeyTrigger(VK_SPACE)||Input::GetKeyTrigger(VK_ESCAPE)||Input::GetKeyTrigger(VK_RETURN))m_Sequence.Skip();
@@ -90,6 +108,7 @@ void TitleScene::Update()
     if(m_ShowProgression||m_ShowQuit||ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId))return;
     const bool confirmed=m_Menu.UpdateVertical(TitleMenuCount,false);
     if(m_Menu.WasMoved()){m_ConfirmNewRun=false;m_HoverFlash=.35f;GameSceneCommands::PlayTitleCue(false,.3f);}
+    if(!ImGui::GetIO().WantTextInput&&Input::GetKeyTrigger('R')){BeginBreakPreview();return;}
     if(!confirmed)return;
     switch(m_Menu.GetIndex())
     {
@@ -217,19 +236,24 @@ void TitleScene::DrawUI()
         if(ui.Hit("title_debug",320,784,180,36)&&!m_ShowQuit)GameSceneCommands::OpenDebugMode();
         ui.Text("DEBUG",376,791,124,28,15,ImGui::IsItemHovered()?brass:quiet,false);
 #endif
-        ui.Text("矢印キーで選択   ENTERで決定",49,840,450,24,12,IM_COL32(116,143,148,255),false);
+        ui.Text("矢印キーで選択  ENTERで決定  Rでブレイク確認",49,840,450,24,12,IM_COL32(116,143,148,255),false);
     }
     else if(m_Sequence.Active())
     {
         d->AddLine(ui.At(49,364),ui.At(83,364),brass,1.6f*ui.scale);
-        ui.Text("START",102,340,394,46,38,ivory,false);
-        ui.Text("ブレイクショットへ。",103,390,392,28,16,quiet,false);
+        ui.Text(m_Sequence.IsPreview()?"BREAK PREVIEW":"START",102,340,394,46,m_Sequence.IsPreview()?28.0f:38.0f,ivory,false);
+        ui.Text(m_Sequence.IsPreview()?"ブレイクショットを確認中":"ブレイクショットへ。",103,390,392,28,16,quiet,false);
+        if(m_Sequence.IsPreview())
+        {
+            ui.Text("R  並べ直して再ショット",103,452,392,30,18,brass,false);
+            ui.Text("ESC  通常のタイトルへ戻る",103,495,392,30,18,quiet,false);
+        }
     }
 #if !defined(NDEBUG) || defined(_DEBUG)
     ui.Text("DEVELOPMENT BUILD",49,870,450,20,10,IM_COL32(88,119,125,255),false);
 #endif
     m_Table->DrawEffects(d);
-    if(m_Sequence.Active())
+    if(m_Sequence.Active()&&!m_Sequence.IsPreview())
     {
         d->AddText(ImGui::GetFont(),16*ui.scale,
             ImVec2(seam+26*ui.scale,vp->WorkPos.y+h-46*ui.scale),

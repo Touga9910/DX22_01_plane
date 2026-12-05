@@ -1,5 +1,6 @@
-#include "../TitlePhysicsWorld.h"
+﻿#include "../TitlePhysicsWorld.h"
 #include "../ShotPowerRules.h"
+#include "../TitleBreakShot.h"
 #include <cassert>
 #include <cmath>
 #include <iostream>
@@ -15,6 +16,75 @@ TitlePhysicsWorld OneBall()
         b.position={-44,TableConfig::FIELD_HEIGHT,0};b.player=i==0;b.enemy=i!=0;
     }
     return w;
+}
+
+TitlePhysicsWorld BreakRack()
+{
+    auto world=OneBall();world.active.fill(true);world.breakFanEnabled=true;
+    const float spacing=4.82f;int slot=1;
+    for(int row=0;row<5;++row)for(int col=0;col<=row;++col)
+    {
+        auto& b=world.balls[slot++];b.status.mass=1;b.status.friction=.013f;b.status.restitution=.9f;
+        b.position={19+row*spacing*.87f,TableConfig::FIELD_HEIGHT,(col-row*.5f)*spacing};
+    }
+    world.balls[0].position.z=-12.0f;
+    return world;
+}
+
+void CheckVariedBreaks()
+{
+    std::mt19937 random(1205),replay(1205);
+    std::array<std::array<DirectX::SimpleMath::Vector3,16>,64> results{};
+    float minimumTravel=100000,minimumWidth=100000,minimumDifference=100000;
+    int minimumMoved=15;
+    for(std::size_t shot=0;shot<results.size();++shot)
+    {
+        auto world=BreakRack();auto& cue=world.balls[0];
+        cue.velocity=TitleBreakShot::Velocity(cue.position,world.balls[1].position,random);
+        const auto replayVelocity=TitleBreakShot::Velocity(cue.position,world.balls[1].position,replay);
+        assert((cue.velocity-replayVelocity).LengthSquared()==0); // 検証時は同じseedで再現可能。
+        const float speed=cue.velocity.Length();
+        assert(cue.velocity.y==0);
+        assert(speed>=ShotPowerRules::AtFraction(.93f)-.0001f&&speed<=ShotPowerRules::Maximum+.0001f);
+        std::array<float,16> travel{};float peakWidth=0;
+        for(int tick=0;tick<180;++tick)
+        {
+            const auto before=world.balls;const auto active=world.active;
+            const auto advanced=world.Tick();assert(!advanced.limitReached&&advanced.advancedFraction>.99999);
+            float left=1000,right=-1000;
+            for(int i=0;i<16;++i)
+            {
+                const auto& b=world.balls[i];
+                assert(BallCcdGeometry::Finite(b.position)&&BallCcdGeometry::Finite(b.velocity));
+                if(i>0&&active[i])travel[i]+=(b.position-before[i].position).Length();
+                if(!world.active[i])continue;
+                assert(std::abs(b.position.x)<=TableConfig::GetFieldWidth()*.5f+.01f);
+                assert(std::abs(b.position.z)<=TableConfig::GetFieldDepth()*.5f+.01f);
+                if(i>0){left=(std::min)(left,b.position.z);right=(std::max)(right,b.position.z);}
+            }
+            peakWidth=(std::max)(peakWidth,(std::max)(0.0f,right-left));
+            if(tick==29)
+            {
+                int moved=0;float distance=0;
+                for(int i=1;i<16;++i){if(travel[i]>=world.balls[i].status.radius)++moved;distance+=travel[i];}
+                minimumMoved=(std::min)(minimumMoved,moved);minimumTravel=(std::min)(minimumTravel,distance);
+                minimumWidth=(std::min)(minimumWidth,peakWidth);
+                for(int i=0;i<16;++i)results[shot][i]=world.balls[i].position;
+            }
+        }
+        assert(world.hit&&world.breakFanApplied); // 擦り抜けや空振りを許さない。
+        for(std::size_t previous=0;previous<shot;++previous)
+        {
+            float difference=0;
+            for(int i=0;i<16;++i)difference+=(results[shot][i]-results[previous][i]).LengthSquared();
+            minimumDifference=(std::min)(minimumDifference,difference);
+            assert(difference>.000001f); // 全64ショットの散らばり結果が互いに異なる。
+        }
+    }
+    std::cout<<"Varied title breaks: 64/64 hit, min moved="<<minimumMoved
+        <<", min travel at 30 ticks="<<minimumTravel<<", min peak width="<<minimumWidth
+        <<", min result difference="<<minimumDifference<<std::endl;
+    assert(minimumMoved>=12&&minimumTravel>300&&minimumWidth>45); // 毎回、大半の球が台の幅へ散る。
 }
 /// <summary>
 /// タイトル画面の盤面で、摩擦や球の衝突、壁反射、ポケットの挙動を検証する。
@@ -32,14 +102,7 @@ int main()
     auto pocket=OneBall();pocket.balls[0].position=TableConfig::GetPocketCenters()[1];pocket.Tick();assert(!pocket.active[0]);
     auto wall=OneBall();wall.balls[0].position={-25,TableConfig::FIELD_HEIGHT,33.4f};wall.balls[0].velocity={0,0,2};wall.Tick();
     assert(wall.active[0]&&wall.balls[0].velocity.z<0);
-    auto spread=OneBall();spread.active.fill(true);spread.breakFanEnabled=true;
-    const float spacing=4.82f;int slot=1;
-    for(int row=0;row<5;++row)for(int col=0;col<=row;++col)
-    {
-        auto& b=spread.balls[slot++];b.status.mass=1;b.status.friction=.013f;b.status.restitution=.9f;
-        b.position={19+row*spacing*.87f,TableConfig::FIELD_HEIGHT,(col-row*.5f)*spacing};
-    }
-    spread.balls[0].position.z=-12.0f;
+    auto spread=BreakRack();
     auto breakDirection=spread.balls[1].position-spread.balls[0].position;
     breakDirection.Normalize();
     spread.balls[0].velocity=breakDirection*ShotPowerRules::AtFraction(.95f);
@@ -97,5 +160,6 @@ int main()
     assert(spread.hit&&spread.breakFanApplied&&returnsTowardCue&&backwardTravel>10);
     assert(!collision.breakFanApplied); // アクセントは明示的に有効化し、タイトル内に限定する.
     std::cout<<"Title flank backward travel: "<<backwardTravel<<"\n";
+    CheckVariedBreaks();
     std::cout<<"PASS: live tick units/friction, CCD transfer, real cushion walls, pocket removal, visible title break spread\n";
 }

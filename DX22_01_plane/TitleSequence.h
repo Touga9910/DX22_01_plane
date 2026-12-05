@@ -19,10 +19,20 @@ public:
     bool Begin(float fadeSeconds = SceneTransitionTiming{}.fadeOutSeconds,float approachSeconds=ApproachDuration)
     {
         if(phase!=Phase::Idle)return false;
+        m_Preview=false;
         fadeDuration=SceneTransitionTiming::ClampSeconds(fadeSeconds, SceneTransitionTiming{}.fadeOutSeconds);
         approachDuration=std::isfinite(approachSeconds)?std::clamp(approachSeconds,ApproachDuration,1.8f):ApproachDuration;
         phase=Phase::Approach;time=0;return true;
     }
+    /// @brief タイトル内だけの確認を開始し直す。途中の再試行も受け付ける。
+    void RestartPreview(float approachSeconds=ApproachDuration)
+    {
+        phase=Phase::Idle;
+        Begin(SceneTransitionTiming{}.fadeOutSeconds,approachSeconds);
+        m_Preview=true;
+    }
+    void CancelPreview(){if(m_Preview)*this=TitleSequence{};}
+    bool IsPreview()const{return m_Preview;}
     /// <summary>
     /// 経過時間とフェード時間から現在のフェード率を求める。
     /// </summary>
@@ -46,19 +56,21 @@ public:
         time+=std::clamp(dt,0.0f,.1f);
         if(phase==Phase::Approach&&time>=approachDuration){phase=Phase::Settle;time=0;}
         else if(phase==Phase::Settle&&time>=SettleDuration){phase=Phase::Break;time=0;}
-        else if(phase==Phase::Break&&((rackHit&&time>=3.0f)||time>=5.0f)){phase=Phase::Fade;time=0;}
+        else if(phase==Phase::Break&&!m_Preview&&((rackHit&&time>=3.0f)||time>=5.0f)){phase=Phase::Fade;time=0;}
         else if(phase==Phase::Fade&&time>=fadeDuration){phase=Phase::Ready;time=0;}
     }
     /// <summary>
     /// 進行中のタイトル演出をスキップし、開始を確定できる状態にする。
     /// </summary>
-    void Skip(){if(phase==Phase::Approach||phase==Phase::Settle||phase==Phase::Break||phase==Phase::Fade)phase=Phase::Ready;}
+    void Skip(){if(!m_Preview&&(phase==Phase::Approach||phase==Phase::Settle||phase==Phase::Break||phase==Phase::Fade))phase=Phase::Ready;}
     /// <summary>
     /// 開始可能な状態を確定済みに変更し、開始が受理されたかを返す。
     /// </summary>
-    bool ConsumeStart(){if(phase!=Phase::Ready)return false;phase=Phase::Committed;return true;}
+    bool ConsumeStart(){if(m_Preview||phase!=Phase::Ready)return false;phase=Phase::Committed;return true;}
     /// <summary>
     /// タイトル演出が待機状態から進んでいるかを返す。
     /// </summary>
     bool Active()const{return phase!=Phase::Idle;}
+private:
+    bool m_Preview=false;
 };

@@ -1,4 +1,4 @@
-#include "../TitleCameraMotion.h"
+﻿#include "../TitleCameraMotion.h"
 #include "../TitleSequence.h"
 #include "test_checks.h"
 #include <array>
@@ -9,6 +9,105 @@
 namespace Motion=TitleCameraMotion;
 static bool Near(float a,float b,float tolerance=.00001f)
 {return std::abs(a-b)<=tolerance;}
+
+static void AssertPreviewCannotStart(TitleSequence& sequence)
+{
+    assert(sequence.IsPreview()&&sequence.Active());
+    const auto phase=sequence.phase;
+    const float time=sequence.time;
+    sequence.Skip();
+    assert(sequence.phase==phase&&sequence.time==time);
+    assert(!sequence.ConsumeStart()&&sequence.phase==phase);
+}
+
+static float AdvanceTo(TitleSequence& sequence,TitleSequence::Phase target,float dt,int maximumFrames,bool rackHit=false)
+{
+    float elapsed=0;
+    for(int frame=0;sequence.phase!=target;++frame)
+    {
+        assert(frame<maximumFrames);
+        sequence.Advance(dt,rackHit);elapsed+=dt;
+        if(sequence.IsPreview())AssertPreviewCannotStart(sequence);
+    }
+    return elapsed;
+}
+
+static void TestPreviewSequence()
+{
+    using Phase=TitleSequence::Phase;
+    for(int fps:{30,60,144})
+    {
+        const float dt=1.0f/fps;
+        TitleSequence sequence;
+        // 接近・静止・ブレイクの途中から、何度でも独立した確認を開始し直せる。
+        for(auto interrupted:{Phase::Approach,Phase::Settle,Phase::Break})
+        {
+            sequence.RestartPreview(1.8f);
+            assert(sequence.phase==Phase::Approach&&sequence.time==0);
+            assert(Near(sequence.approachDuration,1.8f)&&sequence.CameraBlend()==0);
+            AdvanceTo(sequence,interrupted,dt,fps*4);
+            sequence.Advance(dt);
+            assert(sequence.phase==interrupted&&sequence.time>0);
+            AssertPreviewCannotStart(sequence);
+
+            sequence.RestartPreview(.8f);
+            assert(sequence.phase==Phase::Approach&&sequence.time==0);
+            assert(Near(sequence.approachDuration,.8f));
+            AssertPreviewCannotStart(sequence);
+            const float approachElapsed=AdvanceTo(sequence,Phase::Settle,dt,fps*2);
+            assert(approachElapsed>=.8f-.0001f&&approachElapsed<=.8f+dt+.0001f);
+            assert(sequence.CameraBlend()==1);
+            const float settleElapsed=AdvanceTo(sequence,Phase::Break,dt,fps);
+            assert(settleElapsed>=.2f-.0001f&&settleElapsed<=.2f+dt+.0001f);
+
+            // Esc相当の取消は全段階で待機へ戻し、次の確認を妨げない。
+            sequence.RestartPreview();
+            AdvanceTo(sequence,interrupted,dt,fps*3);
+            sequence.CancelPreview();
+            assert(sequence.phase==Phase::Idle&&!sequence.Active()&&!sequence.IsPreview());
+            assert(sequence.time==0&&sequence.CameraBlend()==0&&!sequence.ConsumeStart());
+        }
+
+        sequence.RestartPreview();
+        AdvanceTo(sequence,Phase::Break,dt,fps*3);
+        for(int frame=0;frame<fps*60;++frame)
+        {
+            sequence.Advance(dt,frame%2==0);
+            assert(sequence.phase==Phase::Break&&sequence.CameraBlend()==1);
+            AssertPreviewCannotStart(sequence);
+        }
+        assert(sequence.time>59);
+        sequence.CancelPreview();
+
+        // プレビューを取り消した後も通常の開始と一度だけの確定を維持する。
+        for(bool rackHit:{false,true})
+        {
+            assert(sequence.Begin(.4f,1.8f)&&!sequence.IsPreview());
+            assert(!sequence.Begin(.1f,.8f));
+            sequence.CancelPreview();
+            assert(sequence.phase==Phase::Approach&&Near(sequence.approachDuration,1.8f));
+            AdvanceTo(sequence,Phase::Break,dt,fps*4);
+            const float breakSeconds=rackHit?3.0f:5.0f;
+            const float breakElapsed=AdvanceTo(sequence,Phase::Fade,dt,fps*6,rackHit);
+            assert(breakElapsed>=breakSeconds-.0001f&&breakElapsed<=breakSeconds+dt+.0001f);
+            assert(!sequence.ConsumeStart());
+            const float fadeElapsed=AdvanceTo(sequence,Phase::Ready,dt,fps);
+            assert(fadeElapsed>=.4f-.0001f&&fadeElapsed<=.4f+dt+.0001f);
+            assert(sequence.ConsumeStart()&&sequence.phase==Phase::Committed);
+            assert(!sequence.ConsumeStart());
+            sequence=TitleSequence{};
+        }
+        for(auto skipped:{Phase::Approach,Phase::Settle,Phase::Break,Phase::Fade})
+        {
+            assert(sequence.Begin(.4f));
+            AdvanceTo(sequence,skipped,dt,fps*8);
+            sequence.Skip();
+            assert(sequence.phase==Phase::Ready&&!sequence.IsPreview());
+            assert(sequence.ConsumeStart()&&!sequence.ConsumeStart());
+            sequence=TitleSequence{};
+        }
+    }
+}
 
 int main()
 {
@@ -92,5 +191,6 @@ int main()
         assert(Motion::YawAtBlend(invalid,.5f)==0);
         assert(Motion::YawAtBlend(.2f,invalid)==.2f);
     }
-    std::cout<<"PASS: shortest yaw, variable approach duration at 30/60/144fps, exact yaw-zero landing, 0.2s settle before break, periodic angles and finite fallbacks\n";
+    TestPreviewSequence();
+    std::cout<<"PASS: shortest yaw, variable approach at 30/60/144fps, exact yaw-zero landing, settle timing, preview restart/cancel and long hold without run commit, normal start/skip regression, finite fallbacks\n";
 }
