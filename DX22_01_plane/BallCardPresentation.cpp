@@ -349,6 +349,8 @@ namespace
 		static constexpr float DescriptionLeft = 0.09f;
 		static constexpr float DescriptionTop = 0.535f;
 		static constexpr float DescriptionRight = 0.91f;
+		// 下端の装飾が最も高い枠に合わせ、全カテゴリで文字の高さをそろえる。
+		static constexpr float RoleCenterY = 0.90f;
 	};
 }
 
@@ -607,12 +609,14 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			PlayerBallText::GetDisplayName(ball).c_str());
 		drawList->PopClipRect();
 
+		const float roleFontSize = fontSize * 0.82f * readableScale;
+		const float roleTextY = position.y + size.y * BallCardLayout::RoleCenterY - roleFontSize * 0.5f;
 		const ImVec2 descriptionMinimum(
 			position.x + size.x * BallCardLayout::DescriptionLeft,
 			position.y + size.y * BallCardLayout::DescriptionTop);
 		const ImVec2 descriptionMaximum(
 			position.x + size.x * BallCardLayout::DescriptionRight,
-			footerPosition.y - 3.0f * layoutScale);
+			(std::min)(footerPosition.y, roleTextY) - 3.0f * layoutScale);
 		const float descriptionPadding = size.x * 0.025f;
 		const float descriptionTextLeft =
 			descriptionMinimum.x + descriptionPadding;
@@ -862,14 +866,11 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 
 		// 枠の内側に役割名を重ね、下端の装飾が見える余白を残す。
 		const std::string primaryRole = PlayerBallText::GetCardRole(ball.definitionId);
-		const float roleFontSize = fontSize * 0.82f * readableScale;
-		const ImVec2 roleMinimum(descriptionTextLeft, footerPosition.y);
-		const ImVec2 roleMaximum(descriptionTextRight, cardMax.y - size.y * 0.025f);
 		addCenteredTextInRegion(
 			roleFontSize,
-			roleMinimum,
-			roleMaximum,
-			roleMinimum.y + (roleMaximum.y - roleMinimum.y - roleFontSize) * 0.5f,
+			descriptionMinimum,
+			descriptionMaximum,
+			roleTextY,
 			IM_COL32_WHITE,
 			primaryRole.c_str());
 
