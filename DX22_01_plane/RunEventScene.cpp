@@ -146,8 +146,7 @@ namespace
             ImGui::BeginGroup();
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + availableWidth - cardWidth - gap);
             ImGui::PushStyleColor(ImGuiCol_Text, Gold);
-            ImGui::TextWrapped("%s +%d",
-                PlayerBallText::GetName(ball->definitionId), ball->upgradeLevel);
+            ImGui::TextWrapped("%s", PlayerBallText::GetDisplayName(*ball).c_str());
             const auto cost = OfferCost(choice, money);
             ImGui::TextWrapped("%s", cost.c_str());
             ImGui::PopStyleColor();

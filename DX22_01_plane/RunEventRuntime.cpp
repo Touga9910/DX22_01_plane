@@ -41,7 +41,7 @@ const char* EffectId(Effect effect)
 
 std::string BallLabel(const PlayerBallData& ball)
 {
-	return std::string(PlayerBallText::GetName(ball.definitionId)) + " +" + std::to_string(ball.upgradeLevel);
+	return PlayerBallText::GetDisplayName(ball);
 }
 
 std::string BallDetail(const PlayerBallData& ball)

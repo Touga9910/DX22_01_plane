@@ -1,6 +1,7 @@
 ﻿#include "GamePresentation.h"
 #include "GamePresentationPrimitives.h"
 #include "CombatOverlayDrawing.h"
+#include "PlayerBallText.h"
 #include "Game.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
@@ -91,8 +92,8 @@ void GamePresentation::DrawPlayerResourceBadges(Game& game)
 							 PresentationUtf8(u8"壁反射で獲得し、反射軸の能力発動に使う蓄積値です。"), cushionStacks,
 							 IM_COL32(255, 221, 58, 255) });
 	if (game.GetPlayerAnchorStacks() > 0)
-		resources.push_back({ CombatIconKind::ResourceAnchor, PresentationUtf8(u8"自錨スタック"),
-							 PresentationUtf8(u8"錨軸の変換・防御能力に使う共有資源です。"),
+		resources.push_back({ CombatIconKind::ResourceAnchor, PlayerBallText::ResourceName(PlayerBallText::CardResource::PlayerAnchor),
+							 PlayerBallText::ResourceHelp(PlayerBallText::CardResource::PlayerAnchor),
 							 game.GetPlayerAnchorStacks(), IM_COL32(75, 225, 183, 255) });
 	BallAbilityReadiness::Result ability;
 	if (game.IsShotPreparationInputEnabled() &&
@@ -219,7 +220,9 @@ void GamePresentation::DrawPlayerResourceBadges(Game& game)
 				{
 					ImGui::BeginTooltip();
 					ImGui::TextColored(ImVec4(0.78f, 0.46f, 1.0f, 1.0f), "%s", resource.title);
-					ImGui::TextUnformatted(resource.description);
+					ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+				ImGui::TextUnformatted(resource.description);
+				ImGui::PopTextWrapPos();
 					ImGui::EndTooltip();
 				}
 				else if (mouse.x >= imageMaximum.x && mouse.x < groupMaximum.x && mouse.y >= iconMinimum.y &&
@@ -241,7 +244,9 @@ void GamePresentation::DrawPlayerResourceBadges(Game& game)
 				ImGui::BeginTooltip();
 				ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(resource.color), "%s: %d", resource.title,
 					resource.value);
+				ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
 				ImGui::TextUnformatted(resource.description);
+				ImGui::PopTextWrapPos();
 				ImGui::EndTooltip();
 			}
 		}

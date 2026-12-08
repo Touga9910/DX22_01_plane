@@ -140,12 +140,12 @@ namespace BallUpgradePresentationData
         compare(u8"アンカーのノックバック無効",
             before.abilities.anchor && before.anchorKnockbackImmune,
             after.abilities.anchor && after.anchorKnockbackImmune);
-        compare(u8"最初に当てた敵に付与する錨（基本）",
+        compare(u8"最初に当てた敵に付与する敵錨スタック（基本）",
             AxisStackGeneration::AnchorAmount(ball.category, before),
             AxisStackGeneration::AnchorAmount(ball.category, after));
         if (AxisStackGeneration::AnchorAmount(ball.category, before) > 0 ||
             AxisStackGeneration::AnchorAmount(ball.category, after) > 0)
-            field(u8"錨付与を1個増やすのに必要な自分の錨", &BallStatus::anchorPlayerStacksPerBonus);
+            field(u8"敵錨スタック付与を1個増やすのに必要な自錨スタック", &BallStatus::anchorPlayerStacksPerBonus);
         compare(u8"次ターンにショット始点へ復帰", before.abilities.returnToShotStart,
             after.abilities.returnToShotStart);
 
@@ -159,8 +159,8 @@ namespace BallUpgradePresentationData
             field(u8"連鎖衝撃の範囲半径", &BallStatus::chainImpactRadius);
         else if (id == "player_stop_shield")
         {
-            field(u8"敵の錨を1個消費して得るシールド", &BallStatus::stopShieldPerStack);
-            field(u8"錨の消費で得たシールドの上限", &BallStatus::stopShieldCapacity);
+            field(u8"敵錨スタックを1個消費して得るシールド", &BallStatus::stopShieldPerStack);
+            field(u8"敵錨スタックの消費で得たシールドの上限", &BallStatus::stopShieldCapacity);
         }
         else if (id == "player_pierce_finisher")
         {
@@ -169,19 +169,19 @@ namespace BallUpgradePresentationData
         }
         else if (id == "player_ricochet_finisher")
         {
-            field(u8"跳弾が成長するまでの衝突回数", &BallStatus::pinballCollisionsPerStage);
+            field(u8"跳弾の衝突時ダメージが+1されるまでの回数", &BallStatus::pinballCollisionsPerStage);
             field(u8"跳弾の速度維持率", &BallStatus::pinballSpeedRetention, Unit::Percent);
         }
         else if (id == "player_anchor_finisher")
         {
-            field(u8"敵の錨を1個消費するごとの追加ダメージ", &BallStatus::anchorFinisherDamagePerStack);
-            field(u8"範囲攻撃に必要な錨の消費数", &BallStatus::anchorFinisherAoeThreshold);
+            field(u8"敵錨スタックを1個消費するごとの追加ダメージ", &BallStatus::anchorFinisherDamagePerStack);
+            field(u8"範囲攻撃に必要な敵錨スタック消費数", &BallStatus::anchorFinisherAoeThreshold);
             field(u8"錨回収の範囲攻撃半径", &BallStatus::anchorFinisherAoeRadius);
         }
         else if (id == "player_collision_boost")
             field(u8"重量消費で得る次球の敵同士衝突倍率", &BallStatus::heavyEnemyCollisionMultiplier, Unit::Multiplier);
         else if (id == "player_origin_anchor")
-            field(u8"次回のアンカー球で追加する錨", &BallStatus::nextAnchorGrantBonus);
+            field(u8"次回のアンカー球で追加する敵錨スタック", &BallStatus::nextAnchorGrantBonus);
 
         return changes;
     }

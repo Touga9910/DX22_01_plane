@@ -183,28 +183,61 @@ namespace PlayerBallText
         if(id=="player_heavy") return Utf8(u8"敵の移動で重量を生成");
         if(id=="player_pierce") return Utf8(u8"敵を貫通し痕と蓄積を生成");
         if(id=="player_refractive_pierce") return Utf8(u8"貫通後に進む向きを変える");
-        if(id=="player_anchor") return Utf8(u8"接触した敵へ錨印を付与");
+        if(id=="player_anchor") return Utf8(u8"接触した敵へ敵錨スタックを付与");
         if(id=="player_cushion_charge") return Utf8(u8"壁反射で反射を生成");
         if(id=="player_chain_impact") return Utf8(u8"重量で強化・周囲敵が必要");
-        if(id=="player_stop_shield") return Utf8(u8"敵の錨印を盾へ変換");
+        if(id=="player_stop_shield") return Utf8(u8"敵の敵錨スタックを盾へ変換");
         if(id=="player_pierce_finisher") return Utf8(u8"異なる敵を貫通して強化");
         if(id=="player_minion_finisher") return Utf8(u8"貫通痕+蓄積で射出");
         if(id=="player_ricochet_finisher") return std::string(Utf8(u8"反射"))+std::to_string(ball.status.ricochetStackConsume)+Utf8(u8"で敵を跳弾化");
-        if(id=="player_anchor_finisher") return std::string(Utf8(u8"敵印1+追撃/"))+std::to_string(ball.status.anchorFinisherAoeThreshold)+Utf8(u8"+範囲");
+        if(id=="player_anchor_finisher") return std::string(Utf8(u8"敵錨スタック1+追撃/"))+std::to_string(ball.status.anchorFinisherAoeThreshold)+Utf8(u8"+範囲");
         if(id=="player_bounce") return Utf8(u8"反射蓄積で次の命中を強化");
         if(id=="player_collision_boost") return std::string(Utf8(u8"重量"))+std::to_string(ball.status.heavySetupStackConsume)+Utf8(u8"で次球を強化");
         if(id=="player_lightweight") return Utf8(u8"敵接触で重量と吹飛ばし補助");
         if(id=="player_reflection_setup") return Utf8(u8"次球の最初の壁反射で生成");
-        if(id=="player_origin_anchor") return Utf8(u8"接触で印・次ターン始点へ");
+        if(id=="player_origin_anchor") return Utf8(u8"敵錨スタック付与・次ターン始点へ");
         return Utf8(u8"特殊効果なし・基本球");
     }
 
     // カード本文を画像と文字の要素に分ける。文字専用画面は同じ情報を日本語へ変換する。
     enum class CardResource { None, Heavy, Pierce, Reflection, EnemyAnchor, PlayerAnchor };
+    enum class CardTerm { None, Shockwave, PierceTrace, Pinball, ValidReflection };
+    inline const char* TermName(CardTerm term)
+    {
+        switch (term)
+        {
+        case CardTerm::Shockwave: return Utf8(u8"衝撃波");
+        case CardTerm::PierceTrace: return Utf8(u8"貫通痕");
+        case CardTerm::Pinball: return Utf8(u8"跳弾化");
+        case CardTerm::ValidReflection: return Utf8(u8"有効な壁反射");
+        default: return "";
+        }
+    }
+
+    inline std::string TermHelp(CardTerm term, const BallStatus& status)
+    {
+        switch (term)
+        {
+        case CardTerm::Shockwave:
+            return Utf8(u8"命中した敵へのダメージを基に、範囲内の近い敵にダメージを与える。重量スタックが0でも最大2体に発生する。スタックが有効な対象に効いたときだけ1ショットに1回消費し、5個消費すると最大3体に増える。ダメージを受けた敵を外向きに押し出す。");
+        case CardTerm::PierceTrace:
+            return Utf8(u8"敵を貫通したときの位置と方向を最大3本記録する。ミニオン展開球は新しい痕から順に攻撃球を射出する。");
+        case CardTerm::Pinball:
+            return std::string(Utf8(u8"このショット中、跳弾化した敵への自球の命中（発動時を含む）、壁反射、生存敵との衝突を数える。")) +
+                std::to_string(status.pinballCollisionsPerStage) +
+                Utf8(u8"回ごとに敵同士の衝突時ダメージが双方へ+1ずつ増える。壁反射ではHPダメージは発生しない。衝突前速度の最低") +
+                std::to_string(std::lround(status.pinballSpeedRetention * 100.0f)) + Utf8(u8"%を維持する。");
+        case CardTerm::ValidReflection:
+            return Utf8(u8"自球が壁に当たり、進行方向が変わる反射。蓄積・強化反射・反射セットアップの発動に使う。");
+        default: return "";
+        }
+    }
+
     struct CardTextSpan
     {
         CardResource resource = CardResource::None;
         std::string text; // 通常文、またはアイコンと一体で表示する数値・消費表記
+        CardTerm term = CardTerm::None;
     };
     using CardTextSpans = std::vector<CardTextSpan>;
     struct CardText
@@ -230,11 +263,11 @@ namespace PlayerBallText
     {
         switch (resource)
         {
-        case CardResource::Heavy: return Utf8(u8"重量軸の球で敵を動かすと、敵ごとの移動距離に応じてショット終了時に獲得する共有資源。連鎖衝撃球や衝突強化球で消費する。");
+        case CardResource::Heavy: return Utf8(u8"重量軸の球で敵を動かすと、敵ごとの水平移動距離を設定距離で割り、切り捨てて合計し、ショット終了時に獲得する共有資源。標準設定は距離40につき1個、軽量化球などからの付与と合わせて1ショット10個まで。連鎖衝撃球や衝突強化球で消費する。");
         case CardResource::Pierce: return Utf8(u8"同じショット中に異なる敵を貫通すると獲得する共有資源。上限15。貫通痕（上限3本）から攻撃球を射出するときに消費する。");
         case CardResource::Reflection: return Utf8(u8"自球の有効な壁反射などで獲得する共有資源。バウンド球の強化反射や連続跳弾球の発動に使う。");
-        case CardResource::EnemyAnchor: return Utf8(u8"敵ごとに保持する資源。生存敵同士の衝突で多い方に揃う。能力で消費した数、または撃破時に半分（切り捨て）を回収した数を累積し、5個ごとに自錨スタック1個に変換する。");
-        case CardResource::PlayerAnchor: return Utf8(u8"回収・消費した敵錨スタック5個につき1個得る。余りは次の変換に持ち越す。アンカー球の付与量を増やし、錨回収球は5個で1個当たり3ダメージ、10個以上で4ダメージになる。");
+        case CardResource::EnemyAnchor: return Utf8(u8"アンカー軸の球が最初に命中した敵に付与する。敵ごとに保持し、標準の上限は99個。生存敵同士の衝突で多い方に揃う。能力で消費した数、または撃破時に半分（切り捨て）を回収した数を累積し、5個ごとに自錨スタック1個に変換する。");
+        case CardResource::PlayerAnchor: return Utf8(u8"回収・消費した敵錨スタック5個につき1個得る。余りは次の変換に持ち越す。標準の上限は99個。アンカー軸の敵錨スタック付与量を増やし、錨回収球は5個で1個当たり3ダメージ、10個以上で4ダメージになる。");
         default: return "";
         }
     }
@@ -247,6 +280,7 @@ namespace PlayerBallText
         CardText result;
         CardTextSpans* out = &result.effect;
         const auto t = [&](const char8_t* value) { out->push_back({R::None, Utf8(value)}); };
+        const auto term = [&](CardTerm value) { out->push_back({R::None, TermName(value), value}); };
         const auto n = [&](int value) { out->push_back({R::None, std::to_string(value)}); };
         const auto pct = [&](float value) { n(static_cast<int>(std::lround(value * 100.0f))); t(u8"%"); };
         const auto ratio = [&](float value) {
@@ -259,7 +293,7 @@ namespace PlayerBallText
         const auto line = [&]() { t(u8"。\n"); };
         const auto support = [&](const char8_t* condition, R kind) { t(condition); plus(kind, 1); };
         const auto pierce = [&]() {
-            t(u8"敵を最大"); n(s.pierceMaxUses); t(u8"回貫通、速度維持"); pct(s.pierceSpeedRetention); line();
+            t(u8"基本貫通"); n(s.pierceMaxUses); t(u8"回、速度維持"); pct(s.pierceSpeedRetention); line();
         };
 
         if (id == "player_standard")
@@ -267,7 +301,7 @@ namespace PlayerBallText
         else if (id == "player_guard")
         {
             t(u8"ショット開始時シールド+"); n(s.shotShield); t(u8"（ターン終了まで）");
-            if (s.enemyCollisionShield > 0) { line(); t(u8"生存敵同士の衝突でシールド+"); n(s.enemyCollisionShield); }
+            if (s.enemyCollisionShield > 0) { line(); t(u8"生存敵同士の有効衝突でシールド+"); n(s.enemyCollisionShield); }
             t(u8"。");
         }
         else if (id == "player_heavy")
@@ -278,22 +312,23 @@ namespace PlayerBallText
         }
         else if (id == "player_chain_impact")
         {
-            t(u8"命中時、周囲2体へ衝撃波"); line();
+            t(u8"命中時、周囲最大2体へ"); term(CardTerm::Shockwave); line();
             t(u8"最大"); cost(R::Heavy,s.heavyCollisionConsumeAmount);
             t(u8"で1個につき衝撃波ダメージ+"); n(static_cast<int>(std::lround(s.heavyFinisherDamagePerCollision))); line();
-            cost(R::Heavy,5); t(u8"で3体へ拡大、命中した周囲敵を押す。");
+            cost(R::Heavy,5); t(u8"で最大3体へ拡大"); line();
+            t(u8"ダメージを受けた周囲の敵を外向きに押す。");
         }
         else if (id == "player_collision_boost")
         {
             cost(R::Heavy,s.heavySetupStackConsume); t(u8"で次ショットの敵同士の衝突ダメージ×"); ratio(s.heavyEnemyCollisionMultiplier); line();
             t(u8"不足時×1.10"); line();
-            support(u8"消費成功＋反射軸所持で",R::Reflection); t(u8"。");
+            support(u8"消費でき、デッキに反射軸があれば",R::Reflection); t(u8"。");
         }
         else if (id == "player_lightweight")
         {
             t(u8"命中した敵の次の吹き飛ばし×"); ratio(s.lightweightKnockbackMultiplier); line();
             t(u8"異なる敵への命中ごとに"); plus(R::Heavy,1+s.eventStackGenerationBonus); line();
-            support(u8"重量獲得成功＋デッキに貫通軸があれば",R::Pierce);
+            support(u8"この重量を獲得し、デッキに貫通軸があれば",R::Pierce);
             if (s.lightweightSpeedLossReduction > 0.0f)
             { line(); t(u8"命中時の自球減速を"); pct(s.lightweightSpeedLossReduction); t(u8"軽減"); }
             t(u8"。");
@@ -317,55 +352,55 @@ namespace PlayerBallText
         }
         else if (id == "player_minion_finisher")
         {
-            t(u8"開始時、貫通痕から攻撃球を射出"); line();
+            t(u8"ショット開始時、"); term(CardTerm::PierceTrace); t(u8"から攻撃球を射出"); line();
             r(R::Pierce,Utf8(u8"1/4/7消費")); t(u8"で1/2/3体（痕数まで）"); line();
             cost(R::Pierce,15); t(u8"＋痕3本で最大5体"); line();
             t(u8"自球も"); n(s.pierceMaxUses); t(u8"回貫通、速度維持"); pct(s.pierceSpeedRetention); t(u8"。");
         }
         else if (id == "player_bounce")
         {
-            t(u8"壁反射で"); cost(R::Reflection,1); t(u8"、反射後速度×"); ratio(s.cushionReflectionSpeedMultiplier); line();
+            term(CardTerm::ValidReflection); t(u8"で"); cost(R::Reflection,1); t(u8"、反射後速度×"); ratio(s.cushionReflectionSpeedMultiplier); line();
             t(u8"次の異なる敵への命中ダメージ+"); n(s.cushionBounceAttackBonus); line();
             t(u8"消費は1ショット最大"); n(s.cushionConsumptionLimit); t(u8"回。");
         }
         else if (id == "player_cushion_charge")
         {
-            t(u8"壁反射ごとに"); plus(R::Reflection,AxisStackGeneration::ReflectionAmount(ball.category,s)); line();
+            term(CardTerm::ValidReflection); t(u8"ごとに"); plus(R::Reflection,AxisStackGeneration::ReflectionAmount(ball.category,s)); line();
             t(u8"1ショット最大"); n(AxisStackGeneration::ReflectionLimit(ball.category,s)); t(u8"回生成。");
         }
         else if (id == "player_ricochet_finisher")
         {
-            cost(R::Reflection,s.ricochetStackConsume); t(u8"で命中した敵を跳弾化、自球は停止"); line();
-            t(u8"壁・敵との衝突"); n(s.pinballCollisionsPerStage); t(u8"回につき衝突時ダメージ+1"); line();
-            t(u8"敵同士の衝突時に双方へ加算。"); t(u8"\n速度維持"); pct(s.pinballSpeedRetention); t(u8"（このショット中）。");
+            cost(R::Reflection,s.ricochetStackConsume); t(u8"で命中した敵を"); term(CardTerm::Pinball); t(u8"し、自球は停止"); line();
+            t(u8"命中・壁・敵との衝突"); n(s.pinballCollisionsPerStage); t(u8"回につき衝突時ダメージ+1"); line();
+            t(u8"敵同士の衝突時に双方へ加算"); line(); t(u8"最低速度維持"); pct(s.pinballSpeedRetention); t(u8"（このショット中）。");
         }
         else if (id == "player_reflection_setup")
         {
-            t(u8"次ショットの最初の壁反射で"); plus(R::Reflection,s.reflectionSetupAmount); t(u8"を追加"); line();
-            support(u8"追加成功＋重量軸所持で",R::Heavy); t(u8"。");
+            t(u8"次ショットの最初の"); term(CardTerm::ValidReflection); t(u8"で"); plus(R::Reflection,s.reflectionSetupAmount); t(u8"を追加"); line();
+            support(u8"反射を追加でき、デッキに重量軸があれば",R::Heavy); t(u8"。");
         }
         else if (id == "player_anchor")
         {
             t(u8"最初の命中敵に"); plus(R::EnemyAnchor,AxisStackGeneration::AnchorAmount(ball.category,s)); t(u8"、自球は停止"); line();
-            r(R::PlayerAnchor,std::to_string(s.anchorPlayerStacksPerBonus)); t(u8"個ごとに"); plus(R::EnemyAnchor,1); t(u8"追加付与。");
+            r(R::PlayerAnchor,std::to_string(s.anchorPlayerStacksPerBonus) + Utf8(u8"個ごとに")); plus(R::EnemyAnchor,1); t(u8"追加付与。");
         }
         else if (id == "player_stop_shield")
         {
             t(u8"命中ごとに敵から最大"); cost(R::EnemyAnchor,s.anchorEnemyConsumeLimit); line();
             t(u8"消費1個につきシールド+"); n(s.stopShieldPerStack); t(u8"（上限"); n(s.stopShieldCapacity); t(u8"）"); line();
-            support(u8"変換成功＋反射軸所持で",R::Reflection); t(u8"。");
+            support(u8"シールド変換時、デッキに反射軸があれば",R::Reflection); t(u8"。");
         }
         else if (id == "player_anchor_finisher")
         {
-            t(u8"最初に命中した蓄積持ちの敵の"); r(R::EnemyAnchor,Utf8(u8"全消費")); line();
+            r(R::EnemyAnchor,Utf8(u8"を持つ")); t(u8"最初の命中敵から全量消費"); line();
             t(u8"1個につき命中ダメージ+2～4（"); r(R::PlayerAnchor,Utf8(u8"で増加")); t(u8"）"); line();
             r(R::EnemyAnchor,std::to_string(s.anchorFinisherAoeThreshold)+Utf8(u8"以上消費")); t(u8"で周囲へ追加分の半分のダメージ。");
         }
         else if (id == "player_origin_anchor")
         {
-            t(u8"敵を吹き飛ばさず、最初の敵に"); plus(R::EnemyAnchor,s.anchorEnemyStackGenerate); line();
+            t(u8"敵を吹き飛ばさず、最初の敵に"); plus(R::EnemyAnchor,AxisStackGeneration::AnchorAmount(ball.category,s)); line();
             t(u8"次ターン開始時に始点へ戻る"); line();
-            support(u8"復帰成功＋貫通軸所持で",R::Pierce);
+            support(u8"始点に戻り、デッキに貫通軸があれば",R::Pierce);
             if (s.nextAnchorGrantBonus > 0)
             { line(); t(u8"次のアンカー軸の球の付与に"); plus(R::EnemyAnchor,s.nextAnchorGrantBonus); }
             t(u8"。");
@@ -377,20 +412,27 @@ namespace PlayerBallText
         out = &result.common;
         if (ball.category == BallCategory::Heavy)
         {
-            t(u8"敵の移動距離で"); r(R::Heavy,Utf8(u8"獲得")); t(u8"。");
+            t(u8"ショット終了時、敵ごとの移動距離で"); r(R::Heavy,Utf8(u8"獲得")); t(u8"。");
         }
         else if (ball.category == BallCategory::Pierce)
         {
-            t(u8"異なる敵を貫通するごとに"); plus(R::Pierce,1+s.eventStackGenerationBonus); t(u8"＋貫通痕。");
+            t(u8"異なる敵を貫通するごとに"); plus(R::Pierce,1+s.eventStackGenerationBonus); t(u8"＋"); term(CardTerm::PierceTrace); t(u8"。");
         }
         else if (ball.category == BallCategory::Bounce && id != "player_cushion_charge")
         {
-            t(u8"自球の壁反射で"); plus(R::Reflection,AxisStackGeneration::ReflectionAmount(ball.category,s));
+            t(u8"自球の"); term(CardTerm::ValidReflection); t(u8"で"); plus(R::Reflection,AxisStackGeneration::ReflectionAmount(ball.category,s));
             t(u8"（最大"); n(AxisStackGeneration::ReflectionLimit(ball.category,s)); t(u8"回）。");
         }
         else if (ball.category == BallCategory::Anchor && id != "player_anchor" && id != "player_origin_anchor")
         {
-            t(u8"最初の命中敵に"); plus(R::EnemyAnchor,AxisStackGeneration::AnchorAmount(ball.category,s)); t(u8"。");
+            t(u8"最初の命中敵に"); plus(R::EnemyAnchor,AxisStackGeneration::AnchorAmount(ball.category,s));
+            if (s.anchorPlayerStacksPerBonus > 0)
+            {
+                t(u8"。\n");
+                r(R::PlayerAnchor,std::to_string(s.anchorPlayerStacksPerBonus) + Utf8(u8"個ごとに"));
+                plus(R::EnemyAnchor,1); t(u8"追加");
+            }
+            t(u8"。");
         }
         if (!result.effect.empty() && result.effect.back().resource == R::None)
         {

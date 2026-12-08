@@ -330,7 +330,7 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
         }
         else
         {
-            ImGui::TextWrapped("%s",ball?PlayerBallText::GetName(ball->definitionId):relic?relic->name:"候補がありません");
+            ImGui::TextWrapped("%s",ball?PlayerBallText::GetDisplayName(*ball).c_str():relic?relic->name:"候補がありません");
             if(relic) ImGui::TextWrapped("%s",relic->description);
             ImGui::Text("購入費用：%d ゴールド / 所持金：%d",cost,m.money);
             ImGui::TextUnformatted("この商品を購入しますか？");

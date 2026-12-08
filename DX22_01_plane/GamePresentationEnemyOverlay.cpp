@@ -2,6 +2,7 @@
 #include "EnemyInfoLayout.h"
 #include "GamePresentationPrimitives.h"
 #include "CombatOverlayDrawing.h"
+#include "PlayerBallText.h"
 #include "Game.h"
 #include "BattleController.h"
 #include "BattleViewportLayout.h"
@@ -827,7 +828,7 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 					const ImVec2 iconMaximum(iconMinimum.x + kResourceBadgeWidth, iconMinimum.y + kResourceBadgeHeight);
 					ImGui::Dummy(ImVec2(kResourceBadgeWidth, kResourceBadgeHeight));
 					DrawResourceBadge(drawList, iconMinimum,
-						{ CombatIconKind::ResourceEnemyAnchor, PresentationUtf8(u8"敵錨スタック"),
+						{ CombatIconKind::ResourceEnemyAnchor, PlayerBallText::ResourceName(PlayerBallText::CardResource::EnemyAnchor),
 						 PresentationUtf8(u8"この敵が個別に保持する資源です。"), anchorStacks,
 						 IM_COL32(75, 225, 183, 255) });
 					const auto* selected = game.IsShotPreparationInputEnabled() &&
@@ -841,11 +842,13 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 					if (allowEnemyIconTooltip && IsMouseInside(iconMinimum, iconMaximum))
 					{
 						ImGui::BeginTooltip();
-						ImGui::TextColored(ImVec4(0.29f, 0.88f, 0.72f, 1.0f), "%s", PresentationUtf8(u8"敵錨スタック"));
+						ImGui::TextColored(ImVec4(0.29f, 0.88f, 0.72f, 1.0f), "%s", PlayerBallText::ResourceName(PlayerBallText::CardResource::EnemyAnchor));
 						ImGui::Text(PresentationUtf8(u8"現在値: %d"), anchorStacks);
 						if (areaReady)
 							ImGui::TextUnformatted(PresentationUtf8(u8"選択球で命中すると範囲回収可能。巻き込みは周囲の配置次第。"));
-						ImGui::TextUnformatted(PresentationUtf8(u8"この敵が個別に保持する資源です。"));
+						ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+						ImGui::TextUnformatted(PlayerBallText::ResourceHelp(PlayerBallText::CardResource::EnemyAnchor));
+						ImGui::PopTextWrapPos();
 						ImGui::EndTooltip();
 					}
 				}

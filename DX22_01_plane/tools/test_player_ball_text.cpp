@@ -114,9 +114,15 @@ int main()
 				for (const auto& span : *spans)
 					if (span.resource != PlayerBallText::CardResource::None)
 					{
+						assert(span.term == PlayerBallText::CardTerm::None);
 						assert(*PlayerBallText::ResourceName(span.resource));
 						assert(*PlayerBallText::ResourceHelp(span.resource));
 						assert(span.text.find('\n') == std::string::npos);
+					}
+					else if (span.term != PlayerBallText::CardTerm::None)
+					{
+						assert(span.text == PlayerBallText::TermName(span.term));
+						assert(!PlayerBallText::TermHelp(span.term, ball.status).empty());
 					}
 			if (ball.definitionId == "player_minion_finisher")
 			{
@@ -145,7 +151,7 @@ int main()
 	ExpectUpgradeChange(AtLevel(FindBall(balls, "player_ricochet_finisher"), 1),
 		u8"跳弾の速度維持率", "90%", "98%");
 	ExpectUpgradeChange(FindBall(balls, "player_anchor"),
-		u8"錨付与を1個増やすのに必要な自分の錨", "4", "3");
+		u8"敵錨スタック付与を1個増やすのに必要な自錨スタック", "4", "3");
 	ExpectUpgradeChange(AtLevel(FindBall(balls, "player_pierce_finisher"), 1),
 		u8"2体目以降の貫通1体ごとの追加ダメージ", "1", "2");
 
@@ -192,6 +198,18 @@ int main()
 			ExpectContains(loaded.ballDefinitions, "player_heavy", level, u8"生成成功時、さらに重量スタック+");
 	}
 	ExpectContains(loaded.ballDefinitions, "player_pierce_finisher", 0, u8"今回の敵も含む");
+
+	using PlayerBallText::CardTerm;
+	const auto ricochet = AtLevel(FindBall(balls, "player_ricochet_finisher"), 2);
+	const auto ricochetText = PlayerBallText::GetCardText(ricochet);
+	assert(std::any_of(ricochetText.effect.begin(), ricochetText.effect.end(),
+		[](const auto& span) { return span.term == CardTerm::Pinball; }));
+	const auto pinballHelp = PlayerBallText::TermHelp(CardTerm::Pinball, ricochet.status);
+	for (const auto* expected : {u8"2回ごと", u8"最低98%", u8"壁反射ではHPダメージは発生しない"})
+		assert(pinballHelp.find(PlayerBallText::Utf8(expected)) != std::string::npos);
+	for (const auto* id : {"player_collision_boost", "player_lightweight", "player_stop_shield",
+		"player_reflection_setup", "player_origin_anchor"})
+		ExpectContains(balls, id, 0, u8"デッキに");
 
 	ExpectContains(balls, "player_refractive_pierce", 0, u8"貫通時、その敵の中心に向けて");
 	ExpectContains(balls, "player_ricochet_finisher", 0, u8"衝突3回につき衝突時ダメージ+1");

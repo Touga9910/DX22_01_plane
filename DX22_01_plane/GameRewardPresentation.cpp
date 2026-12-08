@@ -284,7 +284,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         const int index = pendingPurchaseOfferIndex;
         const auto* ball = index >= 0 && index < static_cast<int>(model.newBallOffers.size()) ? model.newBallOffers[index] : nullptr;
         const bool canBuy = ball && !purchased && model.playerMoney >= model.rewardBallCost;
-        ImGui::TextUnformatted(ball ? PlayerBallText::GetName(ball->definitionId) : "候補がありません");
+        ImGui::TextUnformatted(ball ? PlayerBallText::GetDisplayName(*ball).c_str() : "候補がありません");
         ImGui::TextUnformatted("このボールを購入しますか？");
         GoldUi::Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), model.rewardBallCost, 32, 24);
         ImGui::Dummy(ImVec2(150, 42));

@@ -110,7 +110,7 @@ std::vector<DebugRunPresetComparisonRow> CompareDebugRunPresets(
         return value;
     };
     auto ballName = [](const PlayerBallData& ball) {
-        return std::string(PlayerBallText::GetName(ball.definitionId)) + " +" + std::to_string(ball.upgradeLevel) + " [" + ball.definitionId + "]";
+        return PlayerBallText::GetDisplayName(ball) + " [" + ball.definitionId + "]";
     };
     for (size_t i = 0; i < (std::max)(before.battle.deck.size(), after.battle.deck.size()); ++i)
     {

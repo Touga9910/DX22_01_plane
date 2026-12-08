@@ -374,7 +374,7 @@ namespace
                 else if (!atUpgradeLimit) DrawComparison(*entry.ball, scale);
                 else
                 {
-                    ImGui::TextUnformatted(PlayerBallText::GetName(entry.ball->definitionId));
+                    ImGui::TextUnformatted(PlayerBallText::GetDisplayName(*entry.ball).c_str());
                     ImGui::TextWrapped("%s", PlayerBallText::GetStats(*entry.ball, entry.ball->status).c_str());
                     ImGui::TextWrapped("%s", PlayerBallText::GetShortDescription(*entry.ball).c_str());
                 }

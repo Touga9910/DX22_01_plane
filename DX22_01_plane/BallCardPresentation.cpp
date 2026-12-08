@@ -668,9 +668,11 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 		const float bodyWidth = (std::max)(1.0f, bodyMaximum.x - bodyMinimum.x);
 		const float bodyHeight = (std::max)(1.0f, bodyMaximum.y - bodyMinimum.y);
 		using Resource = PlayerBallText::CardResource;
+		using Term = PlayerBallText::CardTerm;
 		struct Piece
 		{
 			Resource resource;
+			Term term;
 			std::string text;
 			float x, y, width;
 			bool common;
@@ -709,19 +711,19 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			const float iconGap = textSize * .12f;
 			float x = 0.0f, y = 0.0f;
 			const auto nextLine = [&]() { x = 0.0f; y += lineHeight; };
-			const auto add = [&](Resource resource, std::string value, bool common, bool image) {
+			const auto add = [&](Resource resource, std::string value, bool common, bool image, Term term = Term::None) {
 				const float width = measure(value,textSize) + (image ? iconSize + iconGap : 0.0f);
 				if (x > .001f && x + width > bodyWidth) nextLine();
 				if (width > bodyWidth + .01f) layout.fits = false;
-				if (!image && resource == Resource::None && !layout.pieces.empty())
+				if (!image && resource == Resource::None && term == Term::None && !layout.pieces.empty())
 				{
 					auto& last = layout.pieces.back();
-					if (last.resource == Resource::None && last.y == y && last.common == common)
+					if (last.resource == Resource::None && last.term == Term::None && last.y == y && last.common == common)
 					{
 						last.text += value; last.width += width; x += width; return;
 					}
 				}
-				layout.pieces.push_back({resource,std::move(value),x,y,width,common,image});
+				layout.pieces.push_back({resource,term,std::move(value),x,y,width,common,image});
 				x += width;
 			};
 			const auto block = [&](const PlayerBallText::CardTextSpans& spans, bool common) {
@@ -753,8 +755,17 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 				};
 				for (const auto& span : spans)
 				{
-					if (span.resource==Resource::None) { pending+=span.text; continue; }
+					if (span.resource == Resource::None && span.term == Term::None)
+					{
+						pending += span.text;
+						continue;
+					}
 					flush();
+					if (span.term != Term::None)
+					{
+						add(Resource::None, span.text, common, false, span.term);
+						continue;
+					}
 					const bool image = HasCombatIcon(iconKind(span.resource));
 					std::string value=span.text;
 					if (!image) value=std::string(PlayerBallText::ResourceName(span.resource))+value;
@@ -779,10 +790,26 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 		// 拡大カード・右クリック詳細・本文ホバーで全文を確認できるようにする。
 		const float minimumTextSize = (std::min)(textSize, (std::max)(7.0f,fontSize*.54f*readableScale));
 		Layout layout = buildLayout(textSize);
-		while (!layout.fits && textSize > minimumTextSize)
+		if (!layout.fits && textSize > minimumTextSize)
 		{
-			textSize=(std::max)(minimumTextSize,textSize-.35f);
-			layout=buildLayout(textSize);
+			float upper = textSize;
+			textSize = minimumTextSize;
+			layout = buildLayout(textSize);
+			if (layout.fits)
+			{
+				while (upper - textSize > .35f)
+				{
+					const float trialSize = (upper + textSize) * .5f;
+					auto trial = buildLayout(trialSize);
+					if (trial.fits)
+					{
+						textSize = trialSize;
+						layout = std::move(trial);
+					}
+					else
+						upper = trialSize;
+				}
+			}
 		}
 		const bool abbreviated=!layout.fits;
 		const float lineHeight=textSize*1.13f;
@@ -792,6 +819,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 				ImVec2(bodyMaximum.x,bodyMinimum.y+layout.separatorY),IM_COL32(92,111,121,135));
 		const float iconSize=textSize*1.04f, iconGap=textSize*.12f;
 		Resource hoveredResource=Resource::None;
+		Term hoveredTerm = Term::None;
 		const bool mayHover=ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
 			ImGui::IsMouseHoveringRect(bodyMinimum,bodyMaximum);
 		for (const auto& piece : layout.pieces)
@@ -799,7 +827,9 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			const ImVec2 lo(bodyMinimum.x+piece.x,bodyMinimum.y+piece.y);
 			const ImVec2 hi(lo.x+piece.width,lo.y+lineHeight);
 			if (hi.y>bottom+.01f) break;
-			const ImU32 color=piece.common ? IM_COL32(178,201,198,255) : IM_COL32(216,228,235,255);
+			if (hi.x > bodyMaximum.x + .01f) continue;
+			const ImU32 color = piece.term != Term::None ? IM_COL32(126,229,245,255) :
+				piece.common ? IM_COL32(178,201,198,255) : IM_COL32(216,228,235,255);
 			if (piece.image)
 			{
 				DrawCombatIcon(drawList,iconKind(piece.resource),lo,ImVec2(lo.x+iconSize,lo.y+iconSize));
@@ -807,19 +837,24 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			}
 			else
 				addText(textSize,lo,color,piece.text.c_str());
-			if (piece.resource!=Resource::None && mayHover && ImGui::IsMouseHoveringRect(lo,hi))
+			if ((piece.resource != Resource::None || piece.term != Term::None) &&
+				mayHover && ImGui::IsMouseHoveringRect(lo,hi))
 			{
 				hoveredResource=piece.resource;
+				hoveredTerm = piece.term;
 				drawList->AddLine(ImVec2(lo.x,hi.y-1),ImVec2(hi.x,hi.y-1),IM_COL32(75,221,255,230));
 			}
 		}
-		if (abbreviated && bottom>=bodyMinimum.y)
-			addText(textSize,ImVec2(bodyMinimum.x,bottom),IM_COL32(126,229,245,255),
-				PlayerBallText::Utf8(u8"… 詳細で全文を確認"));
+		const char* moreText = PlayerBallText::Utf8(u8"… 全文");
+		if (abbreviated && bottom >= bodyMinimum.y)
+			addText(textSize, ImVec2(bodyMinimum.x, bottom), IM_COL32(126,229,245,255), moreText);
+		const bool hoveredMore = abbreviated && mayHover &&
+			ImGui::IsMouseHoveringRect(ImVec2(bodyMinimum.x, bottom),
+				ImVec2(bodyMinimum.x + measure(moreText, textSize), bodyMaximum.y));
 
 		// 元のカードの入力矩形は変更しない。アイコン用のInvisibleButtonも追加しない。
 		// 報酬・ショップのホバー拡大との競合を避けるため、アイコン説明は優先表示する。
-		if (mayHover && (hoveredResource!=Resource::None || abbreviated) &&
+		if (mayHover && (hoveredResource != Resource::None || hoveredTerm != Term::None || hoveredMore) &&
 			!ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseClicked(ImGuiMouseButton_Right))
 		{
 			IllustratedUi::CardTextHoverState() = {ImGui::GetFrameCount(), ImGui::GetCurrentContext(), true};
@@ -832,9 +867,14 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 					ImGui::Separator();
 					ImGui::TextWrapped("%s",PlayerBallText::ResourceHelp(hoveredResource));
 				}
-				if (abbreviated)
+				if (hoveredTerm != Term::None)
 				{
-					if (hoveredResource!=Resource::None) ImGui::Separator();
+					ImGui::TextColored(ImVec4(.28f,.91f,1.0f,1.0f), "%s", PlayerBallText::TermName(hoveredTerm));
+					ImGui::Separator();
+					ImGui::TextWrapped("%s", PlayerBallText::TermHelp(hoveredTerm, ball.status).c_str());
+				}
+				if (hoveredMore)
+				{
 					ImGui::TextWrapped("%s",PlayerBallText::GetShortDescription(ball).c_str());
 				}
 				ImGui::PopTextWrapPos();
@@ -858,7 +898,9 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			cornerRadius,
 			ImDrawFlags_RoundCornersBottom);
 		const char* footerText = PlayerBallText::Utf8(u8"左:決定 / 右:詳細");
-		if (!interactive)
+		if (!interactive && ball.upgradeLevel == 0)
+			footerText = PlayerBallText::Utf8(u8"未強化");
+		else if (!interactive)
 		{
 			const char* levelLabel = ball.CanUpgrade() ? PlayerBallText::Utf8(u8"強化 +%d")
 				: PlayerBallText::Utf8(u8"+%d 最大");
@@ -964,6 +1006,17 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 					++termCount;
 				};
 
+			using PlayerBallText::CardResource;
+			using PlayerBallText::CardTerm;
+			const auto abilityTerm = [&](CardTerm value)
+				{
+					term(PlayerBallText::TermName(value), PlayerBallText::TermHelp(value, status).c_str());
+				};
+			const auto resourceTerm = [&](CardResource value)
+				{
+					term(PlayerBallText::ResourceName(value), PlayerBallText::ResourceHelp(value));
+				};
+
 			// 共通の表示用語
 			term("追突力", "このショット中に敵球同士が衝突したとき、両方の敵に与える基本ダメージ。追加効果と敵の軽減は別途適用します。");
 			term("シールド", "このターン中だけHPの代わりにダメージを受ける追加耐久。敵の攻撃後、ターン終了時に消えます。");
@@ -972,12 +1025,12 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			// 重量軸
 			if (ball.category == BallCategory::Heavy)
 			{
-				term("重量スタック", "敵の移動距離や軽量化球の接触などによって獲得する共有資源。連鎖衝撃や衝突強化に使用します。獲得にはショット単位の上限があります。");
+				resourceTerm(CardResource::Heavy);
 			}
 			if (id == "player_heavy")
 				term("重量による押し出し", "質量と押し出し倍率を利用して敵を動かします。重量球は敵の移動距離から重量スタックを生成します。");
 			if (id == "player_chain_impact")
-				term("衝撃波", "命中した敵の周囲へ追加ダメージ。通常は近い2体、重量5個の有効消費で3体へ広がります。消費1個でダメージ+1。実際にダメージを与えた敵を外向きに押し出します。周囲に有効な対象がなければスタックを温存します。");
+				abilityTerm(CardTerm::Shockwave);
 			if (id == "player_collision_boost")
 				term("衝突強化", "次のショット中の敵同士の衝突ダメージを強化します。重量スタックを3消費できる場合は強い倍率を使い、不足時は弱い1.10倍の効果を使います。");
 			if (id == "player_lightweight")
@@ -985,48 +1038,50 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 
 			// 貫通軸
 			if (ball.category == BallCategory::Pierce)
-				term("貫通スタック", "異なる敵への貫通で獲得する共有資源。ミニオン召喚時に消費します。所持上限は15です。");
+				resourceTerm(CardResource::Pierce);
 			if (id == "player_pierce" || id == "player_refractive_pierce" ||
 				id == "player_pierce_finisher" || id == "player_minion_finisher")
-				term("貫通", "敵に当たっても通常衝突のように押し返さず、球が通り抜けます。貫通回数と貫通後の速度維持率に制限があります。");
+				term("貫通", "敵に当たっても通常衝突のように押し返さず、球が通り抜けます。基本の貫通回数と貫通後の速度維持率はカードの数値に従います。");
 			if (id == "player_pierce" || id == "player_refractive_pierce" ||
-				id == "player_minion_finisher")
-				term("貫通痕", "貫通した位置と方向を記録した軌跡です。最大3本保持し、ミニオンを発射する位置・方向として使います。");
+				id == "player_pierce_finisher" || id == "player_minion_finisher")
+				abilityTerm(CardTerm::PierceTrace);
+			if (id == "player_pierce")
+				term("貫通レリック", "貫通球専用のチャージレリックを持つと、貫通可能回数が1回増え、速度維持率が100%になります。");
 			if (id == "player_refractive_pierce")
-				term("屈折", "貫通後に、本来の衝突なら敵が飛んでいく方向へ、自球の進行方向を変化させる効果です。");
+				term("屈折", "貫通時、その敵の中心に向けて自球の進行方向を変えます。");
 			if (id == "player_pierce_finisher")
 				term("貫通決着", "そのショットで異なる敵を貫通した数（今回貫通する敵も含む）に応じ、命中時の追加ダメージを増加させます。");
 			if (id == "player_minion_finisher")
-				term("ミニオン", "過去の貫通痕からショット開始時に発射する攻撃球。1体につき基本3スタックまで攻撃力・ノックバックが強化されます。");
+				term("ミニオン", "過去の貫通痕からショット開始時に発射する攻撃球。新しい痕から順に、貫通スタック1/4/7個目で1/2/3体を射出。各球は射出しきい値より1個多く消費すると攻撃力+1、2個多いと吹き飛ばし×1.5。通常の射出数は貫通痕の本数まで。");
 			if (id == "player_minion_finisher")
-				term("過充填", "10～15スタック消費でミニオンをさらに強化します。貫通痕3本と15個の消費で、最新痕から左右に小型弾を追加し最大5体を射出します。痕が不足する場合は効果のない余分な消費を防止します。");
+				term("過充填", "貫通スタック10/12/14個消費で新しい痕から順に各球の攻撃力+1、11/13/15個で吹き飛ばしをさらに×1.25。痕3本と15個の消費で、最新痕から左右へ小型弾を追加し最大5体。効果に寄与しない分は温存します。");
 
 			// 反射軸
 			if (ball.category == BallCategory::Bounce)
-				term("反射スタック", "有効な壁反射などで蓄積する共有資源。バウンド球の強化反射や連続跳弾球に使用します。");
+				resourceTerm(CardResource::Reflection);
 			if (id == "player_bounce" || id == "player_cushion_charge" ||
 				id == "player_reflection_setup")
-				term("有効反射", "壁に当たって進行方向が変わった反射。蓄積球による生成や、セットアップ効果の発動条件になります。");
+				abilityTerm(CardTerm::ValidReflection);
 			if (id == "player_ricochet_finisher")
-				term("跳弾化", "反射スタック6消費で命中した敵をこのショット中だけ跳弾化し、自球は停止。最初の命中・壁・生存敵との衝突を数え、未強化では3回ごと（+1/+2は2回ごと）に敵同士の衝突時ダメージが双方へ+1ずつ増加します。壁だけではHPは減りません。衝突前速度の最低90%（+2は98%）を維持します。");
+				abilityTerm(CardTerm::Pinball);
 			if (id == "player_reflection_setup")
 				term("セットアップ", "このボールのショット終了時に準備し、次のショットの最初の有効な壁反射で反射スタックを追加します。");
 
 			// アンカー軸
 			if (ball.category == BallCategory::Anchor)
-				term("敵錨スタック", PlayerBallText::ResourceHelp(PlayerBallText::CardResource::EnemyAnchor));
+				resourceTerm(CardResource::EnemyAnchor);
 			if (id == "player_anchor" || id == "player_anchor_finisher" ||
 				id == "player_stop_shield")
-				term("自錨スタック", PlayerBallText::ResourceHelp(PlayerBallText::CardResource::PlayerAnchor));
+				resourceTerm(CardResource::PlayerAnchor);
 			if (id == "player_stop_shield")
 				term("錨からシールドへの変換", "敵錨スタックを接触ごとに最大5個消費してシールドを得ます。保持上限15、ターン終了時に消えます。消費分は自錨スタックの変換にも加算されます。");
 			if (id == "player_anchor_finisher")
-				term("錨回収", "最初に接触した敵錨スタック保有敵の全量を消費。自錨スタック0～4で1個につき2、5～9で3、10以上で4ダメージを追加します。閾値以上なら追加分の半分を周囲に与えます。");
+				term("錨回収", "最初に接触した敵錨スタック保有敵の全量を消費。自錨スタック0～4で1個につき2、5～9で3、10以上で4ダメージを追加します。閾値以上なら、命中した敵を中心に追加分の半分（切り捨て）のダメージを与えます。");
 			if (id == "player_origin_anchor")
 				term("始点復帰", "ショット開始時の位置を記憶し、次のターン開始時に元の場所へ戻る能力です。");
 			if (id == "player_lightweight" || id == "player_collision_boost" || id == "player_stop_shield" ||
 				id == "player_reflection_setup" || id == "player_origin_anchor")
-				term("軸所持（軸間支援）", "対象軸のボールがデッキに1個以上あれば、固有の条件を満たしたときに追加スタックを得ます。対象球を実際に撃つ必要はありません。軸間支援による追加生成は全体で1ショット最大2回です。");
+				term("軸所持（軸間支援）", "対象軸のボールがデッキに1個以上あれば、固有の条件を満たしたときに追加スタックを得ます。対象軸の球を撃たなくても発動します。軸間支援による追加生成は全体で1ショット最大2回です。");
 
 			ImGui::Spacing();
 			ImGui::Separator();
@@ -1043,8 +1098,11 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 				ImGui::Text("ダメージ段階：%d衝突ごと / 速度維持：%d%%",
 					status.pinballCollisionsPerStage,
 					static_cast<int>(std::lround(status.pinballSpeedRetention * 100.0f)));
+			if (id == "player_anchor_finisher")
+				ImGui::TextWrapped("範囲攻撃：敵錨スタック%d個以上消費 / 半径 %.1f",
+					status.anchorFinisherAoeThreshold, status.anchorFinisherAoeRadius);
 			if (id == "player_stop_shield")
-				ImGui::Text("錨1個：%d / シールド上限：%d",
+				ImGui::TextWrapped("敵錨スタック1個：%d / シールド上限：%d",
 					status.stopShieldPerStack, status.stopShieldCapacity);
 			ImGui::Spacing();
 			ImGui::Separator();
