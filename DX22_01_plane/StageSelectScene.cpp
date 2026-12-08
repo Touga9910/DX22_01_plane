@@ -312,7 +312,8 @@ void StageSelectScene::DrawUI()
           ImGui::TextUnformatted(RouteHint(node.type)); ImGui::EndTooltip(); }
         ImGui::PopID();
     }
-    ImVec2 cue=cueStart;
+    const auto* active=map.Node(map.Active());
+    ImVec2 cue=active?position(*active):cueStart;
     if (m_RouteFlight>=0 && m_FlyingRoute>=0 && m_FlyingRoute<GetRouteNodeCount())
     {
         const auto target=position(*map.Node(m_RouteNodes[m_FlyingRoute]));

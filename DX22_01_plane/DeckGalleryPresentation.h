@@ -24,6 +24,9 @@ namespace DeckGalleryPresentation
         bool started = false;
         bool inputReady = false;
         std::uint64_t selectedInstanceId = 0;
+        // ショップの削除だけ、確定後も一覧を開いて次の球を選べるようにする。
+        bool keepOpenAfterRemove = false;
+        bool showCardHoverPreview = false;
     };
 
     struct Filters

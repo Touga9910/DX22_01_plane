@@ -3,9 +3,9 @@
     {
       "difficulty": 1,
       "enemies": [
-        { "position": [-30.0, 1.0, 12.0] },
-        { "position": [30.0, 1.0, 12.0] },
-        { "enemyId": "enemy_normal", "position": [0, 1.0, 23] }
+        { "position": [-28.0, 1.0, 8.0] },
+        { "position": [28.0, 1.0, 8.0] },
+        { "enemyId": "enemy_normal", "position": [-14, 1.0, 22] }
       ],
       "id": "normal_001",
       "name": "Stage1",
@@ -31,21 +31,21 @@
           "position": [
             -42.0,
             1.0,
-            -14.0
+            -12.0
           ]
         },
         {
           "position": [
-            0.0,
+            12.0,
             1.0,
-            20.0
+            22.0
           ]
         },
         {
           "position": [
             42.0,
             1.0,
-            -14.0
+            -12.0
           ]
         }
       ],
@@ -72,7 +72,7 @@
         {
           "enemyId": "enemy_strong",
           "position": [
-            -39.0,
+            -41.0,
             1.0,
             -12.0
           ]
@@ -93,7 +93,7 @@
         },
         {
           "position": [
-            39.0,
+            41.0,
             1.0,
             12.0
           ]
@@ -103,6 +103,7 @@
       "name": "Stage3",
       "par": 5,
       "stageType": "normal",
+      "preserveLayout": true,
       "combatMode": "phasePrototype",
       "turnsPerPhase": 2,
       "additionalPhases": [
@@ -177,23 +178,23 @@
         {
           "enemyId": "enemy_midboss_guard",
           "position": [
-            0.0,
+            -66.0,
             1.0,
-            20.0
+            0.0
           ]
         },
         {
           "position": [
-            -32.0,
+            -66.0,
             1.0,
-            8.0
+            -6.8
           ]
         },
         {
           "position": [
-            32.0,
+            -66.0,
             1.0,
-            8.0
+            6.8
           ]
         }
       ],
@@ -218,7 +219,7 @@
         {
           "enemyId": "enemy_midboss_pocket",
           "position": [
-            0.0,
+            14.0,
             1.0,
             22.0
           ]

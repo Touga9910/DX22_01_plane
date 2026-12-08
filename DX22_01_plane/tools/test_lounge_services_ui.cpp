@@ -1,4 +1,4 @@
-// 製品版UIとImGuiをリンクする。GPUテクスチャと球の詳細画像だけを
+﻿// 製品版UIとImGuiをリンクする。GPUテクスチャと球の詳細画像だけを
 // 境界スタブとし、クリック、ポップアップ、モデル、返される意図は実物を使う.
 #include "../LoungeServicePresentation.h"
 #include "../PlayerBallData.h"
@@ -15,6 +15,7 @@
 #include "../input.h"
 #include "../imgui/imgui_internal.h"
 #include <algorithm>
+#include <array>
 #include <cassert>
 #include <crtdbg.h>
 #include <cstdio>
@@ -279,6 +280,52 @@ namespace
         Frame(); Frame();
     }
 
+    void CheckShopCardHover()
+    {
+        const auto oldShop=shop;
+        const auto oldState=state;
+        const auto oldDisplay=ImGui::GetIO().DisplaySize;
+        const auto oldScale=screenScale;
+        const auto oldApplied=applied.size();
+        for(const ImVec2 display:{ImVec2(1280,720),ImVec2(1672,941),ImVec2(1920,1080)})
+        {
+            ImGui::GetIO().DisplaySize=display;
+            screenScale=(std::min)(display.x/1672.0f,display.y/941.0f);
+            shop.money=120;state={};
+            Frame();Frame();
+            assert(galleryCards.size()==3);
+            const auto cards=galleryCards;
+            for(const auto& source:cards)
+            {
+                assert(std::abs(source.size.x*4-source.size.y*3)<.01f);
+                const float x=source.position.x+source.size.x*.5f;
+                const float y=source.position.y+source.size.y*.5f;
+                Frame(x,y);const auto intent=Frame(x,y);
+                assert(intent.action==-1&&!state.modalOpen&&galleryCards.size()==4);
+                const auto match=std::find_if(galleryCards.begin(),galleryCards.end(),
+                    [&](const GalleryCard& card){return card.ball==source.ball&&
+                        card.size.x>source.size.x&&card.size.y>source.size.y;});
+                assert(match!=galleryCards.end());
+                const auto preview=*match;
+                assert(std::abs(preview.size.x*4-preview.size.y*3)<.01f);
+                const auto* viewport=ImGui::GetMainViewport();
+                assert(preview.position.x>=viewport->WorkPos.x&&preview.position.y>=viewport->WorkPos.y);
+                assert(preview.position.x+preview.size.x<=viewport->WorkPos.x+viewport->WorkSize.x+.01f);
+                assert(preview.position.y+preview.size.y<=viewport->WorkPos.y+viewport->WorkSize.y+.01f);
+                assert(shop.money==120&&applied.size()==oldApplied);
+                Frame();assert(galleryCards.size()==3); // マウスを離せば拡大カードだけ消える。
+            }
+            const auto& card=cards.front();
+            const auto clicked=Click((card.position.x+card.size.x*.5f)/screenScale,
+                (card.position.y+card.size.y*.5f)/screenScale);
+            assert(clicked.action==-1&&state.modalOpen&&applied.size()==oldApplied);
+            assert(Popup("購入の確認###lounge_purchase",false).action==-1&&!state.modalOpen);
+        }
+        shop=oldShop;state=oldState;screenScale=oldScale;
+        ImGui::GetIO().DisplaySize=oldDisplay;
+        Frame();Frame();
+    }
+
     void CheckRestModalFontBounds()
     {
         const RestModel previousRest=rest;
@@ -463,7 +510,21 @@ namespace
         assert(gallery&&gallery->Pos.x==view->WorkPos.x&&gallery->Pos.y==view->WorkPos.y);
         assert(gallery->Size.x==view->WorkSize.x&&gallery->Size.y==view->WorkSize.y);
         const auto* ball=shop.deck[1];
+        assert(state.gallery.keepOpenAfterRemove&&state.gallery.showCardHoverPreview);
+        const auto source=std::find_if(galleryCards.begin(),galleryCards.end(),
+            [ball](const GalleryCard& card){return card.ball==ball;});
+        assert(source!=galleryCards.end());
+        const auto sourceCard=*source;
+        const float hoverX=sourceCard.position.x+sourceCard.size.x*.5f;
+        const float hoverY=sourceCard.position.y+sourceCard.size.y*.5f;
+        Frame(hoverX,hoverY);assert(Frame(hoverX,hoverY).action==-1);
+        assert(state.gallery.selectedIndex==-1);
+        assert(std::any_of(galleryCards.begin(),galleryCards.end(),[&](const GalleryCard& card)
+            {return card.ball==ball&&card.size.x>sourceCard.size.x&&card.size.y>sourceCard.size.y;}));
+        Frame();
         assert(ClickGalleryCard(ball).action==-1&&state.gallery.selectedIndex==1);
+        assert(std::none_of(galleryCards.begin(),galleryCards.end(),
+            [](const GalleryCard& card){return card.size.y>=360.0f;})); // 確認画面にhover拡大を重ねない。
         shop.money=shop.removePrice-1;
         assert(Press(ImGuiKey_Enter).action==-1&&state.gallery.open);
         shop.money=shop.removePrice;
@@ -480,8 +541,10 @@ namespace
         assert(Click(450,820).action==-1&&state.gallery.open);
         assert(ClickGalleryCard(ball).action==-1&&state.gallery.selectedIndex==1);
         const auto intent=ClickRemoveConfirmation(true);
-        assert(intent.action==1&&intent.index==1&&!state.gallery.open);
+        assert(intent.action==1&&intent.index==1&&state.gallery.open);
+        assert(state.gallery.selectedIndex==-1&&state.gallery.selectedInstanceId==0);
         assert(shop.money==shop.removePrice&&static_cast<int>(shop.deck.size())==shop.minimumDeck+1);
+        assert(Press(ImGuiKey_Escape).action==-1&&!state.gallery.open);
         shop.deck.pop_back();
         assert(Click(450,820).action==-1&&!state.gallery.open);
         shop.money=120;
@@ -578,7 +641,9 @@ namespace
         shop.deck[2]=&replacement;
         io.AddKeyEvent(ImGuiKey_Enter,false);
         SceneFrame(scene);
-        assert(applied.empty()&&!ShopGallery());
+        assert(applied.empty()&&ShopGallery()&&!RemoveConfirmation());
+        ScenePress(scene,0,ImGuiKey_Escape);
+        assert(!ShopGallery());
         shop.deck[2]=&balls[2];
 
         ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
@@ -594,7 +659,9 @@ namespace
         assert(shop.money==105&&shop.deck.size()==5&&
             std::find(shop.deck.begin(),shop.deck.end(),&balls[2])==shop.deck.end());
         SceneFrame(scene); SceneFrame(scene);
-        assert(applied.size()==1);
+        assert(applied.size()==1&&ShopGallery()&&!RemoveConfirmation());
+        ScenePress(scene,0,ImGuiKey_Escape);
+        assert(!ShopGallery());
         SceneFrame(scene,VK_UP);
         SceneFrame(scene,0,XINPUT_RIGHT);
         ScenePress(scene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
@@ -689,6 +756,98 @@ namespace
         ScenePress(scene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
         assert(applied.size()==3&&(!window||!window->Active));
     }
+
+    void CheckDefaultRemovalCloses(const PlayerBallData& ball)
+    {
+        DeckGalleryPresentation::State gallery{true};
+        assert(!gallery.keepOpenAfterRemove&&!gallery.showCardHoverPreview);
+        const std::vector<DeckGalleryPresentation::Entry> entries{{&ball,true,-1}};
+        const auto frame=[&]()
+        {
+            auto& io=ImGui::GetIO();
+            io.AddMousePosEvent(-100,-100);io.AddMouseButtonEvent(ImGuiMouseButton_Left,false);
+            StartFrame();
+            const auto intent=DeckGalleryPresentation::Draw("default_event_remove_gallery",
+                DeckGalleryPresentation::Mode::Remove,entries,gallery);
+            ImGui::Render();return intent;
+        };
+        frame();frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter,true);frame();
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter,false);frame();
+        assert(gallery.open&&gallery.selectedIndex==0);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter,true);
+        const auto confirmed=frame();
+        assert(confirmed.closed&&confirmed.confirmedIndex==0&&!gallery.open);
+        ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter,false);frame();
+    }
+
+    void CheckContinuousShopRemoval()
+    {
+        const auto oldShop=shop;
+        std::array<PlayerBallData,8> balls;
+        shop.deck.clear();shop.money=60;shop.minimumDeck=5;applied.clear();
+        for(int i=0;i<static_cast<int>(balls.size());++i)
+        {
+            balls[i].definitionId="player_standard";balls[i].instanceId=100+i;
+            shop.deck.push_back(&balls[i]);
+        }
+        ShopScene scene;
+        SceneFrame(scene);SceneFrame(scene);
+        SceneFrame(scene,VK_DOWN);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(ShopGallery()&&!RemoveConfirmation());
+        const auto clickCard=[&](const PlayerBallData* ball)
+        {
+            SceneFrame(scene);SceneFrame(scene);
+            const auto card=std::find_if(galleryCards.begin(),galleryCards.end(),
+                [ball](const GalleryCard& entry){return entry.ball==ball;});
+            assert(card!=galleryCards.end());
+            const float x=card->position.x+card->size.x*.5f,y=card->position.y+card->size.y*.5f;
+            SceneFrame(scene,0,0,x,y);SceneFrame(scene,0,0,x,y,true);SceneFrame(scene,0,0,x,y);
+        };
+        clickCard(&balls.back());
+        assert(RemoveConfirmation());
+        auto& io=ImGui::GetIO();
+        io.AddKeyEvent(ImGuiKey_Enter,true);SceneFrame(scene,VK_RETURN);
+        assert(applied.empty());
+        SceneFrame(scene);SceneFrame(scene);SceneFrame(scene);
+        assert((applied==std::vector<std::pair<int,int>>{{1,7}}));
+        assert(shop.deck.size()==7&&shop.money==45&&ShopGallery()&&!RemoveConfirmation());
+        io.AddKeyEvent(ImGuiKey_Enter,false);SceneFrame(scene);SceneFrame(scene);
+
+        // 最後の球を削除した後は、隣の残った球へフォーカスだけ移す。
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(RemoveConfirmation()&&galleryCards.back().ball==&balls[6]);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==2&&shop.deck.size()==6&&shop.money==30&&ShopGallery());
+        ScenePress(scene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
+        assert(RemoveConfirmation()&&galleryCards.back().ball==&balls[5]);
+        ScenePress(scene,0,ImGuiKey_GamepadFaceDown,XINPUT_A);
+        assert(applied.size()==3&&shop.deck.size()==5&&shop.money==15&&ShopGallery());
+        SceneFrame(scene);SceneFrame(scene);assert(applied.size()==3);
+
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==3&&RemoveConfirmation()); // 最低枚数では確定できない。
+        ScenePress(scene,0,ImGuiKey_Escape);assert(ShopGallery()&&!RemoveConfirmation());
+        ScenePress(scene,0,ImGuiKey_Escape);assert(!ShopGallery());
+
+        // 確認した後、適用直前に金不足になっても消費・連続再試行をしない。
+        shop.deck.push_back(&balls.back());shop.money=15;
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);assert(RemoveConfirmation());
+        io.AddKeyEvent(ImGuiKey_Enter,true);SceneFrame(scene,VK_RETURN);
+        shop.money=14;
+        io.AddKeyEvent(ImGuiKey_Enter,false);SceneFrame(scene);
+        SceneFrame(scene);SceneFrame(scene);
+        assert(applied.size()==3&&shop.deck.size()==6&&shop.money==14&&ShopGallery()&&!RemoveConfirmation());
+        shop.money=15;
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        ScenePress(scene,VK_RETURN,ImGuiKey_Enter);
+        assert(applied.size()==4&&shop.deck.size()==5&&shop.money==0&&ShopGallery());
+        ScenePress(scene,0,ImGuiKey_Escape);assert(!ShopGallery());
+        shop=oldShop;
+    }
 }
 /// <summary>
 /// ショップの販売制約、詳細表示、休憩所の選択制限と拡大表示時の入力を検証する。
@@ -751,6 +910,7 @@ int main()
     CheckRestModalFontBounds();
     CheckRestHealingDisplay();
     CheckShopAffordabilityDisplay();
+    CheckShopCardHover();
     CheckShopStockWithMouse(balls);
     useLegacyShopPresentation=true;
     Frame(); Frame();
@@ -801,6 +961,8 @@ int main()
     Click(370,350); intent=Popup("購入の確認###lounge_purchase",true); assert(intent.action==0);
     CheckSceneConfirmation(balls);
     CheckShopStockWithScene(balls);
+    CheckDefaultRemovalCloses(balls[0]);
+    CheckContinuousShopRemoval();
     ImGui::DestroyContext();
     std::cout<<"PASS: shop stock, purchase/removal, shared deck details and upgrades, rest healing and keyboard/gamepad input\n";
 }

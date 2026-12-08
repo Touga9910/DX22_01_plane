@@ -10,6 +10,7 @@
 #include "UiText.h"
 #include "imgui/imgui.h"
 
+#include <algorithm>
 #include <utility>
 
 namespace
@@ -66,9 +67,8 @@ void ShopScene::Init()
 /// </summary>
 void ShopScene::Update()
 {
-	if (m_UiState.modalOpen || m_UiState.gallery.open) return;
-	const bool confirmedByUi = m_ConfirmedByUi;
-	m_ConfirmedByUi = false;
+	if (m_UiState.modalOpen || (m_UiState.gallery.open && !m_ConfirmedByUi)) return;
+	const bool confirmedByUi = std::exchange(m_ConfirmedByUi, false);
 	const bool confirmed = confirmedByUi || m_Menu.UpdateVertical(LoungeServiceUi::ShopMenuCount);
 	const ShopViewSnapshot view = GameView::CaptureShop();
 
@@ -164,7 +164,11 @@ void ShopScene::Update()
 		{
 			m_Message = UiText::BallRemoved;
 			const int count = GameView::CaptureShop().deckBallCount;
-			if (count > 0) m_SelectedRemoveBall = removeIndex % count;
+			if (count > 0)
+			{
+				m_SelectedRemoveBall = (std::min)(removeIndex, count - 1);
+				m_UiState.gallery.focusedIndex = m_SelectedRemoveBall;
+			}
 		}
 		else
 		{

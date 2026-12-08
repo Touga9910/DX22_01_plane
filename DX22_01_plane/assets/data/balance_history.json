@@ -288,6 +288,102 @@
       "actual_result": null,
       "balance_config_hash": "81d77e1bd3c2f2734c66806cc8e6894c50fd23c700477dfa90322ae1bdd06c0f",
       "git_commit": "44582b23041cb28b99843939638e1ae6fe4808ff"
+    },
+    {
+      "version": "B0025",
+      "changed_at": "2026-12-06T08:19:22Z",
+      "target": "midboss_initial_position",
+      "before": "midboss_001=(0,1,20), midboss_002=(0,1,22)",
+      "after": "midboss_001=(-14,1,20), midboss_002=(14,1,22)",
+      "reason": "プレイヤーから中央ポケットへの初手直射を避け、斜めの当て方と取り巻き処理を選べる配置にする",
+      "expected_impact": "初期防御球の中心直射による中ボス本体の即時除去を減らし、手数と攻撃判断の変化を同一seed1001で観察する",
+      "actual_result": "seed1001の1論理探索ランを保存再開込みで完走。旧37手/被害7/HP43、新38手/被害6/HP44。midboss_002本体はGuard初手pocketから3手目pocketへ変化（戦闘全体6手は同じ）。midboss_001はGuard初手候補を外せたが、未強化Heavyの中心狙い・power3で壁1反射の初手pocketが残った（全体4手/被害0）。旧002の被害には診断行動、2体目以降には提示球差があり、被害差を配置だけの因果効果とはしない。詳細logs/1206_midboss_diagonal/1206_中ボス斜め配置の調整と比較.txt。",
+      "balance_config_hash": "6d45a0a3afe1717e13495496ce86f7f3e08a01db18e12b49a694a7ddd6ca8626",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
+    },
+    {
+      "version": "B0026",
+      "changed_at": "2026-12-06T11:20:48Z",
+      "target": "midboss_001_initial_position",
+      "before": "(-14,1,20)",
+      "after": "(-26.5,1,20)",
+      "reason": "重量球の初手中心直射から壁反射で角ポケットへ入る経路を外し、位置作りと取り巻き処理を選ぶ余地を作る",
+      "expected_impact": "同一seed1001の28射までを再現し、中ボス001で重量球の初手pocketが消えることと、本体撃破手数・ラン結果をB0025と比較する",
+      "actual_result": "seed1001、B0025と最初5戦28発および001入場HP46/Money60/デッキ順/5提示/初手誤差が一致。重量球の初手bank power3は本体HP12→7でpocketなし、2手目Guard pocketで本体撃破。001全体は4→5手、被害0→0。全ランは中断再開なし7戦39手、被害6/回復0/HP44でクリア（B0025は38手/被害6/HP44）。重量球の生成512候補と同一誤差の旧中心direct仮想再生も本体pocket0。他球には手動反射pocket候補が残り、全角度・連続威力の不可能性は未証明。詳細logs/1206_midboss001_reflection/1206_中ボス001の反射ポケット再調整と比較.txt。",
+      "balance_config_hash": "e4bbf66b9e4a10c3e23412eadaa670f9c83be79041a741788844727d314d28e0",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
+    },
+    {
+      "version": "B0027",
+      "changed_at": "2026-12-06T12:17:45Z",
+      "target": "midboss_001_initial_formation",
+      "before": "boss(-26.5,1,20), escorts(-32,1,8)/(32,1,8)",
+      "after": "boss(-66,1,0), escorts(-66,1,-6.8)/(-66,1,6.8)",
+      "reason": "防御球と通常球も含む手動初手ポケットの方向窓を配置だけで狭める。ユーザー指定どおり初手耐性ルールは追加しない",
+      "expected_impact": "同seed1001の28発と入場条件を再現し、001本体撃破・戦闘全体の手数と被害をB0026と比較する。RAW同条件3960点では本体pocket103から20、完全禁止は保証しない",
+      "actual_result": "配置のみで難化・完全禁止保証なしというユーザー回答に従い、B27本体(-66,1,0)/護衛(-66,1,±6.8)へ変更。B26と前半28発/入場HP46Money60/deck/offers/誤差一致。001はHeavy3で本体12→6/護衛各1、2手目Guard bankで残4pocket除去、本体2手のまま。PFで護衛連鎖が強まり全体5→4手/被害0。全ラン7戦38手/被害6/回復0/HP44でクリア（B26は39手/HP44）。RAW有限グリッド3960点のpocket本数103→20は成功確率ではなく、Heavy5やGuard/Standard7等の手動経路も残る。難度全体が上がったとは結論しない。詳細logs/1206_midboss001_manual_banks/1206_中ボス001の手動反射ポケット再調整と比較.txt。",
+      "balance_config_hash": "bf77c86df03e831e0805d7abba15638b9dc15dda0e1059e9c22c1da348d835e9",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
+    },
+    {
+      "version": "B0028",
+      "changed_at": "2026-12-06T13:20:37Z",
+      "target": "normal_stage_initial_positions",
+      "before": "B0027 normal001 side/center pocket lines, normal002 center lane, normal003 auto-dense override",
+      "after": "normal001 (-28,10)/(28,10)/(-14,22); normal002 center(12,22); normal003 retain authored spread",
+      "reason": "Reduce easy opening pockets with position changes while preserving billiards aiming and chains",
+      "expected_impact": "Fewer low-power center and simple-bank opening pockets; one detailed seed1001 run and finite model probes, no total manual-angle prohibition",
+      "actual_result": "同じseed1001・凍結exe/MCP・初期profile・取得方針で1 native実ラン完走。B27の7戦38手/被害6/回復0/最終HP44に対しB28は7戦36手/被害4/回復0/HP46。通常001 6→5手、002 5→4、003 4→6、3戦合計15手・被害0は同じ。3戦の初手live pocket2→0（手札・狙い差を含む）。001/002の同じ4320有限RAW入力でpocket発生296→180、中心/生成1bankの3球×power3/5は採用後0。完全禁止や全体難化を意味しない。後続は手札/行動/RNG位置が変化する文脈比較。詳細logs/1206_normal_layout_tuning。19設定/版テスト合格、通常32発の64乱数drawと専用boss4発を照合、旧セーブ/ログ/凍結環境維持。",
+      "balance_config_hash": "be0e2615ecab0a3097f7b4bd9839b202b5f1cb8d9d0de33f38fea37e0a40a414",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
+    },
+    {
+      "version": "B0029",
+      "changed_at": "2026-12-06T22:27:14Z",
+      "target": "normal_stage_initial_positions",
+      "before": "B0028 normal001=[(-28,10),(28,10),(-14,22)]; normal002=[(-42,-14),(12,22),(42,-14)]; normal003=[(-39,-12),(-18,-7),(18,7),(39,12)]",
+      "after": "normal001=[(-66,5.31),(-66,-5.31),(-66.6,0)]; normal002=[(66,-5.31),(66.6,0),(66,5.31)]; normal003=[(-66.7,-2.655),(-66,-7.965),(-66,7.965),(-66.7,2.655)]",
+      "reason": "既知の直射カット・単純1反射を難化するため初期敵座標のみを壁際の相互遮蔽配置へ変更する。HP・物理・ポケット・増援・中ボスのルールは変更しない。",
+      "expected_impact": "未強化基本球の低威力3での初手ポケット撃破を減らす。同シード1002/1003/1004で既知初手と全ランを再比較し、威力5/7や別角度の残存連鎖を併記する。",
+      "actual_result": "実ラン未実施のオフライン候補。1度刻み×基本3球×威力3/5/7の比較でpocket条件は001:223→34、002:190→34、003:259→45（各3240条件）。ただし003の重量球power3で初期4体HP全滅が137度/171度の2/360条件に見つかり、003 enemy2のZを7.965→7.8に微調整したB0030へ進む。B0029 inputs・生ログ・検証結果はcandidate_B0029に保存、追加フェーズ等は変更なし。",
+      "balance_config_hash": "97993a55e7331621e98df1cf5795683cb3744d2180d94860cdd021c92c63ede1",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
+    },
+    {
+      "version": "B0030",
+      "changed_at": "2026-12-06T22:36:08Z",
+      "target": "normal003_initial_position_side_effect",
+      "before": "B0029 normal003 enemy2=(-66,1,7.965)",
+      "after": "normal003 enemy2=(-66,1,7.8); other B0029 initial positions retained",
+      "reason": "低威力重量球で初期4体をHP撃破する副作用を減らすため、通常003の既存enemy2の初期Zだけを0.165調整。ルール・敵性能・追加フェーズは不変。",
+      "expected_impact": "整数角度の重量球power3初期4体HP全滅2/360→0/360を確認し、残る細角度の反例を併記する。前回B0028と同シード1002/1003/1004の実ランで既知初手と全ランを比較する。",
+      "actual_result": "同シード1002/1003/1004で診断試走を実施。native初手7件はB0028のlive pocket7→3、通常001は0×3、002は1×3、003は1004で0。002はdirect/damage fallback後にも残HP2でpocketするため追加配置調整へ。最終完走本数には算入しないapplication_exit中断3本（16/11/10shot、HP49/50/50）、全owned cleanup0、RNG連続性一致、原本保持。詳細logs/1207_normal_opening_retune/diagnostic_completion.json。ルール/MCPは不変。",
+      "balance_config_hash": "d3698b198932d8b290f86c4a2da92cb75584e4879c1fbbcc933b973a32e12d38",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
+    },
+    {
+      "version": "B0031",
+      "changed_at": "2026-12-06T23:02:51Z",
+      "target": "normal001_002_initial_positions_actual_counter",
+      "before": "B0030 normal001 outer Z=+/-5.31; normal002 outer Z=+/-5.31; center X=+/-66.6/Z0",
+      "after": "normal001 outer Z=+/-5.6; normal002 outer Z=+/-5.6; centers and all normal003 positions retain B0030 values",
+      "reason": "B0030の同3seed実初手で残ったGuard3 direct/damage fallbackの壁返りpocketを難化する。実発射のfloat32/再計画/誤差を再現して外側敵4体の初期Zだけ0.29広げた。ルール・敵性能・増援は不変。",
+      "expected_impact": "旧3実入力とGuard3の9aim×13power中間誤差を含む120条件を両stageでANYpocket0。基本3球×power3の有限方向/生成経路でlivepocket0を確認し、同seed1002/1003/1004を最終版で再完走する。power5のGuard pocket/Heavy HP連鎖は残存を記録する。",
+      "actual_result": "同seed1002/1003/1004の有効実ラン3本、勝利3・敗北0。既知初手のlive pocket7→0。1002 57shot/12damage/heal12/HP50; 1003 48shot/4damage/heal4/HP50; 1004 49shot/9damage/heal0/HP41。初期座標のみ変更、19tests/RNG/原本保存/正常cleanup/実初手参照一致を確認。強い威力や通常HP連鎖は残存。詳細logs/1207_normal_opening_followup/paired_comparison.json。B30診断3本は除外。",
+      "balance_config_hash": "a34ff6f2f9b73d1122e4d121e5c36ac502ae7622daa94aadb3506f6db4923cde",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
+    },
+    {
+      "version": "B0032",
+      "changed_at": "2026-12-07T01:23:28Z",
+      "target": "normal001_003_dispersed_minor_positions",
+      "before": "B0031 wall-clustered initial layouts; dispersed reference B0028:001 outer Z10,002 outer Z-14,003 outer X+/-39",
+      "after": "Restore B0028 dispersion;001 outer Z8,002 outer Z-12,003 outer X+/-41. Six outer balls shift2; center/inner B0028 coordinates retained.",
+      "reason": "ユーザー指定に合わせ壁際集中を撤回し、従来の分散配置のままポケット・敵・自球の直線関係だけを小さくずらす。初手0件より元の配置感を優先する。",
+      "expected_impact": "従来の左右/内外の広がりと狙い分けを保持。B0028から6球のみ各2unit移動、ルール・性能・増援不変。完全な初手ポケット禁止は目的としない。",
+      "actual_result": "ユーザー指定に合わせB0028の分散配置へ復元し、外側6球だけ各2unit移動。001外側Z10→8、002外側Z-14→-12、003外側X±39→±41。中央/内側と他51管理ファイル/ルール/増援は同一、19tests/幾何差分通過。旧実速度3本のモデル再生のみpocket1→0、実ラン追加なし・再照準や全角度の禁止を目的としない。logs/1207_normal_spread_minor/validation.json参照。",
+      "balance_config_hash": "cbb939d0999b11e2be0fafdf4559d6b718b2e5ede4e2caa4464b92b93213bb13",
+      "git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad"
     }
   ]
 }

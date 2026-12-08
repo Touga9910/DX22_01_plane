@@ -1,4 +1,4 @@
-// 実際のImGui入力で製品版の報酬画面・Canvas・GoldUiを実行する.
+﻿// 実際のImGui入力で製品版の報酬画面・Canvas・GoldUiを実行する.
 // GPUへの画像転送と詳細カード描画は、以下の境界スタブで置き換える.
 #include "../ClearRewardPresentation.h"
 #include "../GameRewardState.h"
@@ -9,6 +9,7 @@
 #include "../PlayerBallDataLoader.h"
 #include "../PlayerBallText.h"
 #include "../BattleViewportLayout.h"
+#include "../TableVisualMesh.h"
 #include "../imgui/imgui_internal.h"
 #include <cassert>
 #include <iostream>
@@ -24,27 +25,44 @@ namespace
 {
     int grayRegions=0,grayIcons=0,details=0,detailHovered=0;
     bool checkFieldBounds=false;
-    struct OfferPlate { ImVec2 lo,hi; float scale; };
-    std::vector<OfferPlate> offerPlates;
-    std::vector<float> iconBottoms;
+    struct CardCall { const PlayerBallData* ball; int attack; ImVec2 position,size; float font; };
+    std::vector<CardCall> offerCards,previewCards;
     ImVec2 detailTermCenter;
     ClearRewardPresentationModel model;
     int pending=-1;
     ClearRewardUi::DeckState deck;
-    RewardFieldLayout::Bounds FieldBounds(ImVec2 screen, bool oblique, float canvasHeight)
+    std::array<RewardFieldLayout::Point,4> FieldQuad(ImVec2 screen,bool oblique,float inset)
     {
         const auto camera=BattleViewportLayout::Calculate(screen.x,screen.y,oblique);
         const float projection=screen.y/(2*std::tan(BattleViewportLayout::VerticalFieldOfViewDegrees*3.14159265359f/360));
         std::array<RewardFieldLayout::Point,4> cloth{};
         int i=0;
         // 承認済みの布のオフセットは、カメラの物理的なテーブル平面から-2.4.
-        for(const auto corner:{ImVec2(-67,31),ImVec2(67,31),ImVec2(67,-31),ImVec2(-67,-31)})
+        const float x=TableConfig::GetFieldWidth()*.5f-inset,z=TableConfig::GetFieldDepth()*.5f-inset;
+        for(const auto corner:{ImVec2(-x,z),ImVec2(x,z),ImVec2(x,-z),ImVec2(-x,-z)})
         {
             const float depth=camera.cameraDistance+2.4f*camera.cameraElevationSin+corner.y*camera.cameraElevationCos;
             const float vertical=-2.4f*camera.cameraElevationCos+corner.y*camera.cameraElevationSin-camera.cameraCenterOffset;
             cloth[i++]={screen.x*.5f+corner.x*projection/depth,screen.y*.5f-vertical*projection/depth};
         }
-        return RewardFieldLayout::Fit(cloth,RewardFieldLayout::CanvasWidth,canvasHeight);
+        return cloth;
+    }
+    RewardFieldLayout::Bounds FieldBounds(ImVec2 screen,bool oblique,float canvasHeight)
+    {
+        return RewardFieldLayout::Fit(FieldQuad(screen,oblique,RewardFieldLayout::ClothInset),RewardFieldLayout::CanvasWidth,canvasHeight);
+    }
+    void CheckPanelInCloth(ImVec2 screen,bool oblique)
+    {
+        const auto quad=FieldQuad(screen,oblique,RewardFieldLayout::ClothInset);
+        const auto* window=ImGui::FindWindowByName("clear_reward_art");assert(window);
+        // Canvasの暗幕だけは全viewportを覆う。実パネル・影・文字・Hit装飾はクロス内。
+        for(int index=4;index<window->DrawList->VtxBuffer.Size;++index)
+        {
+            const auto p=window->DrawList->VtxBuffer[index].pos;
+            if(!RewardFieldLayout::Inside(quad,{p.x,p.y}))
+                std::cerr<<"Reward panel escaped cloth at "<<p.x<<','<<p.y<<" screen="<<screen.x<<'x'<<screen.y<<" oblique="<<oblique<<'\n';
+            assert(RewardFieldLayout::Inside(quad,{p.x,p.y}));
+        }
     }
     /// <summary>
     /// 指定したマウス入力で報酬画面を一フレーム進め、描画時に返された操作をモデルに反映する。
@@ -55,7 +73,7 @@ namespace
         io.AddMousePosEvent(x,y);
         io.AddMouseButtonEvent(button,down);
         grayRegions=grayIcons=0;
-        offerPlates.clear(); iconBottoms.clear();
+        offerCards.clear();previewCards.clear();
         ImGui::NewFrame();
         const auto intent=ClearRewardUi::Draw(model,pending,deck);
         ImGui::Render();
@@ -119,75 +137,52 @@ namespace
         return Click(window->Pos.x+window->WindowPadding.x+50,window->DC.CursorPosPrevLine.y+19);
     }
 
-    // 行配置を複製せず、実際の製品版グリフの三角形を調べる.
-    // プレートの境界は、提供された画像の枠から取得する.
-    void CheckOfferTextInsidePlates()
+    // 候補は共通カードへ同じ球・攻撃値を渡し、価格を画像の外に置く。
+    void CheckOfferCards()
     {
-        assert(offerPlates.size()==3 && iconBottoms.size()==3);
+        assert(offerCards.size()==3 && grayRegions==0 && grayIcons==0);
         const auto* list=ImGui::FindWindowByName("clear_reward_art")->DrawList;
         const auto white=ImGui::GetDrawListSharedData()->TexUvWhitePixel;
-        float minimumBottomPadding=1000;
-        for(std::size_t card=0;card<offerPlates.size();++card)
+        for(std::size_t card=0;card<offerCards.size();++card)
         {
-            const auto& plate=offerPlates[card];
-            struct Line {float top,bottom;};
-            std::vector<Line> triangles;
+            const auto& call=offerCards[card];
+            assert(call.ball==model.newBallOffers[card]&&call.attack==call.ball->status.attack);
+            assert(std::abs(call.size.x*4-call.size.y*3)<.01f);
+            const float readable=(std::max)(.78f,call.size.x/252.0f);
+            assert(1.02f*call.font*readable<=call.size.y*.072f+.01f);
+            const float scale=call.size.y/256.0f;
+            int priceGlyphs=0;
             for(const auto& command:list->CmdBuffer)
-                for(unsigned int offset=0;offset<command.ElemCount;offset+=3)
+                for(unsigned int offset=0;offset+2<command.ElemCount;offset+=3)
                 {
-                    float left=FLT_MAX,right=-FLT_MAX,top=FLT_MAX,bottom=-FLT_MAX;
-                    bool glyph=false;
+                    float left=FLT_MAX,right=-FLT_MAX,top=FLT_MAX,bottom=-FLT_MAX;bool glyph=false;
                     for(int k=0;k<3;++k)
                     {
                         const auto& v=list->VtxBuffer[list->IdxBuffer[command.IdxOffset+offset+k]+command.VtxOffset];
-                        glyph|=v.uv.x!=white.x || v.uv.y!=white.y;
+                        glyph|=v.uv.x!=white.x||v.uv.y!=white.y;
                         left=(std::min)(left,v.pos.x);right=(std::max)(right,v.pos.x);
                         top=(std::min)(top,v.pos.y);bottom=(std::max)(bottom,v.pos.y);
                     }
-                    if(!glyph || (left+right)*.5f<plate.lo.x || (left+right)*.5f>plate.hi.x ||
-                        top<iconBottoms[card] || top>plate.hi.y) continue;
-                    if (!(left>=plate.lo.x+10*plate.scale && right<=plate.hi.x-10*plate.scale))
-                        std::cerr<<"Glyph horizontal failure card="<<card<<" left="<<left<<" right="<<right
-                            <<" plate="<<plate.lo.x<<','<<plate.hi.x<<" top="<<top<<" iconBottom="<<iconBottoms[card]
-                            <<" color="<<list->VtxBuffer[list->IdxBuffer[command.IdxOffset+offset]+command.VtxOffset].col<<'\n';
-                    assert(left>=plate.lo.x+10*plate.scale && right<=plate.hi.x-10*plate.scale);
-                    assert(bottom<=plate.hi.y-12*plate.scale);
-                    minimumBottomPadding=(std::min)(minimumBottomPadding,(plate.hi.y-bottom)/plate.scale);
-                    triangles.push_back({top,bottom});
+                    if(!glyph||(left+right)*.5f<call.position.x||(left+right)*.5f>call.position.x+call.size.x||
+                        top<call.position.y+call.size.y||top>call.position.y+287*scale)continue;
+                    assert(left>=call.position.x&&right<=call.position.x+call.size.x);
+                    assert(bottom<=call.position.y+287*scale+.01f);++priceGlyphs;
                 }
-            std::sort(triangles.begin(),triangles.end(),[](const Line& a,const Line& b){return a.top<b.top;});
-            std::vector<Line> lines;
-            for(const auto& triangle:triangles)
-            {
-                if(lines.empty() || triangle.top>lines.back().bottom+plate.scale)
-                    lines.push_back(triangle);
-                else lines.back().bottom=(std::max)(lines.back().bottom,triangle.bottom);
-            }
-            assert(lines.size()==4 || lines.size()==5); // 名前、役割、条件1〜2行、価格.
-            // 元画像の価格札はy440から始まる。取得条件も、.
-            // その画像内の枠より上に収める.
-            for(std::size_t line=2;line+1<lines.size();++line)
-            {
-                if(lines[line].bottom>plate.lo.y+(440-235-3)*plate.scale)
-                    std::cerr<<"Condition/badge failure line="<<line<<" top="<<(lines[line].top-plate.lo.y)/plate.scale
-                        <<" bottom="<<(lines[line].bottom-plate.lo.y)/plate.scale<<" limit="<<(440-235-3)<<'\n';
-                assert(lines[line].bottom<=plate.lo.y+(440-235-3)*plate.scale);
-            }
-            // 意味ごとの行は分離する。折り返した行は同じ条件の
-            // 段落に属し、通常のフォントの行送りを使用する.
-            for(std::size_t i=1;i<lines.size();++i)
-            {
-                const bool wrappedCondition=i>=3 && i+1<lines.size();
-                if(!(lines[i].top-lines[i-1].bottom>=(wrappedCondition?0.0f:3*plate.scale)))
-                {
-                    std::cerr<<"Row gap failure at="<<i<<" count="<<lines.size()<<" gap="<<(lines[i].top-lines[i-1].bottom)/plate.scale<<'\n';
-                    for(const auto& line:lines) std::cerr<<" row "<<(line.top-plate.lo.y)/plate.scale<<','<<(line.bottom-plate.lo.y)/plate.scale<<'\n';
-                }
-                assert(lines[i].top-lines[i-1].bottom>=(wrappedCondition?0.0f:3*plate.scale));
-            }
+            assert(priceGlyphs>0);
         }
-        std::cout<<"Reward actual glyphs: separated name/role/condition/price rows, bottom padding >= "
-            <<minimumBottomPadding<<" canvas px\n";
+    }
+    void CheckHoverCard(const PlayerBallData* expected)
+    {
+        assert(previewCards.size()==1);
+        const auto& preview=previewCards.front();
+        assert(preview.ball==expected&&preview.attack==expected->status.attack);
+        assert(std::abs(preview.size.x*4-preview.size.y*3)<.01f&&preview.size.y>=360);
+        const auto* vp=ImGui::GetMainViewport();
+        assert(preview.position.x>=vp->WorkPos.x&&preview.position.y>=vp->WorkPos.y);
+        assert(preview.position.x+preview.size.x<=vp->WorkPos.x+vp->WorkSize.x);
+        assert(preview.position.y+preview.size.y<=vp->WorkPos.y+vp->WorkSize.y);
+        const float readable=(std::max)(.78f,preview.size.x/252.0f);
+        assert(1.02f*preview.font*readable<=preview.size.y*.072f+.01f);
     }
 }
 
@@ -208,9 +203,6 @@ namespace IllustratedUi
     {
         if(checkFieldBounds) assert(lo.x>=200 && lo.y>=150 && hi.x<=1100.01f && hi.y<=825.01f);
         grayRegions+=gray; draw->AddRectFilled(lo,hi,IM_COL32(100,100,100,255));
-        const float scale=(hi.x-lo.x)/362;
-        offerPlates.push_back({ImVec2(lo.x+16*scale,lo.y+18*scale),
-            ImVec2(hi.x-16*scale,hi.y-15*scale),scale});
     }
 }
 namespace BallCardPresentation
@@ -219,8 +211,17 @@ namespace BallCardPresentation
     /// グレー表示として要求された球アイコンを数える。
     /// </summary>
     void DrawBallIcon(const PlayerBallData&,const ImVec2& position,const ImVec2& size,bool gray)
-    { grayIcons+=gray; iconBottoms.push_back(position.y+size.y); }
-    void DrawBallCardArtwork(const PlayerBallData&, int, const ImVec2&, const ImVec2&, bool) {}
+    { grayIcons+=gray; }
+    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool)
+    {
+        auto* window=ImGui::GetCurrentWindow();
+        const CardCall call{&ball,attack,position,size,ImGui::GetFontSize()};
+        if(window->Flags&ImGuiWindowFlags_Tooltip)previewCards.push_back(call);
+        else if(window->Name&&std::string(window->Name)=="clear_reward_art")offerCards.push_back(call);
+        if(checkFieldBounds&&!(window->Flags&ImGuiWindowFlags_Tooltip))
+            assert(position.x>=200&&position.y>=150&&position.x+size.x<=1100.01f&&position.y+size.y<=825.01f);
+        ImGui::GetWindowDrawList()->AddRectFilled(position,ImVec2(position.x+size.x,position.y+size.y),IM_COL32(30,40,50,255));
+    }
     /// <summary>
     /// 球の詳細画面のテスト表示を描画し、説明項目を操作できる位置を記録する。
     /// </summary>
@@ -243,6 +244,25 @@ namespace BallCardPresentation
 /// </summary>
 int main()
 {
+    // サイドポケットの最内z=32.25および角切欠きより内側の安全矩形を使う。
+    assert(RewardFieldLayout::ClothInset>TableConfig::SIDE_POCKET_MOUTH_HALF_WIDTH);
+    assert(RewardFieldLayout::ClothInset>TableConfig::CORNER_POCKET_MOUTH_HALF_WIDTH);
+    for(float canvasHeight:{RewardFieldLayout::CanvasHeight,RewardFieldLayout::RelicCanvasHeight})
+    for(const auto screen:{ImVec2(1280,720),ImVec2(1920,1080),ImVec2(1024,768),ImVec2(3840,2160)})
+    for(bool oblique:{false,true})
+    {
+        const auto before=RewardFieldLayout::FitRectangle(FieldQuad(screen,oblique,5),RewardFieldLayout::CanvasWidth,canvasHeight);
+        const auto after=FieldBounds(screen,oblique,canvasHeight);
+        assert(before.valid&&after.valid);
+        const float gain=after.width/before.width;
+        assert(gain>=1.09f&&gain<=1.13f);
+        const float scale=after.width/RewardFieldLayout::CanvasWidth;
+        const auto quad=FieldQuad(screen,oblique,RewardFieldLayout::ClothInset);
+        for(float x:{RewardFieldLayout::FrameLeft,RewardFieldLayout::FrameRight})
+        for(float y:{RewardFieldLayout::FrameTop,canvasHeight-RewardFieldLayout::FrameBottomInset})
+            assert(RewardFieldLayout::Inside(quad,{after.left+x*scale,after.top+y*scale}));
+        std::cout<<"Reward frame gain "<<screen.x<<'x'<<screen.y<<" oblique="<<oblique<<" height="<<canvasHeight<<" scale="<<gain<<'\n';
+    }
     GameRewardState state;
     state.Prepare("reward"); state.Activate();
     state.RequestConfirmation(); state.RequestSkip(); state.SetModalOpen(true);
@@ -295,8 +315,10 @@ int main()
     balls[2].definitionId="player_minion_finisher";
     model.upgradeTargets={{&balls[0],15}};
     for (int i=0;i<3;++i) Frame();
-    Frame(320,320); Frame(320,320);
-    assert(details==0); // ホバーだけでは詳細カードを開かない.
+    Frame(320,320);const auto hoveredIntent=Frame(320,320);
+    assert(details==0&&!hoveredIntent.modalOpen&&!hoveredIntent.confirm&&pending==-1); // ホバーは操作を確定しない.
+    CheckHoverCard(&balls[0]);
+    Frame(1070,320);Frame(1070,320);CheckHoverCard(&balls[2]); // 右端も画面内へ拡大する.
     auto intent=Click(1070,320,1);
     assert(intent.modalOpen && !intent.confirm && !intent.skip && pending==2);
     Frame(); Frame();
@@ -321,7 +343,10 @@ int main()
     assert(intent.confirm && intent.selectedRewardIndex==0 && intent.selectedRewardBallIndex==2);
     model.rewardBallAcquired=true;
     Frame();
-    assert(grayRegions==3 && grayIcons==3);
+    assert(offerCards.size()==3&&grayRegions==0&&grayIcons==0);
+    const auto* purchasedList=ImGui::FindWindowByName("clear_reward_art")->DrawList;
+    assert(std::any_of(purchasedList->VtxBuffer.begin(),purchasedList->VtxBuffer.end(),
+        [](const ImDrawVert& vertex){return vertex.col==IM_COL32(32,36,36,142);}));
     intent=Click(320,320);
     assert(!intent.confirm && !intent.modalOpen); // 重複購入を阻止する.
     intent=Click(1000,580);
@@ -461,42 +486,29 @@ int main()
     const auto statusPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/"assets/data/player_status.json";
     const auto definitions=PlayerBallDataLoader::Load(statusPath.string(),{},{}).ballDefinitions;
     assert(definitions.size()==18);
-    int ordinaryFontCases=0;
-    float minimumOrdinaryFont=FLT_MAX;
-    for(const auto screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080)})
+    int ordinaryCardCases=0;
+    for(const auto screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080),ImVec2(3840,2160)})
     for(const bool oblique:{false,true})
     {
         io.DisplaySize=screen;
         model.fieldBounds=FieldBounds(screen,oblique,RewardFieldLayout::CanvasHeight);
-        const float s=(std::min)(model.fieldBounds.width/RewardFieldLayout::CanvasWidth,
-            model.fieldBounds.height/RewardFieldLayout::CanvasHeight);
-        const float font=RewardFieldLayout::NormalOfferFont*s;
-        minimumOrdinaryFont=(std::min)(minimumOrdinaryFont,font);
-        assert(font>=12);
         for(const auto& definition:definitions)
         for(int level=0;level<=PlayerBallData::MaxUpgradeLevel;++level)
         {
             PlayerBallData offer=definition;
             offer.upgradeLevel=level;
             if(level) offer.status=offer.upgradeTable[level-1];
-            const auto condition=PlayerBallText::GetOfferCondition(offer);
-            const auto* roles=PlayerBallText::GetOfferRoles(offer.definitionId);
             model.newBallOffers={&offer,&offer,&offer};
             std::cout<<"Checking "<<offer.definitionId<<" +"<<level<<" screen="<<screen.x<<" oblique="<<oblique<<std::endl;
             Frame();Frame();
-            const auto roleBounds=io.FontDefault->CalcTextSizeA(font,FLT_MAX,286*s,roles);
-            const auto conditionBounds=io.FontDefault->CalcTextSizeA(font,FLT_MAX,286*s,condition.c_str());
-            if(roleBounds.y>32*s+.01f || conditionBounds.y>58*s+.01f)
-                std::cerr<<"Ordinary text fit failure: "<<offer.definitionId<<" +"<<level
-                    <<" font="<<font<<" role="<<roleBounds.y/(s)<<" condition="<<conditionBounds.y/s<<'\n';
-            assert(roleBounds.y<=32*s+.01f && conditionBounds.y<=58*s+.01f);
-            CheckOfferTextInsidePlates();
-            ++ordinaryFontCases;
+            CheckOfferCards();
+            CheckPanelInCloth(screen,oblique);
+            ++ordinaryCardCases;
         }
-        std::cout<<"Ordinary reward font: "<<screen.x<<'x'<<screen.y<<" oblique="<<oblique<<" font="<<font<<'\n';
+        std::cout<<"Shared reward card: "<<screen.x<<'x'<<screen.y<<" oblique="<<oblique<<'\n';
     }
-    assert(ordinaryFontCases==324);
-    std::cout<<"Ordinary reward real-data cases="<<ordinaryFontCases<<" minimum native font="<<minimumOrdinaryFont<<'\n';
+    assert(ordinaryCardCases==432);
+    std::cout<<"Shared reward card real-data cases="<<ordinaryCardCases<<"; matching data/attack, aspect, font budget and separate price\n";
     model.newBallOffers={&balls[0],&balls[1],&balls[2]};
     model.midBossRelicSelectionActive=true;
     model.clearRewardChosen=false;
@@ -511,7 +523,8 @@ int main()
         {
             model.relicOffers={&choice,&choice,&choice};
             Frame(); Frame();
-            assert(offerPlates.empty()); // 無料レリックでは球の価格札画像を描画要求しない.
+            CheckPanelInCloth(screen,oblique);
+            assert(offerCards.empty()&&grayRegions==0); // 無料レリックの従来表示は共通球カードへ置換しない.
             auto* window=ImGui::FindWindowByName("clear_reward_art");
             const float bodyFont=22.25f*s;
             const auto measured=io.FontDefault->CalcTextSizeA(bodyFont,FLT_MAX,314*s,choice.description);

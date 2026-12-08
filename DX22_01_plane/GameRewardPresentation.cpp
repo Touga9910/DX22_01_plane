@@ -96,6 +96,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     {
         deck.mode = Mode::Inspect;
         deck.gallery = {true};
+        deck.gallery.showCardHoverPreview = true;
         drawGallery();
         return intent;
     }
@@ -144,7 +145,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         }
         if (!relics && !purchased && exists &&
             (clicked || (keyboardConfirm && selected))) ImGui::OpenPopup(PurchasePopup);
-        // 縦長の透明キャンバスではなく、各カードの画像部分だけを再利用する。
+        // レリックの台紙は維持し、球の候補は戦闘と同じカードへ描く。
         if (relics)
         {
             // 無料レリックに値札は不要だが、共通の球の画像には値札が描き込まれている。
@@ -156,10 +157,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
             draw->AddRect(ui.At(x, cardTop), ui.At(x + 330, cardTop + 287),
                 IM_COL32(161, 134, 82, 255), 12 * ui.scale, 0, 2 * ui.scale);
         }
-        else ImageRegion(ImGui::GetWindowDrawList(), "assets/UI/Lounge/reward_background.png",
-            ui.At(x - 16, cardTop - 18), ui.At(x + 346, cardTop + 302),
-            ImVec2((x - 16) / 1448, 217.0f / 1086), ImVec2((x + 346) / 1448, 537.0f / 1086), purchased);
-        if (!purchased) ui.Highlight(x, cardTop, 330, 287, selected, hovered, exists);
+        if (relics && !purchased) ui.Highlight(x, cardTop, 330, 287, selected, hovered, exists);
         if (relics && relic)
         {
             RelicSymbolPresentation::Draw(ImGui::GetWindowDrawList(),relic->type,
@@ -169,21 +167,35 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         }
         else if (ball)
         {
-            BallCardPresentation::DrawBallIcon(*ball, ui.At(x + 135, cardTop + 9), ui.Size(60, 60), purchased);
+            const ImVec2 cardPosition = ui.At(x + 69, cardTop);
+            const ImVec2 cardSize = ui.Size(192, 256);
+            const ImVec2 cardEnd(cardPosition.x + cardSize.x, cardPosition.y + cardSize.y);
+            const bool cardHovered = hovered && ImGui::IsMouseHoveringRect(cardPosition, cardEnd);
+            // 描画器のreadableScaleを割り戻し、画面倍率だけで文字を拡縮する。
+            const float readableScale = (std::max)(.78f, cardSize.x / 252.0f);
+            ImGui::PushFont(nullptr, 16.0f * ui.scale / readableScale);
+            BallCardPresentation::DrawBallCardArtwork(*ball, ball->status.attack,
+                cardPosition, cardSize, !purchased && (selected || cardHovered));
+            ImGui::PopFont();
             auto* draw = ImGui::GetWindowDrawList();
-            draw->AddRectFilled(ui.At(x + 16, cardTop + 71), ui.At(x + 314, cardTop + 109),
-                purchased ? IM_COL32(92, 92, 92, 255) : IM_COL32(68, 40, 31, 255), 10 * ui.scale);
-            const std::string name = std::string(PlayerBallText::GetName(ball->definitionId)) + " +" + std::to_string(ball->upgradeLevel);
-            ui.Text(name.c_str(), x + 22, cardTop + 73, 286, 34, 28,
-                purchased ? IM_COL32_WHITE : Cream);
-            // 二行の獲得説明を両方とも価格の上、プレートの内側に保つ。
-            ui.Text(PlayerBallText::GetOfferRoles(ball->definitionId),x+22,cardTop+111,286,32,RewardFieldLayout::NormalOfferFont,Ink);
-            ui.Text(PlayerBallText::GetOfferCondition(*ball).c_str(),x+22,cardTop+146,286,58,RewardFieldLayout::NormalOfferFont,Ink,false);
-            const float width = GoldUi::Width(model.rewardBallCost, 38 * ui.scale, 30 * ui.scale);
-            GoldUi::Draw(draw, ui.At(x + 247 - width / (2 * ui.scale), cardTop + 230), model.rewardBallCost,
-                38 * ui.scale, 30 * ui.scale, purchased ? IM_COL32(55, 55, 55, 255) : Ink, purchased);
+            if (purchased) draw->AddRectFilled(cardPosition, cardEnd, IM_COL32(32, 36, 36, 142), 9 * ui.scale);
+            const float width = GoldUi::Width(model.rewardBallCost, 24 * ui.scale, 21 * ui.scale);
+            const ImVec2 price = ui.At(x + 165 - width / (2 * ui.scale), cardTop + 261);
+            draw->AddRectFilled(ImVec2(price.x - 12 * ui.scale, price.y - 2 * ui.scale),
+                ImVec2(price.x + width + 12 * ui.scale, price.y + 26 * ui.scale),
+                IM_COL32(35, 29, 24, 242), 7 * ui.scale);
+            GoldUi::Draw(draw, price, model.rewardBallCost, 24 * ui.scale, 21 * ui.scale,
+                purchased ? IM_COL32(194, 194, 194, 255) : Cream, purchased);
+            if (cardHovered && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
+                DrawBallCardHoverPreview(*ball, ball->status.attack, cardPosition, cardSize);
         }
-        else ui.Text("候補がありません", x + 24, cardTop + 125, 282, 48, 25, Ink);
+        else
+        {
+            auto* draw = ImGui::GetWindowDrawList();
+            draw->AddRectFilled(ui.At(x + 69, cardTop), ui.At(x + 261, cardTop + 256),
+                IM_COL32(20, 31, 32, 230), 9 * ui.scale);
+            ui.Text("候補がありません", x + 85, cardTop + 108, 160, 48, 23, Cream);
+        }
     }
 
     // 先にレリックを受け取り、通常ボーナスの操作部品は次の画面で有効にする。
@@ -201,6 +213,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
             intent.selectedRewardIndex = 1;
             deck.mode = Mode::Upgrade;
             deck.gallery = {true};
+            deck.gallery.showCardHoverPreview = true;
             const int focused = intent.selectedRewardBallIndex;
             if (focused >= 0 && focused < static_cast<int>(model.upgradeTargets.size()) &&
                 canUpgrade(model.upgradeTargets[focused]))

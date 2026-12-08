@@ -13,6 +13,11 @@ namespace RewardFieldLayout
     constexpr float NormalSkipTop = 686.0f;
     constexpr float NormalSkipHeight = 96.0f;
     constexpr float NormalOfferFont = 26.5f;
+    constexpr float ClothInset = 4.0f; // 中央ポケットの切欠き3.75より内側へ収める。
+    constexpr float FrameLeft = 92.0f;
+    constexpr float FrameTop = 50.0f;
+    constexpr float FrameRight = 1356.0f;
+    constexpr float FrameBottomInset = 2.0f;
     struct Point { float x=0,y=0; };
     struct Bounds { float left=0,top=0,width=0,height=0; bool valid=false; };
     /// <summary>
@@ -30,9 +35,9 @@ namespace RewardFieldLayout
         return !(positive&&negative);
     }
     /// <summary>
-    /// 四角形の中心と辺を基準に、報酬表示のキャンバスを収める範囲を求める。
+    /// 四角形の中心と辺を基準に、指定した縦横比の矩形を収める。
     /// </summary>
-    inline Bounds Fit(const std::array<Point,4>& quad, float width=CanvasWidth, float height=CanvasHeight)
+    inline Bounds FitRectangle(const std::array<Point,4>& quad, float width, float height)
     {
         Point center{};
         float minX=quad[0].x,maxX=minX,minY=quad[0].y,maxY=minY;
@@ -54,5 +59,20 @@ namespace RewardFieldLayout
         }
         low*=0.98f; // 投影されたラシャの内側に少し余白を残す
         return {center.x-width*low*.5f,center.y-height*low*.5f,width*low,height*low,low>0.001f};
+    }
+    /// <summary>
+    /// 影・枠線・AAを含む実描画範囲をクロス内へ収め、既存のCanvas座標へ戻す。
+    /// </summary>
+    inline Bounds Fit(const std::array<Point,4>& quad, float width=CanvasWidth, float height=CanvasHeight)
+    {
+        if(!std::isfinite(width)||!std::isfinite(height)||width<=0||height<=FrameTop+FrameBottomInset)return {};
+        const float horizontalScale=width/CanvasWidth;
+        const float contentLeft=FrameLeft*horizontalScale;
+        const float contentWidth=(FrameRight-FrameLeft)*horizontalScale;
+        const auto frame=FitRectangle(quad,contentWidth,height-FrameTop-FrameBottomInset);
+        if(!frame.valid)return {};
+        const float scale=frame.width/contentWidth;
+        return {frame.left-contentLeft*scale,frame.top-FrameTop*scale,
+            width*scale,height*scale,true};
     }
 }

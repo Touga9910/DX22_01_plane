@@ -151,10 +151,10 @@ void Game::DrawClearRewardUI()
 
 	ClearRewardPresentationModel model{};
     model.midBossRelicSelectionActive = m_RewardState->IsMidBossRelicSelectionActive();
-    // 内側へ狭めたクロスの矩形を投影し、その内側に全ての報酬操作部品を収める。
+    // ポケットの切欠きより内側のクロスを投影し、影・枠込みの報酬パネルを収める。
     std::array<RewardFieldLayout::Point,4> cloth{};
-    const float x=TableConfig::GetFieldWidth()*0.5f-5.0f;
-    const float z=TableConfig::GetFieldDepth()*0.5f-5.0f;
+    const float x=TableConfig::GetFieldWidth()*0.5f-RewardFieldLayout::ClothInset;
+    const float z=TableConfig::GetFieldDepth()*0.5f-RewardFieldLayout::ClothInset;
     const DirectX::SimpleMath::Vector3 corners[]={{-x,TableVisualPlacement::FeltHeight,z},
         {x,TableVisualPlacement::FeltHeight,z},{x,TableVisualPlacement::FeltHeight,-z},
         {-x,TableVisualPlacement::FeltHeight,-z}};

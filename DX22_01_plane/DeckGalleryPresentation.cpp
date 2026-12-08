@@ -157,6 +157,8 @@ namespace
         const bool exists = ImGui::BeginChild("##deck_grid", size, ImGuiChildFlags_None, flags);
         ImGui::PopStyleColor();
         int clicked = -1;
+        const PlayerBallData* hoverPreview = nullptr;
+        ImVec2 previewPosition, previewSize;
         if (exists && visible.empty())
         {
             ImGui::SetCursorPos(ImVec2(8 * scale, 10 * scale));
@@ -196,6 +198,12 @@ namespace
                 if (ImGui::InvisibleButton("##ball", cardSize)) clicked = index;
                 const bool hovered = ImGui::IsItemHovered();
                 if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                if (state.showCardHoverPreview && !covered && hovered && ImGui::IsItemVisible())
+                {
+                    hoverPreview = entry.ball;
+                    previewPosition = cardPosition;
+                    previewSize = cardSize;
+                }
                 if (ImGui::IsItemVisible())
                 {
                     BallCardPresentation::DrawBallCardArtwork(*entry.ball, entry.ball->status.attack,
@@ -218,6 +226,9 @@ namespace
         }
         ImGui::EndChild();
         ImGui::EndDisabled();
+        if (hoverPreview && clicked < 0 && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId))
+            IllustratedUi::DrawBallCardHoverPreview(*hoverPreview, hoverPreview->status.attack,
+                previewPosition, previewSize);
         return clicked;
     }
 
@@ -564,9 +575,18 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
             if (result == ConfirmResult::Back) ClearSelection(state);
             if (result == ConfirmResult::Confirm)
             {
-                intent.closed = true;
                 intent.confirmedIndex = state.selectedIndex;
-                keyboardExit = keyboard && ActivatePressed();
+                if (mode == Mode::Remove && state.keepOpenAfterRemove)
+                {
+                    // 次のUpdateで削除が適用される。確定入力を次の球へ持ち越さない。
+                    ClearSelection(state);
+                    state.inputReady = false;
+                }
+                else
+                {
+                    intent.closed = true;
+                    keyboardExit = keyboard && ActivatePressed();
+                }
             }
         }
     }

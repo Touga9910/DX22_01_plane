@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "current_version": "B0024",
-  "current_config_hash": "81d77e1bd3c2f2734c66806cc8e6894c50fd23c700477dfa90322ae1bdd06c0f",
-  "registered_at": "2026-12-02T18:44:36Z",
-  "registered_git_commit": "44582b23041cb28b99843939638e1ae6fe4808ff",
+  "current_version": "B0032",
+  "current_config_hash": "cbb939d0999b11e2be0fafdf4559d6b718b2e5ede4e2caa4464b92b93213bb13",
+  "registered_at": "2026-12-07T01:23:28Z",
+  "registered_git_commit": "82e2de62a75e4eb9009dcff27c3cc51aff4e0dad",
   "history_file": "assets/data/balance_history.json",
   "managed_files": [
     "assets/data/difficulty_profiles.json",

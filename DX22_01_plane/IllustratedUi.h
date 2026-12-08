@@ -1,6 +1,8 @@
 ﻿#pragma once
 
 #include "imgui/imgui.h"
+#include "BallCardPresentation.h"
+#include <algorithm>
 
 // 提供されたマップと報酬画像で共用する、縦横比を維持するキャンバス。
 namespace IllustratedUi
@@ -14,6 +16,40 @@ namespace IllustratedUi
         ImU32 tint = IM_COL32_WHITE, bool trimPadding = true, bool grayscale = false);
     void ImageRegion(ImDrawList* draw, const char* path, ImVec2 lo, ImVec2 hi,
         ImVec2 uvMin, ImVec2 uvMax, bool grayscale = false);
+
+    // 報酬・ショップのカードを、戦闘と同じ画像と文字のまま拡大する。
+    // 呼び出し側で元のカードのホバーを確認してから使用する。
+    inline void DrawBallCardHoverPreview(const PlayerBallData& ball, int attack,
+        const ImVec2& sourcePosition, const ImVec2& sourceSize)
+    {
+        const auto* viewport = ImGui::GetMainViewport();
+        const float height = (std::min)({440.0f, (std::max)(360.0f, sourceSize.y * 1.5f),
+            viewport->WorkSize.y - 32.0f, (viewport->WorkSize.x - 32.0f) * 4.0f / 3.0f});
+        if (height <= 0.0f) return;
+        const ImVec2 cardSize(height * 3.0f / 4.0f, height);
+        const ImVec2 windowSize(cardSize.x + 16.0f, cardSize.y + 16.0f);
+        const ImVec2 minimum(viewport->WorkPos.x + 8.0f, viewport->WorkPos.y + 8.0f);
+        const ImVec2 maximum(viewport->WorkPos.x + viewport->WorkSize.x - windowSize.x - 8.0f,
+            viewport->WorkPos.y + viewport->WorkSize.y - windowSize.y - 8.0f);
+        float x = sourcePosition.x + sourceSize.x + 12.0f;
+        if (x > maximum.x) x = sourcePosition.x - windowSize.x - 12.0f;
+        const ImVec2 position(std::clamp(x, minimum.x, maximum.x),
+            std::clamp(sourcePosition.y + (sourceSize.y - windowSize.y) * 0.5f,
+                minimum.y, maximum.y));
+        ImGui::SetNextWindowPos(position);
+        ImGui::SetNextWindowSize(windowSize);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
+        if (ImGui::BeginTooltip())
+        {
+            ImGui::PushFont(nullptr, 22.0f);
+            BallCardPresentation::DrawBallCardArtwork(ball, attack,
+                ImGui::GetCursorScreenPos(), cardSize);
+            ImGui::Dummy(cardSize);
+            ImGui::PopFont();
+            ImGui::EndTooltip();
+        }
+        ImGui::PopStyleVar();
+    }
 
     struct Canvas
     {

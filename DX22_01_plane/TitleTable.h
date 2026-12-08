@@ -5,9 +5,11 @@
 #include <array>
 #include <memory>
 class GameObject;
+class TitleBallLighting;
 class TitleTable final:public Component
 {
 public:
+    TitleTable();
     ~TitleTable() override;
     void Awake() override;
     void OnDestroy() override { Release(); }
@@ -28,6 +30,7 @@ public:
 private:
     void ResetRack();
     std::unique_ptr<GameObject> m_Table,m_Frame;
+    std::unique_ptr<TitleBallLighting> m_Lighting;
     std::array<std::unique_ptr<GameObject>,16> m_Visual;
     TitlePhysicsWorld m_Physics;
     BallStatus m_CueStatus{},m_NumberedStatus{};
@@ -37,6 +40,7 @@ private:
     std::array<float,4> m_Viewport{};
     float m_RenderWidth=1,m_RenderHeight=1;
     float m_CameraBlend=0,m_StartCameraBlend=0,m_Yaw=0,m_StartYaw=0;
+    float m_FramingExtra=0,m_StartFramingExtra=0;
     bool m_ProjectionValid=false,m_Starting=false;
     double m_Accumulator=0;
     float m_Age=0,m_ShakePhase=0,m_ShakeLifetime=0,m_ShakeStrength=0,m_ShakeCooldown=0;

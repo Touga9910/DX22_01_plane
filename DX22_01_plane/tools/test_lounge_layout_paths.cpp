@@ -171,8 +171,12 @@ int main()
         assert(b.valid && b.width>0 && b.height>0);
         const auto old=Fit(quad,1448,1086);
         assert(b.width/CanvasWidth > old.width/1448.0f * 1.10f);
-        for(float x:{b.left,b.left+b.width})for(float y:{b.top,b.top+b.height})assert(Inside(quad,{x,y}));
-        // 論理キャンバス全体に、見出しからスキップまで全ての報酬項目を含める.
+        const float scale=b.width/CanvasWidth;
+        for(float x:{FrameLeft,FrameRight})for(float y:{FrameTop,CanvasHeight-FrameBottomInset})
+            assert(Inside(quad,{b.left+x*scale,b.top+y*scale}));
+        const auto transparentCanvas=FitRectangle(quad,CanvasWidth,CanvasHeight);
+        assert(scale>transparentCanvas.width/CanvasWidth*1.06f);
+        // 返す座標は従来Canvasのまま。透明な外周でなく影・AA込みの実枠を収める。
         assert(std::abs(b.width/b.height-CanvasWidth/CanvasHeight)<0.0001f);
     }
     assert(!Fit({}).valid);

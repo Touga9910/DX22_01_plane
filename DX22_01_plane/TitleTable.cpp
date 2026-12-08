@@ -17,6 +17,7 @@
 #include "TableVisualPlacement.h"
 #include "TitleCameraMotion.h"
 #include "TitleBreakShot.h"
+#include "TitleBallLighting.h"
 #include "imgui/imgui.h"
 #include <cmath>
 #include <utility>
@@ -25,8 +26,33 @@ using namespace DirectX::SimpleMath;
 namespace
 {
     constexpr double TitleTickSeconds=1.0/60.0;
+
+    // UIとの境界と画面端に余白を取り、球の半径まで含めて収まりを調べる。
+    bool FitsBreakFrame(const TitlePhysicsWorld& physics,const Vector3& eye,const Vector3& target,float aspect)
+    {
+        auto forward=target-eye;forward.Normalize();
+        auto right=Vector3::UnitY.Cross(forward);right.Normalize();
+        const auto up=forward.Cross(right);
+        constexpr float TanHalfFov=.41421356237f;
+        for(std::size_t i=0;i<physics.balls.size();++i)
+        {
+            if(!physics.active[i])continue;
+            const auto& ball=physics.balls[i];
+            const float radius=ball.status.radius;
+            auto center=ball.position;center.y=TableVisualPlacement::FeltHeight+radius;
+            const auto relative=center-eye;
+            const float nearDepth=relative.Dot(forward)-radius;
+            if(nearDepth<=1)return false;
+            const float x=relative.Dot(right),y=relative.Dot(up);
+            const float halfHeight=nearDepth*TanHalfFov,halfWidth=halfHeight*aspect;
+            if(x-radius<-.96f*halfWidth||x+radius>.96f*halfWidth||
+                y-radius<-.92f*halfHeight||y+radius>.94f*halfHeight)return false;
+        }
+        return true;
+    }
 }
 
+TitleTable::TitleTable()=default;
 TitleTable::~TitleTable(){Release();}
 
 void TitleTable::Release()
@@ -34,7 +60,7 @@ void TitleTable::Release()
     m_Ready=false;
     m_Physics.impact={};
     for(auto& visual:m_Visual)visual.reset();
-    m_Table.reset();m_Frame.reset();m_Vfx.ClearActive();m_ProjectionValid=false;
+    m_Table.reset();m_Frame.reset();m_Lighting.reset();m_Vfx.ClearActive();m_ProjectionValid=false;
 }
 
 // タイトル内の16球ラックを用意する。待機中は視点だけを動かす。
@@ -43,6 +69,7 @@ void TitleTable::Awake()
     Release();
     m_Physics=TitlePhysicsWorld{};m_Vfx.Reset();m_Accumulator=0;m_Age=0;m_EffectFrame=0;
     m_CameraBlend=m_StartCameraBlend=m_Yaw=m_StartYaw=0;m_Starting=m_Released=false;
+    m_FramingExtra=m_StartFramingExtra=0;
     m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;
     BallStatus fallback;fallback.radius=2.4f;fallback.mass=2;fallback.restitution=.8f;fallback.friction=.02f;
     const auto data=PlayerBallDataLoader::Load("assets/data/player_status.json",fallback,PlayerRunStatus{});
@@ -89,8 +116,9 @@ void TitleTable::Awake()
         if(i)m_Visual[i]->AddComponent<TagComponent>(GameObjectTag::Enemy);
         auto* render=m_Visual[i]->AddComponent<BallRenderComponent>();
         render->LoadModel("assets/model/golf_ball.obj","assets/model/");
-        render->SetSpecularStrength(.8f);render->SetEnvironmentStrength(.25f);
+        render->SetSpecularStrength(.42f);render->SetShininess(84);render->SetEnvironmentStrength(.20f);
     }
+    m_Lighting=std::make_unique<TitleBallLighting>();m_Lighting->Initialize();
     ResetRack();m_Ready=true;
 }
 
@@ -118,6 +146,7 @@ void TitleTable::BeginStart()
     if(!m_Ready||m_Starting)return;
     m_StartYaw=TitleCameraMotion::NormalizeYaw(m_Yaw);m_Starting=true;
     m_StartCameraBlend=m_CameraBlend;m_Released=false;m_Accumulator=0;
+    m_StartFramingExtra=m_FramingExtra;
     m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;
     m_Vfx.ClearActive();ResetRack();
 }
@@ -133,6 +162,7 @@ void TitleTable::ReturnToIdle()
     if(!m_Ready)return;
     m_Starting=m_Released=false;m_Accumulator=0;
     m_CameraBlend=m_StartCameraBlend=0;
+    m_FramingExtra=m_StartFramingExtra=0;
     m_ShakePhase=m_ShakeLifetime=m_ShakeStrength=m_ShakeCooldown=0;
     m_Vfx.ClearActive();ResetRack();
 }
@@ -154,6 +184,7 @@ void TitleTable::Step(float dt,bool released,float cameraBlend,bool idle)
         const float blend=std::isfinite(cameraBlend)?std::clamp(cameraBlend,0.0f,1.0f):0.0f;
         m_CameraBlend=m_StartCameraBlend+(1-m_StartCameraBlend)*blend;
         m_Yaw=TitleCameraMotion::YawAtBlend(m_StartYaw,blend);
+        if(!released)m_FramingExtra=m_StartFramingExtra*(1-blend);
     }
     m_Age+=dt;++m_EffectFrame;
     m_ShakeCooldown=(std::max)(0.0f,m_ShakeCooldown-dt);
@@ -191,17 +222,41 @@ void TitleTable::Draw()
     m_RenderWidth=w;m_RenderHeight=h;
     D3D11_VIEWPORT viewport{w*.35f,0,w*.65f,h,0,1};context->RSSetViewports(1,&viewport);
     const float aspect=viewport.Width/viewport.Height;
-    const float distance=(230.0f-50.0f*m_CameraBlend)*(std::max)(1.0f,1.0f/aspect);
-    Vector3 eye(-distance*.60f+std::sin(m_Age*.08f)*1.3f*(1-m_CameraBlend),distance*.62f,-distance*.56f);
-    eye=Vector3::Transform(eye,Matrix::CreateRotationY(m_Yaw));
+    // ズームに合わせてラックへ寄り、俯瞰を強めて衝突点と散布を大きく見せる。
+    const float aspectCorrection=(std::max)(1.0f,1.0f/aspect);
+    const float distance=(230.0f-85.0f*m_CameraBlend)*aspectCorrection;
+    const float focusX=10.0f*m_CameraBlend;
+    const Vector3 focus(focusX,1,0);
+    const auto eyeAt=[&](float extra)
+    {
+        const float range=distance+extra;
+        Vector3 point(range*(-.60f+.15f*m_CameraBlend)+std::sin(m_Age*.08f)*1.3f*(1-m_CameraBlend),
+            range*(.62f+.18f*m_CameraBlend),-range*.56f);
+        point=Vector3::Transform(point,Matrix::CreateRotationY(m_Yaw));point.x+=focusX;
+        return point;
+    };
+    if(m_Released&&!FitsBreakFrame(m_Physics,eyeAt(m_FramingExtra),focus,aspect))
+    {
+        // 散布が広がった分だけ引く。球が止まったりポケットへ入っても急に寄り直さない。
+        float low=m_FramingExtra,high=(std::max)(low,160.0f*aspectCorrection);
+        for(int iteration=0;iteration<12;++iteration)
+        {
+            const float middle=(low+high)*.5f;
+            if(FitsBreakFrame(m_Physics,eyeAt(middle),focus,aspect))high=middle;
+            else low=middle;
+        }
+        m_FramingExtra=high;
+    }
+    const auto eye=eyeAt(m_FramingExtra);
     const auto shake=CollisionPresentationRules::ShakeOffset(m_ShakePhase,m_ShakeLifetime,m_ShakeStrength);
-    const Vector3 targetPoint(shake.x,1,shake.z);
+    const Vector3 targetPoint(focusX+shake.x,1,shake.z);
     RenderViewOverride::View view{DirectX::XMMatrixLookAtLH(eye,targetPoint,Vector3::UnitY),
         DirectX::XMMatrixPerspectiveFovLH(DirectX::XMConvertToRadians(45),aspect,1,1000),eye};
     m_View=view.view;m_Projection=view.projection;
     m_Viewport={viewport.TopLeftX,viewport.TopLeftY,viewport.Width,viewport.Height};m_ProjectionValid=true;
     {
         RenderViewOverride::Scope scope(view);m_Table->Draw();
+        if(m_Lighting)m_Lighting->DrawShadows(m_Physics);
         if(!m_Frame)
         {
             m_Frame=std::make_unique<GameObject>("TitleFrame");
@@ -209,6 +264,7 @@ void TitleTable::Draw()
             m_Frame->AddComponent<TableFrameRenderComponent>()->SetChargeIndicatorsEnabled(false);
         }
         m_Frame->Draw();
+        TitleBallLighting::LightScope light(m_Lighting.get());
         for(int i=0;i<16;++i)
         {
             if(!m_Physics.active[i])continue;
