@@ -346,10 +346,6 @@ namespace
 		static constexpr float NameTop = 0.066f;
 		static constexpr float NameRight = 0.88f;
 		static constexpr float NameBottom = 0.160f;
-		static constexpr float RoleLeft = 0.265f;
-		static constexpr float RoleTop = 0.170f;
-		static constexpr float RoleRight = 0.735f;
-		static constexpr float RoleBottom = 0.280f;
 		static constexpr float DescriptionLeft = 0.09f;
 		static constexpr float DescriptionTop = 0.535f;
 		static constexpr float DescriptionRight = 0.91f;
@@ -593,7 +589,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 
 		drawList->PushClipRect(position, cardMax, true);
 
-		// 上部プレートには強化段階を含む表示名、下の小さなプレートには主な役割。
+		// 上部プレートには強化段階を含む表示名を描画する。
 		// 座標をカードの縦横比3:4に対する比率で定義し、全軸共通にする。
 		const ImVec2 nameMinimum(
 			position.x + size.x * BallCardLayout::NameLeft,
@@ -609,26 +605,6 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			position.y + size.y * 0.088f,
 			IM_COL32(255, 255, 255, 255),
 			PlayerBallText::GetDisplayName(ball).c_str());
-		drawList->PopClipRect();
-
-		// 小さなプレートの読みやすさを保ちつつ、リソースを消費する役割と
-		// 生成する役割を区別する。獲得時のプレートには全ての役割を示す。
-		const std::string primaryRole = PlayerBallText::GetCardRole(ball.definitionId);
-
-		const ImVec2 roleMinimum(
-			position.x + size.x * BallCardLayout::RoleLeft,
-			position.y + size.y * BallCardLayout::RoleTop);
-		const ImVec2 roleMaximum(
-			position.x + size.x * BallCardLayout::RoleRight,
-			position.y + size.y * BallCardLayout::RoleBottom);
-		drawList->PushClipRect(roleMinimum, roleMaximum, true);
-		addCenteredTextInRegion(
-			fontSize * 0.82f * readableScale,
-			roleMinimum,
-			roleMaximum,
-			position.y + size.y * 0.209f,
-			IM_COL32(235, 246, 255, 255),
-			primaryRole.c_str());
 		drawList->PopClipRect();
 
 		const ImVec2 descriptionMinimum(
@@ -884,42 +860,18 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 
 		drawList->PopClipRect();
 
-		const ImU32 footerBackground = selected
-			? IM_COL32(184, 137, 38, 235)
-			: (held
-				? IM_COL32(23, 122, 116, 245)
-				: (cardHovered
-					? IM_COL32(58, 74, 96, 245)
-					: IM_COL32(12, 31, 39, 232)));
-		drawList->AddRectFilled(
-			footerPosition,
-			cardMax,
-			footerBackground,
-			cornerRadius,
-			ImDrawFlags_RoundCornersBottom);
-		const char* footerText = PlayerBallText::Utf8(u8"左:決定 / 右:詳細");
-		if (!interactive && ball.upgradeLevel == 0)
-			footerText = PlayerBallText::Utf8(u8"未強化");
-		else if (!interactive)
-		{
-			const char* levelLabel = ball.CanUpgrade() ? PlayerBallText::Utf8(u8"強化 +%d")
-				: PlayerBallText::Utf8(u8"+%d 最大");
-			sprintf_s(text, levelLabel, ball.upgradeLevel);
-			footerText = text;
-		}
-		const float footerFontSize = fontSize * 0.78f * readableScale;
-		const ImVec2 footerTextSize = font->CalcTextSizeA(
-			footerFontSize,
-			(std::numeric_limits<float>::max)(),
-			0.0f,
-			footerText);
-		addText(
-			footerFontSize,
-			ImVec2(
-				position.x + (size.x - footerTextSize.x) * 0.5f,
-				footerPosition.y + (footerHeight - footerTextSize.y) * 0.5f),
-			IM_COL32(255, 255, 255, 255),
-			footerText);
+		// 枠の内側に役割名を重ね、下端の装飾が見える余白を残す。
+		const std::string primaryRole = PlayerBallText::GetCardRole(ball.definitionId);
+		const float roleFontSize = fontSize * 0.82f * readableScale;
+		const ImVec2 roleMinimum(descriptionTextLeft, footerPosition.y);
+		const ImVec2 roleMaximum(descriptionTextRight, cardMax.y - size.y * 0.025f);
+		addCenteredTextInRegion(
+			roleFontSize,
+			roleMinimum,
+			roleMaximum,
+			roleMinimum.y + (roleMaximum.y - roleMinimum.y - roleFontSize) * 0.5f,
+			IM_COL32_WHITE,
+			primaryRole.c_str());
 
 		drawList->PopClipRect();
 		return interaction;

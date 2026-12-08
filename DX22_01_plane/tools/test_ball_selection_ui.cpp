@@ -197,9 +197,9 @@ int main()
     unsigned char* pixels; int width, height;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
     {
-        assert(PlayerBallText::GetCardRole("player_pierce_finisher")==reinterpret_cast<const char*>(u8"[生成]"));
-        assert(PlayerBallText::GetCardRole("player_ricochet_finisher")==reinterpret_cast<const char*>(u8"[決着]"));
-        assert(PlayerBallText::GetCardRole("player_stop_shield")==reinterpret_cast<const char*>(u8"[利用]"));
+        assert(PlayerBallText::GetCardRole("player_pierce_finisher")==reinterpret_cast<const char*>(u8"生成"));
+        assert(PlayerBallText::GetCardRole("player_ricochet_finisher")==reinterpret_cast<const char*>(u8"決着"));
+        assert(PlayerBallText::GetCardRole("player_stop_shield")==reinterpret_cast<const char*>(u8"利用"));
         BallAbilityReadiness::Context context;
         PlayerBallData ball;
         ball.definitionId="player_chain_impact";

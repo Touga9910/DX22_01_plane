@@ -8,6 +8,7 @@
 #include <iomanip>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 #include <utility>
 
@@ -169,11 +170,9 @@ namespace PlayerBallText
 
     inline std::string GetCardRole(const std::string& id)
     {
-        std::string role=GetRoles(id);
-        if(role.find(Utf8(u8"[決着]"))!=std::string::npos) return Utf8(u8"[決着]");
-        const auto end=role.find(']');
-        if(end!=std::string::npos) role.resize(end+1);
-        return role;
+        const std::string_view roles = GetRoles(id);
+        if (roles.find(Utf8(u8"[決着]")) != std::string_view::npos) return Utf8(u8"決着");
+        return std::string(roles.substr(1, roles.find(']') - 1));
     }
 
     inline std::string GetOfferCondition(const PlayerBallData& ball)

@@ -98,6 +98,10 @@ int main()
 		{},
 		{});
 	assert(loaded.ballDefinitions.size() == 18);
+	assert(PlayerBallText::GetCardRole("player_heavy") == PlayerBallText::Utf8(u8"生成"));
+	assert(PlayerBallText::GetCardRole("player_bounce") == PlayerBallText::Utf8(u8"利用"));
+	assert(PlayerBallText::GetCardRole("player_ricochet_finisher") == PlayerBallText::Utf8(u8"決着"));
+	assert(PlayerBallText::GetCardRole("player_standard") == PlayerBallText::Utf8(u8"汎用"));
 
 	for (const PlayerBallData& definition : loaded.ballDefinitions)
 	{
