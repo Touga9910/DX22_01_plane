@@ -2,6 +2,7 @@
 #include "PlayerBallData.h"
 #include "PlayerBallText.h"
 #include "IllustratedUi.h"
+#include "CombatOverlayDrawing.h"
 #include "Renderer.h"
 #include "imgui/imgui.h"
 #include "stb_image.h"
@@ -15,6 +16,8 @@
 #include <iostream>
 #include <limits>
 #include <string>
+#include <vector>
+#include <utility>
 #include <wrl/client.h>
 
 namespace BallCardPresentation
@@ -587,45 +590,10 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 				color,
 				value);
 		};
-		const auto addWrappedTextFitted = [&addText, font](
-			float requestedTextSize,
-			float minimumTextSize,
-			const ImVec2& regionMinimum,
-			const ImVec2& regionMaximum,
-			ImU32 color,
-			const std::string& value)
-		{
-			const float availableWidth = (std::max)(
-				1.0f,
-				regionMaximum.x - regionMinimum.x);
-			const float availableHeight = (std::max)(
-				1.0f,
-				regionMaximum.y - regionMinimum.y);
-			float textSize = requestedTextSize;
-			while (textSize > minimumTextSize)
-			{
-				const ImVec2 measured = font->CalcTextSizeA(
-					textSize,
-					(std::numeric_limits<float>::max)(),
-					availableWidth,
-					value.c_str());
-				if (measured.y <= availableHeight)
-				{
-					break;
-				}
-				textSize = (std::max)(minimumTextSize, textSize - 0.5f);
-			}
-			addText(
-				textSize,
-				regionMinimum,
-				color,
-				value.c_str(),
-				availableWidth);
-		};
 
 		drawList->PushClipRect(position, cardMax, true);
 
-		// 大きな上部プレートにはボール名だけ、下の小さなプレートには主な役割だけ。
+		// 上部プレートには強化段階を含む表示名、下の小さなプレートには主な役割。
 		// 座標をカードの縦横比3:4に対する比率で定義し、全軸共通にする。
 		const ImVec2 nameMinimum(
 			position.x + size.x * BallCardLayout::NameLeft,
@@ -640,7 +608,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			nameMaximum,
 			position.y + size.y * 0.088f,
 			IM_COL32(255, 255, 255, 255),
-			PlayerBallText::GetName(ball.definitionId));
+			PlayerBallText::GetDisplayName(ball).c_str());
 		drawList->PopClipRect();
 
 		// 小さなプレートの読みやすさを保ちつつ、リソースを消費する役割と
@@ -694,15 +662,186 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			ImVec2(descriptionTextRight, dividerY),
 			IM_COL32(92, 111, 121, 190),
 			1.0f * layoutScale);
-		const std::string shortDescription =
-			PlayerBallText::GetCardDescription(ball);
-		addWrappedTextFitted(
-			fontSize * 0.76f * readableScale,
-			fontSize * 0.54f * readableScale,
-			ImVec2(descriptionTextLeft, dividerY + 4.0f * readableScale),
-			ImVec2(descriptionTextRight, descriptionMaximum.y - descriptionPadding),
-			IM_COL32(216, 228, 235, 255),
-			shortDescription);
+		const auto cardText = PlayerBallText::GetCardText(ball);
+		const ImVec2 bodyMinimum(descriptionTextLeft, dividerY + 4.0f * readableScale);
+		const ImVec2 bodyMaximum(descriptionTextRight, descriptionMaximum.y - descriptionPadding);
+		const float bodyWidth = (std::max)(1.0f, bodyMaximum.x - bodyMinimum.x);
+		const float bodyHeight = (std::max)(1.0f, bodyMaximum.y - bodyMinimum.y);
+		using Resource = PlayerBallText::CardResource;
+		struct Piece
+		{
+			Resource resource;
+			std::string text;
+			float x, y, width;
+			bool common;
+			bool image;
+		};
+		struct Layout
+		{
+			std::vector<Piece> pieces;
+			float height = 0.0f;
+			float separatorY = -1.0f;
+			bool fits = true;
+		};
+		// 戦闘HUDのテクスチャを共有。画像がない場合は名前を文字として描画する。
+		using namespace CombatOverlayDrawing;
+		LoadIcons();
+		const auto iconKind = [](Resource resource) {
+			switch (resource)
+			{
+			case Resource::Heavy: return CombatIconKind::ResourceHeavy;
+			case Resource::Pierce: return CombatIconKind::ResourcePierce;
+			case Resource::Reflection: return CombatIconKind::ResourceReflect;
+			case Resource::EnemyAnchor: return CombatIconKind::ResourceEnemyAnchor;
+			case Resource::PlayerAnchor: return CombatIconKind::ResourceAnchor;
+			default: return CombatIconKind::Count;
+			}
+		};
+		const auto measure = [&](const std::string& value, float textSize) {
+			return font->CalcTextSizeA(textSize, (std::numeric_limits<float>::max)(),
+				0.0f, value.c_str()).x;
+		};
+		// UTF-8文字境界で折り返す。アイコン＋数値とASCIIの数値列は一体として扱う。
+		const auto buildLayout = [&](float textSize) {
+			Layout layout;
+			const float lineHeight = textSize * 1.13f;
+			const float iconSize = textSize * 1.04f;
+			const float iconGap = textSize * .12f;
+			float x = 0.0f, y = 0.0f;
+			const auto nextLine = [&]() { x = 0.0f; y += lineHeight; };
+			const auto add = [&](Resource resource, std::string value, bool common, bool image) {
+				const float width = measure(value,textSize) + (image ? iconSize + iconGap : 0.0f);
+				if (x > .001f && x + width > bodyWidth) nextLine();
+				if (width > bodyWidth + .01f) layout.fits = false;
+				if (!image && resource == Resource::None && !layout.pieces.empty())
+				{
+					auto& last = layout.pieces.back();
+					if (last.resource == Resource::None && last.y == y && last.common == common)
+					{
+						last.text += value; last.width += width; x += width; return;
+					}
+				}
+				layout.pieces.push_back({resource,std::move(value),x,y,width,common,image});
+				x += width;
+			};
+			const auto block = [&](const PlayerBallText::CardTextSpans& spans, bool common) {
+				// 通常文を連結してから分割し、数値がspan境界で分割されないようにする。
+				std::string pending;
+				const auto flush = [&]() {
+					for (std::size_t i=0; i<pending.size();)
+					{
+						const unsigned char lead = static_cast<unsigned char>(pending[i]);
+						if (lead == '\n') { nextLine(); ++i; continue; }
+						std::size_t count = 1;
+						if (lead < 0x80)
+						{
+							if (lead != ' ')
+								while (i+count<pending.size())
+								{
+									const unsigned char ch=static_cast<unsigned char>(pending[i+count]);
+									if(ch>=0x80 || ch==' ' || ch=='\n') break;
+									++count;
+								}
+						}
+						else count = lead < 0xe0 ? 2 : lead < 0xf0 ? 3 : 4;
+						count=(std::min)(count,pending.size()-i);
+						if (!(lead==' ' && x==0.0f))
+							add(Resource::None,pending.substr(i,count),common,false);
+						i+=count;
+					}
+					pending.clear();
+				};
+				for (const auto& span : spans)
+				{
+					if (span.resource==Resource::None) { pending+=span.text; continue; }
+					flush();
+					const bool image = HasCombatIcon(iconKind(span.resource));
+					std::string value=span.text;
+					if (!image) value=std::string(PlayerBallText::ResourceName(span.resource))+value;
+					add(span.resource,std::move(value),common,image);
+				}
+				flush();
+			};
+			block(cardText.effect,false);
+			if (!cardText.common.empty())
+			{
+				nextLine();
+				layout.separatorY=y+textSize*.04f;
+				y+=textSize*.20f;
+				block(cardText.common,true);
+			}
+			layout.height=y+lineHeight;
+			layout.fits=layout.fits && layout.height <= bodyHeight+.01f;
+			return layout;
+		};
+		float textSize = fontSize * .76f * readableScale;
+		// 小型カードでも過度に文字を縮めない。収まらない場合は末尾の詳細案内を表示し、
+		// 拡大カード・右クリック詳細・本文ホバーで全文を確認できるようにする。
+		const float minimumTextSize = (std::min)(textSize, (std::max)(7.0f,fontSize*.54f*readableScale));
+		Layout layout = buildLayout(textSize);
+		while (!layout.fits && textSize > minimumTextSize)
+		{
+			textSize=(std::max)(minimumTextSize,textSize-.35f);
+			layout=buildLayout(textSize);
+		}
+		const bool abbreviated=!layout.fits;
+		const float lineHeight=textSize*1.13f;
+		const float bottom=bodyMaximum.y-(abbreviated ? lineHeight : 0.0f);
+		if (layout.separatorY >= 0.0f && bodyMinimum.y+layout.separatorY<bottom)
+			drawList->AddLine(ImVec2(bodyMinimum.x,bodyMinimum.y+layout.separatorY),
+				ImVec2(bodyMaximum.x,bodyMinimum.y+layout.separatorY),IM_COL32(92,111,121,135));
+		const float iconSize=textSize*1.04f, iconGap=textSize*.12f;
+		Resource hoveredResource=Resource::None;
+		const bool mayHover=ImGui::IsWindowHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem) &&
+			ImGui::IsMouseHoveringRect(bodyMinimum,bodyMaximum);
+		for (const auto& piece : layout.pieces)
+		{
+			const ImVec2 lo(bodyMinimum.x+piece.x,bodyMinimum.y+piece.y);
+			const ImVec2 hi(lo.x+piece.width,lo.y+lineHeight);
+			if (hi.y>bottom+.01f) break;
+			const ImU32 color=piece.common ? IM_COL32(178,201,198,255) : IM_COL32(216,228,235,255);
+			if (piece.image)
+			{
+				DrawCombatIcon(drawList,iconKind(piece.resource),lo,ImVec2(lo.x+iconSize,lo.y+iconSize));
+				addText(textSize,ImVec2(lo.x+iconSize+iconGap,lo.y),color,piece.text.c_str());
+			}
+			else
+				addText(textSize,lo,color,piece.text.c_str());
+			if (piece.resource!=Resource::None && mayHover && ImGui::IsMouseHoveringRect(lo,hi))
+			{
+				hoveredResource=piece.resource;
+				drawList->AddLine(ImVec2(lo.x,hi.y-1),ImVec2(hi.x,hi.y-1),IM_COL32(75,221,255,230));
+			}
+		}
+		if (abbreviated && bottom>=bodyMinimum.y)
+			addText(textSize,ImVec2(bodyMinimum.x,bottom),IM_COL32(126,229,245,255),
+				PlayerBallText::Utf8(u8"… 詳細で全文を確認"));
+
+		// 元のカードの入力矩形は変更しない。アイコン用のInvisibleButtonも追加しない。
+		// 報酬・ショップのホバー拡大との競合を避けるため、アイコン説明は優先表示する。
+		if (mayHover && (hoveredResource!=Resource::None || abbreviated) &&
+			!ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+		{
+			IllustratedUi::CardTextHoverState() = {ImGui::GetFrameCount(), ImGui::GetCurrentContext(), true};
+			if (ImGui::BeginTooltip())
+			{
+				ImGui::PushTextWrapPos(ImGui::GetFontSize()*28.0f);
+				if (hoveredResource!=Resource::None)
+				{
+					ImGui::TextColored(ImVec4(.28f,.91f,1.0f,1.0f),"%s",PlayerBallText::ResourceName(hoveredResource));
+					ImGui::Separator();
+					ImGui::TextWrapped("%s",PlayerBallText::ResourceHelp(hoveredResource));
+				}
+				if (abbreviated)
+				{
+					if (hoveredResource!=Resource::None) ImGui::Separator();
+					ImGui::TextWrapped("%s",PlayerBallText::GetShortDescription(ball).c_str());
+				}
+				ImGui::PopTextWrapPos();
+				ImGui::EndTooltip();
+			}
+		}
+
 		drawList->PopClipRect();
 
 		const ImU32 footerBackground = selected
@@ -856,7 +995,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			if (id == "player_refractive_pierce")
 				term("屈折", "貫通後に、本来の衝突なら敵が飛んでいく方向へ、自球の進行方向を変化させる効果です。");
 			if (id == "player_pierce_finisher")
-				term("貫通決着", "そのショットで異なる敵を貫通した数に応じ、以降の命中時の追加ダメージを増加させます。");
+				term("貫通決着", "そのショットで異なる敵を貫通した数（今回貫通する敵も含む）に応じ、命中時の追加ダメージを増加させます。");
 			if (id == "player_minion_finisher")
 				term("ミニオン", "過去の貫通痕からショット開始時に発射する攻撃球。1体につき基本3スタックまで攻撃力・ノックバックが強化されます。");
 			if (id == "player_minion_finisher")
@@ -869,22 +1008,25 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 				id == "player_reflection_setup")
 				term("有効反射", "壁に当たって進行方向が変わった反射。蓄積球による生成や、セットアップ効果の発動条件になります。");
 			if (id == "player_ricochet_finisher")
-				term("ピンボール", "反射スタック6を消費すると最初に当てた敵を対象にする特殊状態。敵の衝突回数に応じて追加ダメージ段階が進みます。");
+				term("跳弾化", "反射スタック6消費で命中した敵をこのショット中だけ跳弾化し、自球は停止。最初の命中・壁・生存敵との衝突を数え、未強化では3回ごと（+1/+2は2回ごと）に敵同士の衝突時ダメージが双方へ+1ずつ増加します。壁だけではHPは減りません。衝突前速度の最低90%（+2は98%）を維持します。");
 			if (id == "player_reflection_setup")
 				term("セットアップ", "このボールのショット終了時に準備し、次のショットの最初の有効な壁反射で反射スタックを追加します。");
 
 			// アンカー軸
 			if (ball.category == BallCategory::Anchor)
-				term("Enemy Anchor", "敵ごとに蓄積するアンカースタック。シールドへの変換や錨回収球の追加ダメージに使用します。");
+				term("敵錨スタック", PlayerBallText::ResourceHelp(PlayerBallText::CardResource::EnemyAnchor));
 			if (id == "player_anchor" || id == "player_anchor_finisher" ||
 				id == "player_stop_shield")
-				term("Player Anchor", "敵のアンカースタックを消費すると、5個分ごとに1個得られるプレイヤー側の資源。アンカーの付与量や回収ダメージを強化します。");
+				term("自錨スタック", PlayerBallText::ResourceHelp(PlayerBallText::CardResource::PlayerAnchor));
 			if (id == "player_stop_shield")
-				term("シールド", "接触した敵のEnemy Anchorを消費して獲得します。次の敵攻撃によるダメージを吸収します。");
+				term("錨からシールドへの変換", "敵錨スタックを接触ごとに最大5個消費してシールドを得ます。保持上限15、ターン終了時に消えます。消費分は自錨スタックの変換にも加算されます。");
 			if (id == "player_anchor_finisher")
-				term("錨回収", "接触した敵のEnemy Anchorをすべて消費し、直接ダメージに変換。一定個数以上消費すると周囲にも範囲攻撃が発生します。");
+				term("錨回収", "最初に接触した敵錨スタック保有敵の全量を消費。自錨スタック0～4で1個につき2、5～9で3、10以上で4ダメージを追加します。閾値以上なら追加分の半分を周囲に与えます。");
 			if (id == "player_origin_anchor")
 				term("始点復帰", "ショット開始時の位置を記憶し、次のターン開始時に元の場所へ戻る能力です。");
+			if (id == "player_lightweight" || id == "player_collision_boost" || id == "player_stop_shield" ||
+				id == "player_reflection_setup" || id == "player_origin_anchor")
+				term("軸所持（軸間支援）", "対象軸のボールがデッキに1個以上あれば、固有の条件を満たしたときに追加スタックを得ます。対象球を実際に撃つ必要はありません。軸間支援による追加生成は全体で1ショット最大2回です。");
 
 			ImGui::Spacing();
 			ImGui::Separator();

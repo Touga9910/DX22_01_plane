@@ -105,17 +105,24 @@ int main()
 		{
 			const PlayerBallData ball = AtLevel(definition, level);
 			ExpectSentenceBreaks(PlayerBallText::GetShortDescription(ball));
+			const auto rich = PlayerBallText::GetCardText(ball);
+			assert(!rich.effect.empty());
+			assert(PlayerBallText::GetCardDescription(ball) == PlayerBallText::GetShortDescription(ball));
+			assert(PlayerBallText::GetDisplayName(ball) == std::string(PlayerBallText::GetName(ball.definitionId)) +
+				(level > 0 ? " +" + std::to_string(level) : ""));
+			for (const auto* spans : {&rich.effect, &rich.common})
+				for (const auto& span : *spans)
+					if (span.resource != PlayerBallText::CardResource::None)
+					{
+						assert(*PlayerBallText::ResourceName(span.resource));
+						assert(*PlayerBallText::ResourceHelp(span.resource));
+						assert(span.text.find('\n') == std::string::npos);
+					}
 			if (ball.definitionId == "player_minion_finisher")
 			{
-				const auto card = PlayerBallText::GetCardDescription(ball);
-				assert(card.find(PlayerBallText::Utf8(u8"痕＋蓄積1/4/7：1/2/3体")) != std::string::npos);
-				assert(card.find(PlayerBallText::Utf8(u8"15消費＋痕3：左右分岐5体")) != std::string::npos);
-				assert(card.find(PlayerBallText::Utf8(u8"自球も貫通して再生成")) != std::string::npos);
-				assert(PlayerBallText::GetShortDescription(ball).find(
-					PlayerBallText::Utf8(u8"有効分だけ消費（最大15）")) != std::string::npos);
+				ExpectContains(loaded.ballDefinitions, ball.definitionId.c_str(), level, u8"貫通スタック1/4/7消費");
+				ExpectContains(loaded.ballDefinitions, ball.definitionId.c_str(), level, u8"貫通スタック15消費＋痕3本で最大5体");
 			}
-			else
-				assert(PlayerBallText::GetCardDescription(ball) == PlayerBallText::GetShortDescription(ball));
 			const auto changes = BallUpgradePresentationData::GetChanges(ball);
 			assert(changes.empty() == !ball.CanUpgrade());
 			for (const auto& change : changes)
@@ -154,15 +161,15 @@ int main()
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 0, u8"×1.25");
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 1, u8"×1.50");
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 2, u8"×1.75");
-	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 0, u8"1生成");
-	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 1, u8"2生成");
-	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 2, u8"3生成");
-	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 0, u8"1個につき1シールド");
-	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 1, u8"1個につき2シールド");
-	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 2, u8"1個につき3シールド");
+	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 0, u8"反射スタック+1を追加");
+	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 1, u8"反射スタック+2を追加");
+	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 2, u8"反射スタック+3を追加");
+	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 0, u8"消費1個につきシールド+1");
+	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 1, u8"消費1個につきシールド+2");
+	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 2, u8"消費1個につきシールド+3");
 	ExpectContains(loaded.ballDefinitions, "player_ricochet_finisher", 0, u8"衝突3回");
 	ExpectContains(loaded.ballDefinitions, "player_ricochet_finisher", 1, u8"衝突2回");
-	ExpectContains(loaded.ballDefinitions, "player_ricochet_finisher", 2, u8"速度98%");
+	ExpectContains(loaded.ballDefinitions, "player_ricochet_finisher", 2, u8"速度維持98%");
 	ExpectContains(loaded.ballDefinitions, "player_pierce_finisher", 0, u8"+1/+2/+3");
 	ExpectContains(loaded.ballDefinitions, "player_pierce_finisher", 1, u8"+2/+3/+4");
 	ExpectContains(loaded.ballDefinitions, "player_pierce_finisher", 2, u8"+2/+4/+6");
@@ -174,18 +181,23 @@ int main()
 		const PlayerBallData origin = AtLevel(
 			FindBall(loaded.ballDefinitions, "player_origin_anchor"), level);
 		const std::string originText = PlayerBallText::GetShortDescription(origin);
-		assert(originText.find(std::string(PlayerBallText::Utf8(u8"敵に錨+")) +
+		assert(originText.find(std::string(PlayerBallText::Utf8(u8"最初の敵に敵錨スタック+")) +
 			std::to_string(origin.status.anchorEnemyStackGenerate)) != std::string::npos);
 		if (origin.status.nextAnchorGrantBonus > 0)
-			assert(originText.find(std::string(PlayerBallText::Utf8(u8"次のアンカー付与+")) +
+			assert(originText.find(std::string(PlayerBallText::Utf8(u8"次のアンカー軸の球の付与に敵錨スタック+")) +
 				std::to_string(origin.status.nextAnchorGrantBonus)) != std::string::npos);
 		const PlayerBallData heavy = AtLevel(
 			FindBall(loaded.ballDefinitions, "player_heavy"), level);
 		if (heavy.status.eventStackGenerationBonus > 0)
-			ExpectContains(loaded.ballDefinitions, "player_heavy", level, u8"生成成功時、さらに+");
+			ExpectContains(loaded.ballDefinitions, "player_heavy", level, u8"生成成功時、さらに重量スタック+");
 	}
-	ExpectContains(loaded.ballDefinitions, "player_pierce_finisher", 0, u8"今回の敵も数えて強化");
+	ExpectContains(loaded.ballDefinitions, "player_pierce_finisher", 0, u8"今回の敵も含む");
 
+	ExpectContains(balls, "player_refractive_pierce", 0, u8"貫通時、その敵の中心に向けて");
+	ExpectContains(balls, "player_ricochet_finisher", 0, u8"衝突3回につき衝突時ダメージ+1");
+	ExpectContains(balls, "player_ricochet_finisher", 1, u8"衝突2回につき衝突時ダメージ+1");
+	ExpectContains(balls, "player_lightweight", 0, u8"デッキに貫通軸があれば貫通スタック+1");
+	ExpectContains(balls, "player_anchor", 0, u8"自錨スタック4個ごとに敵錨スタック+1");
 	std::cout << "player ball text tests passed\n";
 	return 0;
 }

@@ -827,7 +827,7 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 					const ImVec2 iconMaximum(iconMinimum.x + kResourceBadgeWidth, iconMinimum.y + kResourceBadgeHeight);
 					ImGui::Dummy(ImVec2(kResourceBadgeWidth, kResourceBadgeHeight));
 					DrawResourceBadge(drawList, iconMinimum,
-						{ CombatIconKind::ResourceEnemyAnchor, PresentationUtf8(u8"敵の錨スタック"),
+						{ CombatIconKind::ResourceEnemyAnchor, PresentationUtf8(u8"敵錨スタック"),
 						 PresentationUtf8(u8"この敵が個別に保持する資源です。"), anchorStacks,
 						 IM_COL32(75, 225, 183, 255) });
 					const auto* selected = game.IsShotPreparationInputEnabled() &&
@@ -841,7 +841,7 @@ void GamePresentation::DrawEnemyStatusEffects(Game& game)
 					if (allowEnemyIconTooltip && IsMouseInside(iconMinimum, iconMaximum))
 					{
 						ImGui::BeginTooltip();
-						ImGui::TextColored(ImVec4(0.29f, 0.88f, 0.72f, 1.0f), "%s", PresentationUtf8(u8"敵の錨スタック"));
+						ImGui::TextColored(ImVec4(0.29f, 0.88f, 0.72f, 1.0f), "%s", PresentationUtf8(u8"敵錨スタック"));
 						ImGui::Text(PresentationUtf8(u8"現在値: %d"), anchorStacks);
 						if (areaReady)
 							ImGui::TextUnformatted(PresentationUtf8(u8"選択球で命中すると範囲回収可能。巻き込みは周囲の配置次第。"));

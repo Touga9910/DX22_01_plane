@@ -17,11 +17,26 @@ namespace IllustratedUi
     void ImageRegion(ImDrawList* draw, const char* path, ImVec2 lo, ImVec2 hi,
         ImVec2 uvMin, ImVec2 uvMax, bool grayscale = false);
 
+    struct CardTextHoverFrame
+    {
+        int frame = -1;
+        ImGuiContext* context = nullptr;
+        bool active = false;
+    };
+    inline CardTextHoverFrame& CardTextHoverState()
+    {
+        static CardTextHoverFrame state;
+        return state;
+    }
+
     // 報酬・ショップのカードを、戦闘と同じ画像と文字のまま拡大する。
     // 呼び出し側で元のカードのホバーを確認してから使用する。
     inline void DrawBallCardHoverPreview(const PlayerBallData& ball, int attack,
         const ImVec2& sourcePosition, const ImVec2& sourceSize)
     {
+        const auto& textHover = CardTextHoverState();
+        if (textHover.active && textHover.context == ImGui::GetCurrentContext() &&
+            textHover.frame == ImGui::GetFrameCount()) return;
         const auto* viewport = ImGui::GetMainViewport();
         const float height = (std::min)({440.0f, (std::max)(360.0f, sourceSize.y * 1.5f),
             viewport->WorkSize.y - 32.0f, (viewport->WorkSize.x - 32.0f) * 4.0f / 3.0f});

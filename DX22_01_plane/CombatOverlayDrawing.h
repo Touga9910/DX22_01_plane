@@ -43,6 +43,7 @@ struct ResourceBadge
     constexpr float kResourceBadgeHeight = kCombatIconSize;
 
     void LoadIcons();
+    bool HasCombatIcon(CombatIconKind kind);
     void DrawCombatIcon(ImDrawList* drawList, CombatIconKind kind,
         const ImVec2& minimum, const ImVec2& maximum, unsigned int tint = 0xffffffffu);
     void DrawOutlinedValue(ImDrawList* drawList, const ImVec2& position, const char* value,

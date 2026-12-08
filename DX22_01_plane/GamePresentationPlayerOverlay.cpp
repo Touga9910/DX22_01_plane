@@ -91,7 +91,7 @@ void GamePresentation::DrawPlayerResourceBadges(Game& game)
 							 PresentationUtf8(u8"壁反射で獲得し、反射軸の能力発動に使う蓄積値です。"), cushionStacks,
 							 IM_COL32(255, 221, 58, 255) });
 	if (game.GetPlayerAnchorStacks() > 0)
-		resources.push_back({ CombatIconKind::ResourceAnchor, PresentationUtf8(u8"プレイヤー錨スタック"),
+		resources.push_back({ CombatIconKind::ResourceAnchor, PresentationUtf8(u8"自錨スタック"),
 							 PresentationUtf8(u8"錨軸の変換・防御能力に使う共有資源です。"),
 							 game.GetPlayerAnchorStacks(), IM_COL32(75, 225, 183, 255) });
 	BallAbilityReadiness::Result ability;

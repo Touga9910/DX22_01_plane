@@ -158,6 +158,12 @@ ImTextureRef MakeCombatTextureReference(const CombatIconTexture& texture)
 /// </summary>
 void LoadIcons() { GetCombatIconResources().Load(); }
 
+bool HasCombatIcon(CombatIconKind kind)
+{
+    return static_cast<std::size_t>(kind) < static_cast<std::size_t>(CombatIconKind::Count) &&
+        GetCombatIconResources().Get(kind) != nullptr;
+}
+
 /// <summary>
 /// 指定された戦闘アイコンを、画面上の範囲に色補正をかけて描画する。
 /// </summary>
