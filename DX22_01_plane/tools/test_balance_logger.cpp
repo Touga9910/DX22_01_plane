@@ -444,6 +444,38 @@ namespace
         shot = ReadLog(path).at("stages")[0].at("shots")[1];
         Check(shot.at("player_enemy_damage").is_number_integer() && shot.at("total_enemy_damage") == 0, "Observed zero remains numeric zero");
         latest.push_back(CheckLatestMatchesShot(logger, shot));
+        BeginShot(logger);
+        logger.RecordEnemyEnemyCollision(101, "corpse_a", 202, "corpse_b", 0, 0, 2);
+        logger.RecordEnemyDamage("corpse_a", 0);
+        logger.RecordEnemyDamage("corpse_b", 0);
+        logger.EndShot(48, 2, 0);
+        shot = ReadLog(path).at("stages")[0].at("shots")[2];
+        Check(shot.at("enemy_enemy_damage") == 0 && shot.at("total_enemy_damage") == 0,
+            "Observed defeated-body contact remains known zero damage");
+        Check(shot.at("enemy_enemy_hit_count") == 1 && shot.at("enemy_damage_events").size() == 2,
+            "Zero damage observations do not add physical contacts");
+        latest.push_back(CheckLatestMatchesShot(logger, shot));
+        BeginShot(logger);
+        logger.RecordDamageCollision(BalanceCollisionType::PlayerEnemy);
+        logger.RecordEnemyDamage("live_enemy", 6);
+        logger.RecordEnemyEnemyCollision(101, "corpse_a", 202, "corpse_b", 0, 0, 2);
+        logger.RecordEnemyDamage("corpse_a", 0);
+        logger.RecordEnemyDamage("corpse_b", 0);
+        logger.EndShot(48, 2, 0);
+        shot = ReadLog(path).at("stages")[0].at("shots")[3];
+        Check(shot.at("player_enemy_damage") == 6 && shot.at("enemy_enemy_damage") == 0 &&
+            shot.at("total_enemy_damage") == 6 && shot.at("decision_log").at("actual_damage") == 6,
+            "Known zero corpse contact preserves other observed positive damage");
+        Check(shot.at("player_enemy_hit_count") == 1 && shot.at("enemy_enemy_hit_count") == 1,
+            "Positive and zero observations retain one count per physical contact");
+        latest.push_back(CheckLatestMatchesShot(logger, shot));
+        BeginShot(logger);
+        logger.RecordEnemyEnemyCollision(101, "legacy_a", 202, "legacy_b", 0, 0, 2);
+        logger.EndShot(48, 2, 0);
+        shot = ReadLog(path).at("stages")[0].at("shots")[4];
+        Check(shot.at("enemy_enemy_damage").is_null() && shot.at("total_enemy_damage").is_null(),
+            "Legacy enemy contact without an HP-loss observation remains unknown");
+        latest.push_back(CheckLatestMatchesShot(logger, shot));
         logger.EndStage("game_over", 0, 50, 0);
         const json result = ReadLog(path).at("stages")[0].at("stage_result");
         Check(result.at("player_enemy_damage").is_null() && result.at("enemy_enemy_damage").is_null() && result.at("total_enemy_damage").is_null(), "An unknown shot keeps the stage damage aggregate unknown");

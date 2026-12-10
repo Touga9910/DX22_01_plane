@@ -24,10 +24,12 @@
 #include "../ShotRelicRules.h"
 #include "../imgui/imgui.h"
 
+#include <algorithm>
 #include <cassert>
 #include <crtdbg.h>
 #include <cstdlib>
 #include <iostream>
+#include <vector>
 
 using DirectX::SimpleMath::Color;
 using DirectX::SimpleMath::Matrix;
@@ -39,6 +41,8 @@ namespace
     ShotRelicRules shot;
     int physicalContacts=0;
     int liveEnemySynergyContacts=0;
+    int healingContactChecks=0;
+    std::vector<int> observedEnemyDamage;
     int currentImpactAttack=1;
     int defeatNotifications=0;
     int defeatRewardMoney=0;
@@ -76,7 +80,7 @@ namespace ImGui
 BalanceLogger::BalanceLogger()=default;
 BalanceLogger& BalanceLogger::GetInstance() { static BalanceLogger logger; return logger; }
 void BalanceLogger::RecordEvent(const std::string&,const nlohmann::json&) {}
-void BalanceLogger::RecordEnemyDamage(const std::string&,int) {}
+void BalanceLogger::RecordEnemyDamage(const std::string&,int damage) { observedEnemyDamage.push_back(damage); }
 void BalanceLogger::RecordNonCollisionEnemyDamage(const std::string&,const std::string&,int) { std::abort(); }
 void BalanceLogger::RecordWallReflection(int,const std::string&,const std::string&,float,float,float,float,float,float,float,float) { std::abort(); }
 void BalanceLogger::RecordEnemyEnemyCollision(std::uintptr_t,const std::string&,
@@ -120,7 +124,7 @@ void GameBattleEvents::WallImpact(const Vector3&,float,const void*) { std::abort
 void GameBattleEvents::PlayerPiercedEnemy(EnemyBall*,const Vector3&,const Vector3&) { std::abort(); }
 void GameBattleEvents::PlayerChainImpact(const Vector3&,const EnemyBall*,int,float) { std::abort(); }
 void GameBattleEvents::AnchorStopped(EnemyBall*) { std::abort(); }
-bool GameBattleEvents::EventBallContact(bool) { return false; }
+bool GameBattleEvents::EventBallContact(bool) { ++healingContactChecks; return false; }
 void GameBattleEvents::DamageBallCollision(DamageBallCollisionType type)
 {
     shot.Contact(type==DamageBallCollisionType::PlayerEnemy);
@@ -168,6 +172,8 @@ namespace
         shot={};
         physicalContacts=0;
         liveEnemySynergyContacts=0;
+        healingContactChecks=0;
+        observedEnemyDamage.clear();
         currentImpactAttack=impactAttack;
         defeatNotifications=0;
         defeatRewardMoney=0;
@@ -282,6 +288,32 @@ namespace
         assert(!state.playerDriven && !state.defeatedImpactSpent);
     }
 
+    void CheckDefeatedContactDamageObservation(bool reverse, bool livingTarget, bool driven)
+    {
+        ResetFixture(4);
+        auto& gray=*AddEnemy(Vector3(-2,0,0));
+        auto& target=*AddEnemy(Vector3(2,0,0));
+        gray.TakeDamage(100);
+        if (!livingTarget) target.TakeDamage(100);
+        observedEnemyDamage.clear();
+        if (driven) Drive(gray,2.0f);
+        else gray.GetBall()->GetMutableVelocity()=Vector3(2,0,0);
+
+        if (reverse) CollisionOf(target).ResolveBallPair(CollisionOf(gray));
+        else CollisionOf(gray).ResolveBallPair(CollisionOf(target));
+
+        const int expectedDamage=livingTarget && driven ? 4 : 0;
+        assert(gray.GetHP()==0 && target.GetHP()==(livingTarget ? 20-expectedDamage : 0));
+        assert(observedEnemyDamage.size()==2);
+        assert(observedEnemyDamage[0]+observedEnemyDamage[1]==expectedDamage);
+        assert(std::count(observedEnemyDamage.begin(),observedEnemyDamage.end(),0)==(expectedDamage>0 ? 1 : 2));
+        assert(physicalContacts==1 && liveEnemySynergyContacts==0 && shot.enemyEnemyContacts==0);
+        // A known zero observation must not enable healing or any other live-contact effect.
+        assert(healingContactChecks==0);
+        CollisionOf(gray).ResolveBallPair(CollisionOf(target));
+        assert(physicalContacts==1 && observedEnemyDamage.size()==2 && healingContactChecks==0);
+    }
+
     void CheckOnceOnlyDefeatReward(bool pocketFirst)
     {
         ResetFixture();
@@ -388,6 +420,13 @@ int main()
     CheckGrayImpact(false,true,2.0f,1.9f,4,0);
     CheckGrayRelay(false);
     CheckGrayRelay(true);
+    for (const bool reverse : {false,true})
+    {
+        CheckDefeatedContactDamageObservation(reverse,false,false);
+        CheckDefeatedContactDamageObservation(reverse,false,true);
+        CheckDefeatedContactDamageObservation(reverse,true,false);
+        CheckDefeatedContactDamageObservation(reverse,true,true);
+    }
     CheckOnceOnlyDefeatReward(false);
     CheckOnceOnlyDefeatReward(true);
     for (const bool directDefeat : {false,true})
@@ -409,5 +448,5 @@ int main()
         CheckPhaseDefeatIntent(1,true,true,true,EnemyActionType::Wait,directDefeat);
     }
     world.Clear();
-    std::cout<<"PASS: gray impact ownership, physical contacts, relay, shot reset, live-only rewards and defeat snapshots\n";
+    std::cout<<"PASS: gray impact ownership, known-zero contact observations, physical contacts, relay, shot reset, live-only rewards and defeat snapshots\n";
 }

@@ -481,12 +481,20 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 						otherPlayer,
 						otherPlayer != nullptr &&
 						second.pierceUses > secondPierceUsesBefore);
+				const bool targetWasParticipating = myEnemy->CanParticipateInCombat();
 				myEnemy->TakeDamage(
 					adjustedDamage,
 					DamageKindFromSource(other, otherPlayer));
 				const int appliedDamage = (std::max)(
 					0,
 					myEnemyHpBefore - myEnemy->GetHP());
+				// TakeDamage skips defeated bodies. This contact still observed zero HP
+				// loss, so retain that observation without recording another collision.
+				if ((isPlayerEnemyCollision || isEnemyEnemyCollision) &&
+					!targetWasParticipating && appliedDamage == 0)
+				{
+					BalanceLogger::GetInstance().RecordEnemyDamage(myEnemy->GetEnemyId(), 0);
+				}
 				impactDamage += appliedDamage;
 				if (source.type != PierceAttackSource::Other ||
 					GameBattleView::IsCurrentShotBounceCategory())
@@ -562,12 +570,18 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 						myPlayer,
 						myPlayer != nullptr &&
 						first.pierceUses > firstPierceUsesBefore);
+				const bool targetWasParticipating = otherEnemy->CanParticipateInCombat();
 				otherEnemy->TakeDamage(
 					adjustedDamage,
 					DamageKindFromSource(m_BallComponent, myPlayer));
 				const int appliedDamage = (std::max)(
 					0,
 					otherEnemyHpBefore - otherEnemy->GetHP());
+				if ((isPlayerEnemyCollision || isEnemyEnemyCollision) &&
+					!targetWasParticipating && appliedDamage == 0)
+				{
+					BalanceLogger::GetInstance().RecordEnemyDamage(otherEnemy->GetEnemyId(), 0);
+				}
 				impactDamage += appliedDamage;
 				if (source.type != PierceAttackSource::Other ||
 					GameBattleView::IsCurrentShotBounceCategory())
