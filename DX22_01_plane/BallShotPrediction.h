@@ -86,6 +86,11 @@ namespace BallShotPrediction
         int ticks = 0/**< @brief 摩擦処理後にContinuousBallStepper::Step()を試した外側ループ回数（最大1200）。途中終了や不正状態の検出回も数え、進行済み秒数を表す値ではない。 */, substeps = 0/**< @brief 各Step()が返した接触時刻探索反復回数の累計。初期時刻の接触処理は含まない。60000以上の停止判定はtick終了後なので、厳密な最大値60000ではない。 */, damage = 0/**< @brief 予測内で敵へ適用したダメージの累計。通常・範囲・入球・ボス固定効果を含み、プレイヤーのHP減少は含まない。 */;
         int bossFixedDamage = 0/**< @brief Break球または護衛との衝突でボスへ適用した固定ダメージの累計。ボス入球分は別。 */, breakBallHits = 0/**< @brief Break球または護衛のボス衝突処理回数。名前によらず護衛の衝突も含む。 */;
         int bossPocketDamage = 0/**< @brief ボスの入球効果で適用したダメージの累計。 */, bossPocketCount = 0/**< @brief ボス入球効果が受理された回数。戻り位置を確保できない接触等は含まない。 */;
+        // 観測専用。従来のdamage（通常入球による残HP消滅も含む）や物理結果は変えない。
+        int playerEnemyHpDamage = 0;
+        int enemyEnemyHpDamage = 0;
+        int otherEnemyHpDamage = 0;
+        int normalPocketRemovedHp = 0;
         // 物理シミュレーションの終点はそのまま保持する。以下は、
         // 敵の攻撃や次のプレイヤーショットの前に起きるショット終了時の遷移を表す。
         bool bossEncounterCleared = false/**< @brief complete時に物理終点から求めるボス戦クリア見積り。後続フェーズと通常敵の条件も使う。 */;

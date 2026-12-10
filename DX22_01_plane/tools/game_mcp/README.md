@@ -9,11 +9,19 @@ MCPツールとして実行します。ゲームとMCPサーバーは
 停止中の通常戦闘では `evaluate_shots` で実ゲームと同じCCD/TOI予測の候補を取得できます。
 `get_game_state` の評価を含む応答にも `shot_choices` と推奨候補を公開します。
 `candidate_id` と `state_key` を `fire_planned_shot` に渡すと、その球を選択して発射します。
+この経路は予測との照合のため、照準・パワー誤差を加えない決定的な操作です。
+プレイヤーレベル別の操作誤差は従来の `fire_shot` 経路で適用します。
 候補の生成と評価は球・HP・デッキ・使用済み状態を書き換えません。古い盤面の候補は発射時に拒否します。
 
 候補の `metrics.potential_healing` はHP上限適用前の回復量、`effective_healing`
 （`healing` / `capped_healing`）は実際にHPへ加算された量、`lost_healing` は上限により失う量です。
-`damage` は全生存敵に与えるHPダメージ、`player_hp_after` はショット終了直後のHPで、
+通常MCPの `damage`（計測schema 3）は通常入球による残HP消滅を除くHPダメージです。
+`pocket_removed_hp` が通常入球で消える残HP、`total_hp_reduction` が両者を含むHP減少です。
+`direct_damage` / `player_enemy_damage`、`enemy_enemy_damage`、`other_enemy_damage` は予測中の効果元に基づく内訳です。
+実ログの内訳は直近接触の文脈を使うため、複雑な範囲攻撃の分類まで同一とは限りません。
+候補の評価合計は従来のHP減少寄与をダメージと入球分に分けて維持しています。
+`phase_cleared` は現在の敵の全滅、`encounter_cleared` は残りフェーズもない場合です。
+`player_hp_after` はショット終了直後のHPで、
 敵ターンの被害見積り `expected_enemy_turn_damage` は別項目です。
 治癒球は回復を主目的に、吸血球は回復とダメージを評価します。ポケットと物理の既存ルールは共通予測を使います。
 探索は球候補ごと最大128軌道で、将来の出現敵や次ショットは計算しません。
@@ -92,6 +100,37 @@ tools\game_mcp\start_game_mcp.cmd
 ```
 
 MCPエンドポイントは `http://127.0.0.1:8765/mcp` です。
+
+### イベントの比較と操作
+
+`get_game_state` の `run_event` は固定対象の個体ID・球データ、素材と生成先の
+`comparison`、HP・最大HP・Money・デッキ枚数の見込み、選択段階を公開します。
+評価を含めた取得では `run_event_decision` に候補の利得・費用・拒否理由と
+`next_action` を返します。読み取り専用の `evaluate_run_event` でも同じ判断を取得できます。
+これらは現在のデッキに対する見積りで、将来の勝率や未知の抽選結果ではありません。
+
+`choose_run_event(choice_index, target_index)` は現在の `choices` / `targets` を指定します。
+血の契約・鍛造炉のように `required_targets > 0` の場合は対象を1個ずつ選択し、
+最新の `selected_instance_ids` と `comparison.can_confirm` を確認した上で
+`target_index=-1` を送り一括確定します。`-2` は選択取消で、素材や資源は変更しません。
+同じ対象の再指定は選択解除です。必要数が揃う前の確定は拒否されます。
+応答の `event_action_status` と最新状態で選択変更・取消・効果適用を区別してください。
+
+効果適用後は `result.pending` を確認して `continue_run_event` を送ります。
+ロード後も保持する獲得通知は `run_event.result.ball_acquisition` を参照します。
+ランタイム全体の `last_ball_acquisition` は再起動で初期化されます。
+研磨結果を続ける場合だけ `repeat=true` を指定します。森の休息地の
+`result.starts_battle=true` はマップへ戻る前に通常戦闘へ進みます。
+全選択肢が無効なデバッグ指定では `evaluate_run_event` で理由を取得できますが、
+無効な効果を適用することはできません。
+
+### 戦闘報酬の順序
+
+任意の球購入と追加報酬1つは、どちらを先に選んでも受け取れます。
+`clear_reward_rule.bonus_chosen` / `new_ball_acquired` / `new_ball_available` を確認します。
+追加報酬を先に受け取っても球が購入可能なら `choose_reward` が残り、
+球を買わずに進む `continue_after_reward` も利用できます。購入後の
+`ball_acquisition` に携帯研磨台の対象・強化段階・消費HPを返します。
 
 ### ツール定義を変更したとき
 

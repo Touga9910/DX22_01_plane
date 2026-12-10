@@ -12,6 +12,7 @@
 #include <cstdint>
 #include <limits>
 #include <random>
+#include <utility>
 
 struct RunController::Impl
 {
@@ -46,6 +47,16 @@ RunController::RunController()
 /// ランの内部実装とそこで保持するリソースを破棄する。
 /// </summary>
 RunController::~RunController() = default;
+
+RunController::RunController(std::unique_ptr<Impl> previewState)
+    : m_Impl(std::move(previewState))
+{
+}
+
+std::unique_ptr<RunController> RunController::CloneForEventPreview() const
+{
+    return std::unique_ptr<RunController>(new RunController(std::make_unique<Impl>(*m_Impl)));
+}
 
 /// <summary>
 /// プレイヤーのラン状態への変更可能な参照を返す。

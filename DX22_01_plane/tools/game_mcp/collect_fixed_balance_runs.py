@@ -27,6 +27,7 @@ from build_decision import (
     build_decision_snapshot,
     build_progress_snapshot,
     evaluate_ball_choices,
+    evaluate_clear_reward,
     evaluate_relic_choices,
     evaluate_shop_ball_removal,
     evaluate_shop_actions,
@@ -34,6 +35,10 @@ from build_decision import (
 )
 from build_profiles import load_build_profiles, profile_settings_hash
 from route_decision import evaluate_rest_site_action, evaluate_route_options
+from run_event_policy import (
+    _known_terminal_event_money_is_unusable,
+    run_event_decision,
+)
 
 
 DEFAULT_BUILD_PROFILES_PATH = (
@@ -549,178 +554,6 @@ def catalog_candidate(
     return catalog[0] if catalog else None
 
 
-def _known_terminal_event_money_is_unusable(state: dict[str, Any]) -> bool:
-    """Prove the remaining map is free preparation followed by Result exit.
-
-    Do not infer spending opportunities through missing nodes, cycles, shops,
-    ordinary rewards, or an event whose future choices have not been exposed.
-    """
-    graph = _as_dict(state.get("run_map"))
-    raw_nodes = graph.get("nodes")
-    if not isinstance(raw_nodes, list) or not raw_nodes:
-        return False
-    nodes: dict[int, dict[str, Any]] = {}
-    for node in raw_nodes:
-        if not isinstance(node, dict) or type(node.get("node_id")) is not int:
-            return False
-        key, children = node["node_id"], node.get("next_node_ids")
-        if key in nodes or not isinstance(children, list) or any(type(child) is not int for child in children):
-            return False
-        nodes[key] = node
-    active = graph.get("active_node_id")
-    if type(active) is not int or active not in nodes or nodes[active].get("destination") != "event":
-        return False
-    # 壊れた分岐を空の終端経路とみなさず、公開されたグラフ全体を検証する。
-    # トポロジカル順の走査により、循環も拒否する。
-    incoming = dict.fromkeys(nodes, 0)
-    for node in nodes.values():
-        for child in node["next_node_ids"]:
-            if child not in nodes:
-                return False
-            incoming[child] += 1
-    ordered = [key for key, count in incoming.items() if count == 0]
-    for key in ordered:
-        for child in nodes[key]["next_node_ids"]:
-            incoming[child] -= 1
-            if incoming[child] == 0:
-                ordered.append(child)
-    if len(ordered) != len(nodes):
-        return False
-    frontier, seen = list(nodes[active]["next_node_ids"]), set()
-    final_boss = False
-    while frontier:
-        key = frontier.pop()
-        if key in seen:
-            continue
-        seen.add(key)
-        node = nodes[key]
-        destination, children = node.get("destination"), node["next_node_ids"]
-        if destination == "final_boss":
-            if children:
-                return False
-            final_boss = True
-        elif destination == "boss_preparation" and children:
-            frontier.extend(children)
-        else:
-            return False
-    return final_boss
-
-
-def run_event_decision(
-    state: dict[str, Any],
-    profiles: dict[str, dict[str, Any]],
-    build_id: str,
-) -> dict[str, Any] | None:
-    """Use structured effects and the existing build policy, preserving HP."""
-    event = _as_dict(state.get("run_event"))
-    if _as_dict(event.get("result")).get("pending"):
-        return None
-    player = _as_dict(state.get("player"))
-    hp = max(0, int(player.get("current_hp", 0)))
-    max_hp = max(1, int(player.get("max_hp", max(1, hp))))
-    money = max(0, int(player.get("money", 0)))
-    hp_reserve = max(8, (max_hp * 45 + 99) // 100)
-    deck = [ball for ball in state.get("deck_balls", []) if isinstance(ball, dict)]
-    deck_by_index = {int(ball.get("index", index)): ball for index, ball in enumerate(deck)}
-    catalog = {int(ball.get("index", -1)): ball for ball in state.get("catalog_balls", [])
-               if isinstance(ball, dict)}
-    counts = Counter(str(ball.get("definition_id", "")) for ball in deck)
-    upgrades = evaluate_upgrade_choices(state, profiles, build_id)["choices"]
-    before_progress = build_progress_snapshot(state, profiles, build_id)
-    terminal_money_unusable = _known_terminal_event_money_is_unusable(state)
-    candidates: list[dict[str, Any]] = []
-    leave: dict[str, Any] | None = None
-
-    for index, choice in enumerate(event.get("choices", [])):
-        if not isinstance(choice, dict) or not choice.get("enabled", False):
-            continue
-        effect = str(choice.get("effect_id", ""))
-        base = {"choice_index": int(choice.get("choice_index", index)),
-                "target_index": -1, "effect_id": effect}
-        if effect == "leave":
-            leave = {**base, "score": 0.0, "reason": "no_safe_beneficial_choice"}
-            continue
-        hp_cost = max(0, int(choice.get("hp_cost", 0)))
-        money_cost = max(0, int(choice.get("money_cost", 0)))
-        if money_cost > money or (hp_cost and hp - hp_cost < hp_reserve):
-            continue
-        payment = hp_cost * 1.5 + money_cost * 0.5
-        targets = {int(target.get("target_index", -1)) for target in choice.get("targets", [])
-                   if isinstance(target, dict)}
-        if effect in {"claim_treasure", "grant_relic", "max_hp"}:
-            candidates.append({**base, "score": 25.0, "reason": "free_permanent_benefit"})
-        elif effect == "remove" and event.get("event_id") == "crumbling_bridge" and targets:
-            candidates.append({**base, "target_index": min(targets), "score": 1.0,
-                               "reason": "complete_required_bridge_removal"})
-        elif effect == "forest_battle" and hp * 100 <= max_hp * 60:
-            candidates.append({**base, "score": float(choice.get("amount", 0)), "reason": "heal_before_battle"})
-        elif effect == "heal":
-            amount = min(max(0, int(choice.get("amount", 0))), max_hp - hp)
-            candidates.append({**base, "score": amount * (4 if hp * 100 <= max_hp * 60 else 2) - payment,
-                               "reason": "recover_hp"})
-        elif effect == "money":
-            value = 0 if terminal_money_unusable else int(choice.get("amount", 0))
-            candidates.append({**base, "score": value - payment,
-                               "reason": "safe_resource_trade"})
-        elif effect == "upgrade":
-            target = next((ball for ball in upgrades if int(ball.get("index", -1)) in targets), None)
-            if target:
-                candidates.append({**base, "target_index": int(target["index"]),
-                                   "score": 30.0 - payment, "reason": "build_priority_upgrade"})
-        elif effect == "remove":
-            # 最後の生成役・フィニッシャーと、投資済みの球を保護する処理を再利用する。
-            removal_state = {**state, "scene": "shop", "available_actions": ["remove_ball"],
-                             "relics": [], "player": {**player, "money": money + 15 - money_cost}}
-            removal = evaluate_shop_ball_removal(removal_state, profiles, build_id)
-            target = _as_dict(removal.get("recommended"))
-            target_index = next((idx for idx, ball in deck_by_index.items()
-                                 if ball.get("instance_id") == target.get("instance_id") and idx in targets), -1)
-            if target and target_index >= 0:
-                candidates.append({**base, "target_index": target_index,
-                                   "score": float(target.get("removal_score", 0)) - payment,
-                                   "reason": "compress_build_without_losing_roles"})
-        elif effect in {"acquire", "trade"}:
-            offered = catalog.get(int(choice.get("catalog_index", -1)))
-            if not offered:
-                continue
-            offered_state = {**state, "event_offers": [offered]}
-            offered_choice = _as_dict(evaluate_ball_choices(
-                offered_state, profiles, build_id, source="event_offers",
-            ).get("recommended"))
-            definition_id = str(offered.get("definition_id", ""))
-            missing = definition_id in before_progress.get("missing_key_parts", [])
-            if effect == "acquire":
-                if len(deck) < 8 and (missing or counts[definition_id] == 0):
-                    candidates.append({**base, "score": 35.0 + (25 if missing else 0) - payment,
-                                       "reason": "acquire_missing_build_part"})
-            else:
-                old_choices = evaluate_ball_choices(
-                    state, profiles, build_id, source="deck_balls",
-                )["choices"]
-                old_scores = {int(ball["index"]): float(ball["score"]) for ball in old_choices}
-                for target_index in sorted(targets):
-                    old = deck_by_index.get(target_index)
-                    if not old:
-                        continue
-                    trial_deck = [({**offered, "index": target_index, "instance_id": old.get("instance_id", 0)}
-                                   if ball is old else ball) for ball in deck]
-                    after = build_progress_snapshot({**state, "deck_balls": trial_deck}, profiles, build_id)
-                    if float(after["completion_rate"]) < float(before_progress["completion_rate"]):
-                        continue
-                    if old.get("definition_id") == "player_guard" and counts["player_guard"] == 1 and hp * 100 <= max_hp * 60:
-                        continue
-                    gain = float(offered_choice.get("score", 0)) - old_scores.get(target_index, 0)
-                    # +1/+2 の置き換えで失う投資を明示的に保護する。
-                    score = gain - 22 * int(old.get("upgrade_level", 0)) - payment
-                    candidates.append({**base, "target_index": target_index, "score": score,
-                                       "reason": "trade_improves_build_without_losing_completion"})
-    useful = [candidate for candidate in candidates if float(candidate["score"]) > 0]
-    selected = max(useful, key=lambda candidate: float(candidate["score"])) if useful else leave
-    if selected is not None and terminal_money_unusable:
-        return {**selected, "money_value_scope": "known_terminal_no_future_spending"}
-    return selected
-
-
 def midboss_relic_candidate(
     state: dict[str, Any],
     build_profiles: dict[str, dict[str, Any]],
@@ -793,6 +626,27 @@ async def play_current_run(
     event_decision_history: list[dict[str, Any]] = []
     shop_attempted_actions: set[str] = set()
     rejected_rewards: Counter[tuple[Any, ...]] = Counter()
+    planned_shot_rejections = 0
+    last_observed_state: dict[str, Any] = {}
+
+    def finish(payload: dict[str, Any]) -> dict[str, Any]:
+        # A failed/queued command may change the game after our last read.
+        # Preserve the observation and its origin instead of guessing an end deck.
+        return {
+            "profile": profile, "build_profile": build_profile_id,
+            "active_build_profile": last_active_build_id,
+            "build_profile_settings_hash": build_profile_hash,
+            "shots": shots_fired, "actions": actions_taken,
+            "transient_errors": transient_errors,
+            "initial_deck_state": initial_deck_state or [], "initial_money": initial_money,
+            "reward_selection_history": reward_selection_history,
+            "deck_compression_history": deck_compression_history,
+            "route_selection_history": route_selection_history,
+            "rest_decision_history": rest_decision_history,
+            "shop_action_history": shop_action_history,
+            "event_decision_history": event_decision_history,
+            **payload, **_last_observed_run_state(last_observed_state),
+        }
 
     for _ in range(maximum_steps):
         state = await get_state(session)
@@ -802,6 +656,7 @@ async def play_current_run(
             transient_errors += 1
             await asyncio.sleep(0.2)
             continue
+        last_observed_state = state
         if initial_deck_state is None:
             initial_deck_state = _normalized_deck(
                 state.get("deck_balls", [])
@@ -848,7 +703,7 @@ async def play_current_run(
         if scene == "result":
             run_progress = state.get("run_progress", {})
             boss_defeated = bool(run_progress.get("final_boss_defeated", False))
-            return {
+            return finish({
                 "completed": boss_defeated,
                 "reason": "final_boss_defeated" if boss_defeated else "run_ended_before_boss_defeat",
                 "profile": profile,
@@ -877,7 +732,7 @@ async def play_current_run(
                 "rest_decision_history": rest_decision_history,
                 "shop_action_history": shop_action_history,
                 "event_decision_history": event_decision_history,
-            }
+            })
 
         try:
             if "choose_destination" in actions:
@@ -909,7 +764,7 @@ async def play_current_run(
                 evaluation = state.get("boss_shot_choices") or await call(session, "evaluate_boss_shots")
                 choice = evaluation.get("recommended")
                 if not choice:
-                    return {"completed": False, "reason": "boss_planning_unavailable", "shots": shots_fired}
+                    return finish({"completed": False, "reason": "boss_planning_unavailable", "shots": shots_fired})
                 result = await call(session, "fire_boss_shot", {
                     "candidate_id": choice["candidate_id"], "state_key": evaluation["state_key"],
                 })
@@ -919,6 +774,32 @@ async def play_current_run(
                 else:
                     transient_errors += 1
                 await asyncio.sleep(0.15)
+                continue
+
+            next_action = _as_dict(state.get("recommended_action"))
+            if (scene == "battle" and "fire_planned_shot" in actions
+                    and next_action.get("action") == "fire_planned_shot"):
+                candidate_id, state_key = next_action.get("candidate_id"), next_action.get("state_key")
+                if not isinstance(candidate_id, str) or not candidate_id or not isinstance(state_key, str) or not state_key:
+                    return finish({"completed": False, "reason": "invalid_shared_shot_recommendation", "shots": shots_fired})
+                # The shared plan includes its ball choice. Do not reselect or
+                # translate its aim through the older geometric fire_shot API.
+                shot = await call(session, "fire_planned_shot", {
+                    "candidate_id": candidate_id, "state_key": state_key,
+                })
+                if shot.get("ok"):
+                    shots_fired += 1
+                    actions_taken += 1
+                    planned_shot_rejections = 0
+                else:
+                    transient_errors += 1
+                    planned_shot_rejections += 1
+                    if planned_shot_rejections >= 3:
+                        return finish({"completed": False, "reason": "repeated_shared_shot_rejection",
+                                "shots": shots_fired, "details": shot})
+                    # Retry only after the next loop reads a fresh state and
+                    # recomputes a current candidate, including stale-plan errors.
+                    await asyncio.sleep(0.15)
                 continue
 
             if (
@@ -939,9 +820,9 @@ async def play_current_run(
                            before_candidates=state.get("shot_tactics", {}).get("recommendations", []),
                            next_action=next_action)
                 if next_action["action"] == "none":
-                    return {"completed": False, "reason": "no_reachable_shot",
+                    return finish({"completed": False, "reason": "no_reachable_shot",
                             "shots": shots_fired, "scene": scene,
-                            "selected_ball": selected.get("definition_id") if selected else None}
+                            "selected_ball": selected.get("definition_id") if selected else None})
                 if next_action["action"] == "select_ball":
                     selection = await call(session, "select_ball", {
                         "offer_index": int(next_action["ball_index"]),
@@ -982,8 +863,8 @@ async def play_current_run(
                     shot_debug("autoplay_retry", reason=shot.get("reason"),
                                requested=arguments, fallback=shot.get("next_action"))
                     if shot.get("reason") == "no_reachable_shot":
-                        return {"completed": False, "reason": "no_reachable_shot",
-                                "shots": shots_fired, "scene": scene}
+                        return finish({"completed": False, "reason": "no_reachable_shot",
+                                "shots": shots_fired, "scene": scene})
                     await asyncio.sleep(0.15)
                 continue
 
@@ -1014,10 +895,25 @@ async def play_current_run(
 
             if "choose_reward" in actions:
                 reward_decision = decision.get("clear_reward", {})
+                reward_rule = _as_dict(state.get("clear_reward_rule"))
+                if any(key in reward_rule for key in ("bonus_chosen", "new_ball_acquired", "new_ball_available")):
+                    # A cached recommendation may precede the first reward.
+                    # Re-evaluate the still-available part without claiming it twice.
+                    reward_decision = evaluate_clear_reward(state, build_profiles, active_build_id)
                 if not isinstance(reward_decision, dict):
                     reward_decision = {}
                 reward_choice = reward_decision.get("recommended")
                 if not isinstance(reward_choice, dict):
+                    if reward_rule.get("bonus_chosen"):
+                        if "continue_after_reward" not in actions:
+                            return finish({"completed": False, "reason": "no_remaining_reward_action"})
+                        reward_result = await call(session, "continue_after_reward")
+                        if reward_result.get("ok"):
+                            actions_taken += 1
+                        else:
+                            transient_errors += 1
+                            await asyncio.sleep(0.15)
+                        continue
                     reward_choice = {
                         "reward": "extra_money",
                         "catalog_index": -1,
@@ -1081,11 +977,17 @@ async def play_current_run(
                     "choose_reward",
                     reward_arguments,
                 )
+                history_entry["command_response"] = dict(reward_result)
+                history_entry["ball_acquisition"] = dict(_as_dict(reward_result.get("ball_acquisition")))
                 if reward_result.get("ok", False):
                     actions_taken += 1
                     state_after_reward = await get_state(session)
                     if state_observer is not None:
                         state_observer(state_after_reward)
+                    if state_after_reward:
+                        last_observed_state = state_after_reward
+                    history_entry["hp_after"] = _as_dict(state_after_reward.get("player")).get("current_hp")
+                    history_entry["money_after"] = _as_dict(state_after_reward.get("player")).get("money")
                     history_entry["build_completion_after"] = (
                         build_progress_snapshot(
                             state_after_reward,
@@ -1111,8 +1013,8 @@ async def play_current_run(
                     )
                     rejected_rewards[failure_key] += 1
                     if rejected_rewards[failure_key] >= 3:
-                        return {"completed": False, "reason": "repeated_reward_rejection",
-                                "shots": shots_fired, "details": history_entry}
+                        return finish({"completed": False, "reason": "repeated_reward_rejection",
+                                "shots": shots_fired, "details": history_entry})
                 reward_selection_history.append(history_entry)
                 continue
 
@@ -1139,14 +1041,27 @@ async def play_current_run(
                     entry = {"progress": state.get("player", {}).get("progress"),
                              "event_id": _as_dict(state.get("run_event")).get("event_id"),
                              "hp_before": state.get("player", {}).get("current_hp"),
+                             "max_hp_before": state.get("player", {}).get("max_hp"),
                              "money_before": state.get("player", {}).get("money"),
-                             **event_choice, "accepted": bool(result.get("ok"))}
+                             "sequence_before": state.get("sequence"),
+                             **event_choice, "accepted": bool(result.get("ok")),
+                             "command_response": dict(result),
+                             "event_action_status": result.get("event_action_status", "unknown"),
+                             "result_pending": result.get("result_pending"),
+                             "selected_instance_ids_after": result.get("selected_instance_ids"),
+                             "event_result": result.get("event_result"),
+                             "effect_applied": (result.get("event_action_status") in {"effect_applied", "target_rerolled"}
+                                                if result.get("event_action_status") else None)}
                     event_decision_history.append(entry)
                     print(json.dumps({"event": "run_event_decision", "build": active_build_id,
                                       **entry}, ensure_ascii=False), flush=True)
                 elif "continue_to_battle" in actions:
                     # 効果のメタデータを持たない古いローカルサーバーとの互換処理。
                     result = await call(session, "continue_to_battle")
+                elif "evaluate_run_event" in actions and _as_dict(state.get("run_event")).get("choices"):
+                    return finish({"completed": False, "reason": "no_safe_event_action",
+                            "event_id": _as_dict(state.get("run_event")).get("event_id"),
+                            "shots": shots_fired, "event_decision_history": event_decision_history})
                 else:
                     await asyncio.sleep(0.05)
                     continue
@@ -1293,7 +1208,9 @@ async def play_current_run(
             await asyncio.sleep(0.3)
 
     state = await get_state(session)
-    return {
+    if state:
+        last_observed_state = state
+    return finish({
         "completed": False,
         "reason": "maximum_steps",
         "profile": profile,
@@ -1316,7 +1233,7 @@ async def play_current_run(
         "rest_decision_history": rest_decision_history,
         "shop_action_history": shop_action_history,
         "event_decision_history": event_decision_history,
-    }
+    })
 
 
 def _as_dict(value: Any) -> dict[str, Any]:
@@ -1560,12 +1477,26 @@ def _event_progress(event: Any) -> int | None:
 
 
 def _final_deck(run: dict[str, Any]) -> list[dict[str, Any]]:
+    return _fallback_deck_observation(run)[0]
+
+
+def _fallback_deck_observation(run: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    """Return the last real deck snapshot; never replay undated old events."""
     deck = _as_list(_as_dict(run.get("initial_player")).get("deck"))
+    observation = {"source": "initial_player_snapshot" if deck else "unavailable",
+                   "is_terminal_snapshot": False, "available": bool(deck),
+                   "limitation": "later_events_and_rewards_are_not_replayed"}
     for stage in _as_list(run.get("stages")):
         candidate = _as_list(_as_dict(_as_dict(stage).get("stage_context")).get("deck"))
         if candidate:
             deck = candidate
-    return [_as_dict(ball) for ball in deck]
+            observation = {"source": "last_stage_start_snapshot", "available": True,
+                "is_terminal_snapshot": False, "stage_index": _as_dict(stage).get("stage_index"),
+                "elapsed_from_run_start_ms": _as_dict(stage).get("elapsed_from_run_start_ms"),
+                "limitation": "later_events_and_rewards_are_not_replayed"}
+    observation["instance_ids_observed"] = bool(deck) and all(
+        type(_as_dict(ball).get("instance_id")) is int for ball in deck)
+    return [_as_dict(ball) for ball in deck], observation
 
 
 def _normalized_deck(deck: list[Any]) -> list[dict[str, Any]]:
@@ -1587,6 +1518,89 @@ def _normalized_deck(deck: list[Any]) -> list[dict[str, Any]]:
             }
         )
     return normalized
+
+
+def _last_observed_run_state(state: dict[str, Any]) -> dict[str, Any]:
+    """Describe what the client actually read, including early failure exits."""
+    player = _as_dict(state.get("player"))
+    deck = _as_list(state.get("deck_balls"))
+    terminal = state.get("scene") == "result"
+    observation = {"source": "mcp_state", "available": bool(deck),
+        "scope": "terminal_result_state" if terminal else "last_observed_state",
+        "is_terminal_snapshot": terminal, "scene": state.get("scene"),
+        "sequence": state.get("sequence"), "published_at_unix_ms": state.get("published_at_unix_ms"),
+        "instance_ids_observed": bool(deck) and all(type(_as_dict(ball).get("instance_id")) is int for ball in deck),
+        "limitation": "commands_may_complete_after_observation" if not terminal else ""}
+    return {"final_deck_state": _normalized_deck(deck), "final_deck_observation": observation,
+        "player": dict(player), "hp": player.get("current_hp"), "max_hp": player.get("max_hp"),
+        "money": player.get("money"), "progress": player.get("progress"),
+        "scene": state.get("scene"), "run_progress": dict(_as_dict(state.get("run_progress"))),
+        "last_observed_player": {key: player.get(key) for key in ("current_hp", "max_hp", "money", "progress")},
+        "last_observed_scene": state.get("scene"), "last_observed_sequence": state.get("sequence")}
+
+
+def _event_effect_metrics(events: list[Any]) -> dict[str, Any]:
+    """Count applied native effects, separately from acquisitions and AI plans."""
+    effects: Counter[str] = Counter()
+    duplicated, conversions, event_upgrades, grindstone = [], [], [], []
+    generated: Counter[str] = Counter()
+    for raw_event in events:
+        event = _as_dict(raw_event)
+        kind = event.get("event_type")
+        details = _event_details(event)
+        observed = {"stage_index": event.get("stage_index"),
+                    "elapsed_from_run_start_ms": event.get("elapsed_from_run_start_ms")}
+        if kind == "run_event_choice":
+            effect = str(details.get("effect", ""))
+            if not effect:
+                continue
+            effects[effect] += 1
+            common = {**observed, "event_id": details.get("event"),
+                      "target_instance_id": details.get("target_instance_id")}
+            if effect == "duplicate":
+                # Older native duplication events identify the original only.
+                # Do not invent a result ID or its type from a later deck.
+                duplicated.append({**common, "definition_id": details.get("acquired_ball_id") or None,
+                                   "result_instance_id": details.get("result_instance_id"),
+                                   "identity_complete": bool(details.get("acquired_ball_id") and details.get("result_instance_id"))})
+            elif effect in {"blood_pact", "forge"}:
+                transformations = _as_list(details.get("transformed_instances"))
+                outputs: dict[int, dict[str, Any]] = {}
+                for item in transformations:
+                    item = _as_dict(item)
+                    instance = item.get("result_instance_id")
+                    if type(instance) is int and instance > 0 and item.get("definition_id"):
+                        outputs.setdefault(instance, {"instance_id": instance,
+                            "definition_id": item["definition_id"], "upgrade_level": item.get("upgrade_level")})
+                for output in outputs.values():
+                    generated[str(output["definition_id"])] += 1
+                conversions.append({**common, "effect_id": effect, "transformed_instances": transformations,
+                    "observed_outputs": list(outputs.values()), "observed_output_count": len(outputs),
+                    "output_identity_complete": bool(transformations) and all(
+                        type(_as_dict(item).get("result_instance_id")) is int
+                        and _as_dict(item)["result_instance_id"] > 0
+                        and bool(_as_dict(item).get("definition_id")) for item in transformations),
+                    "hp_before": details.get("hp_before"), "hp_after": details.get("hp_after"),
+                    "max_hp_before": details.get("max_hp_before"), "max_hp_after": details.get("max_hp_after")})
+            elif effect == "upgrade":
+                event_upgrades.append(common)
+        elif kind == "portable_grindstone":
+            acquisition = _as_dict(details.get("ball_acquisition")) or _as_dict(details.get("acquisition"))
+            cost = _int_or_zero(details.get("hp_cost", acquisition.get("hp_cost")))
+            if cost <= 0 or acquisition.get("auto_upgrade_triggered") is False:
+                continue
+            grindstone.append({**observed, "source": details.get("source"), "hp_cost": cost,
+                "instance_id": acquisition.get("instance_id"), "definition_id": acquisition.get("ball_id"),
+                "upgrade_level_before": acquisition.get("upgrade_level_before"),
+                "upgrade_level_after": acquisition.get("upgrade_level_after")})
+    return {"source": "native_balance_events", "effect_counts": dict(sorted(effects.items())),
+        "duplication_count": len(duplicated), "duplications": duplicated,
+        "conversion_count": len(conversions), "conversions": conversions,
+        "observed_generated_balls": dict(sorted(generated.items())),
+        "event_upgrade_count": len(event_upgrades), "event_upgrades": event_upgrades,
+        "portable_grindstone": {"trigger_count": len(grindstone),
+            "hp_cost_total": sum(item["hp_cost"] for item in grindstone), "triggers": grindstone},
+        "scope": "native_effects_only_no_deck_replay_or_ai_decision_counting"}
 
 
 def _deck_by_definition(deck: list[dict[str, Any]]) -> dict[str, Any]:
@@ -1789,7 +1803,12 @@ def extract_run_record(
         )
     final_source = _as_list(summary.get("final_deck_state"))
     if not final_source:
-        final_source = _final_deck(run)
+        final_source, final_observation = _fallback_deck_observation(run)
+    else:
+        final_observation = _as_dict(summary.get("final_deck_observation")) or {
+            "source": "summary_final_deck_state", "available": True,
+            "scope": "legacy_summary_observation", "is_terminal_snapshot": None,
+            "limitation": "observation_time_not_recorded"}
     initial_deck = _normalized_deck(initial_source)
     final_deck = _normalized_deck(final_source)
     initial_ids = {str(ball.get("definition_id", "")) for ball in initial_deck}
@@ -1910,7 +1929,9 @@ def extract_run_record(
         "initial_deck": initial_deck,
         "initial_deck_by_definition": _deck_by_definition(initial_deck),
         "final_deck": final_deck,
+        "final_deck_observation": final_observation,
         "final_deck_by_definition": _deck_by_definition(final_deck),
+        "event_effects": _event_effect_metrics(events),
         "acquired_balls": dict(sorted(acquired.items())),
         "target_build_ball_acquisition_count": target_acquisition_count,
         "target_build_ball_acquired": {

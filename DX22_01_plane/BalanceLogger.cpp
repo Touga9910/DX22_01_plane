@@ -25,6 +25,14 @@ BalanceLogger::BalanceLogger()
 }
 
 /// <summary>
+/// チェックポイントで確定済みの記録を保存し、計測のライフサイクルは維持する。
+/// </summary>
+void BalanceLogger::Flush()
+{
+	Save();
+}
+
+/// <summary>
 /// 既存のランを必要に応じて閉じ、新しいランの識別子と初期状態を用意して計測を開始する。
 /// </summary>
 void BalanceLogger::BeginRun(

@@ -16,6 +16,7 @@
 #include "Pocket.h"
 #include "TableFrame.h"
 #include "ShotRecoveryEvaluation.h"
+#include "OrdinaryShotDamageMetrics.h"
 #include <chrono>
 #include <cmath>
 #include <set>
@@ -147,14 +148,18 @@ namespace
                 const int incoming = prediction.expectedEnemyTurnDamage;
                 const float urgency = player.GetHP() <= 10 ? 3.0f : 1.0f;
                 const bool cleared = kills == static_cast<int>(initialHp.size());
-                json metrics = {{"damage",damage},{"direct_damage",damage},{"event_ball_healing",prediction.eventBallHealing},
+                json metrics = OrdinaryShotDamageMetrics::Write(prediction, damage, cleared);
+                metrics.update({{"event_ball_healing",prediction.eventBallHealing},
                     {"healing",prediction.eventBallHealing},{"effective_healing",prediction.eventBallHealing},
                     {"capped_healing",prediction.eventBallHealing},{"potential_healing",prediction.eventBallHealingPotential},
                     {"lost_healing",prediction.eventBallHealingLost},{"net_healing",netHealing},{"player_hp_before",player.GetHP()},
                     {"player_hp_after",endPlayer->hp},{"player_hp_loss",hpLoss},{"expected_enemy_turn_damage",incoming},
-                    {"enemy_kills",kills},{"encounter_cleared",cleared},{"enemy_chain_contacts",prediction.shot.enemyEnemyContacts},
-                    {"player_enemy_contacts",prediction.shot.playerEnemyContacts},{"wall_contacts",prediction.shot.wallContacts}};
-                json breakdown = {{"damage",damage*ShotRecoveryEvaluation::DamageWeight(offer->definitionId)},
+                    {"enemy_kills",kills},{"enemy_chain_contacts",prediction.shot.enemyEnemyContacts},
+                    {"player_enemy_contacts",prediction.shot.playerEnemyContacts},{"wall_contacts",prediction.shot.wallContacts}});
+                const int hpDamage = metrics["damage"].get<int>();
+                // 既存の順位と合計点を保ち、従来のHP減少価値をダメージと入球へ内訳化する。
+                json breakdown = {{"damage",hpDamage*ShotRecoveryEvaluation::DamageWeight(offer->definitionId)},
+                    {"pocket_removal",(damage-hpDamage)*ShotRecoveryEvaluation::DamageWeight(offer->definitionId)},
                     {"recovery",prediction.eventBallHealing*ShotRecoveryEvaluation::RecoveryWeight(offer->definitionId,player.GetHP())},
                     {"kills",kills*2.0f},{"clear",cleared ? 20.0f : 0.0f},
                     {"safety",-(hpLoss*4.0f+incoming)*urgency},
@@ -179,7 +184,7 @@ namespace
             {"recommended",choices.empty()?json(nullptr):choices[0]},{"choices",choices},{"offer_choices",offerChoices},
             {"evaluated",evaluated},{"incomplete_rejected",incomplete},{"maximum_candidates_per_offer",MaximumCandidatesPerOffer},
             {"milliseconds",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count()},
-            {"limitations","One shot uses shared CCD/TOI. Enemy-turn damage is an estimate; future spawns are excluded. No aim jitter."}};
+            {"limitations","One shot uses shared CCD/TOI. Enemy-turn damage is an estimate. phase_cleared and the clear score cover current enemies; encounter_cleared additionally requires no pending phases. Future phase HP/layouts and spawns are not simulated. No aim jitter."}};
     }
 }
 
@@ -396,11 +401,12 @@ bool BossShotPlanner::Fire(Game& game, const std::string& candidateId, const std
         if (choice["candidate_id"] != candidateId) continue;
         const auto& d = choice["velocity"];
         const Vector3 velocity(d["x"].get<float>(),0,d["z"].get<float>());
-        const json telemetry = {
+        json telemetry = {
             {"boss_evaluation", choice},
             {"model", evaluation["model"]},
             {"state_key", stateKey},
         };
+        OrdinaryShotDamageMetrics::AppendDecisionTelemetry(telemetry, choice);
         if (!game.TryFireAutomatedShot(
             velocity,
             choice["offer_index"].get<int>(),

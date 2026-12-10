@@ -5,6 +5,7 @@
 #include "GameTypes.h"
 #include "RestSiteScene.h"
 #include "RunEventView.h"
+#include "RunEventMcpJson.h"
 #include "BallAcquisitionResultJson.h"
 #include "StageSelectScene.h"
 
@@ -230,12 +231,22 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 		{
 			return CommandResult(false, "The choice or target index is invalid.");
 		}
+		const auto before = game.CaptureRunEvent();
 		if (!game.ChooseRunEvent(choice.get<int>(), target.get<int>()))
 		{
 			return CommandResult(false, "The event choice or target is unavailable.");
 		}
-		auto response = CommandResult(true, "Applied the event choice.");
-		response["ball_acquisition"] = WriteBallAcquisitionResult(game.CaptureRunEvent().result.acquisition);
+		const auto after = game.CaptureRunEvent();
+		const std::string status = RunEventMcpJson::ActionStatus(before, after, choice.get<int>(), target.get<int>());
+		auto response = CommandResult(true, "Event operation: " + status + ".");
+		response["event_action_status"] = status;
+		response["event_phase"] = RunEventMcpJson::Phase(after);
+		response["selection"] = RunEventMcpJson::Selection(after);
+		response["selection_choice"] = after.selectionChoice;
+		response["selected_instance_ids"] = after.selectedInstances;
+		response["result_pending"] = after.result.pending;
+		response["event_result"] = RunEventMcpJson::Result(after.result);
+		response["ball_acquisition"] = WriteBallAcquisitionResult(after.result.acquisition);
 		return response;
 	}
 

@@ -1369,6 +1369,10 @@ def evaluate_clear_reward(
 ) -> dict[str, Any]:
     player = _as_dict(state.get("player"))
     money = max(0, int(player.get("money", 0)))
+    reward_rule = _as_dict(state.get("clear_reward_rule"))
+    bonus_chosen = bool(reward_rule.get("bonus_chosen", False))
+    new_ball_available = (not bool(reward_rule.get("new_ball_acquired", False))
+                          and reward_rule.get("new_ball_available", True) is not False)
     budget_profile_id = preferred_profile_id if preferred_profile_id in profiles else (
         str(evaluate_build_hypotheses(state, profiles)[0]["id"]) if profiles else preferred_profile_id)
     future_role_budget = _future_role_budget(state, profiles, budget_profile_id)
@@ -1384,6 +1388,7 @@ def evaluate_clear_reward(
     reward_offer_state[new_ball_source] = [
         ball for ball in _as_list(state.get(new_ball_source))
         if isinstance(ball, dict)
+        and new_ball_available
         and ball.get("affordable", True) is not False
         and money >= max(0, int(ball.get("price", 0)))
         and (
@@ -1402,7 +1407,7 @@ def evaluate_clear_reward(
     )
     _apply_acquisition_preparation(reward_offer_state, profiles, budget_profile_id, catalog, new_ball_source)
     affordable_upgrade_balls: list[dict[str, Any]] = []
-    for ball in _as_list(state.get("deck_balls")):
+    for ball in ([] if bonus_chosen else _as_list(state.get("deck_balls"))):
         if not isinstance(ball, dict) or not bool(ball.get("can_upgrade", False)):
             continue
         level = int(ball.get("upgrade_level", 0))
@@ -1445,6 +1450,12 @@ def evaluate_clear_reward(
     options: list[dict[str, Any]] = []
     if catalog["recommended"] is not None:
         selected_ball = catalog["recommended"]
+        selected_offer = next((ball for ball in reward_offer_state[new_ball_source]
+            if ball.get("index") == selected_ball.get("index")), {})
+        selected_price = max(0, int(selected_offer.get("price", reward_rule.get("new_ball_price", 0))))
+        # After a bonus, compare buying against keeping the Money; the claimed
+        # bonus is no longer an alternative that can be selected again.
+        remaining_purchase_cost = selected_price * .6 if bonus_chosen else 0.
         selected_definition = str(selected_ball.get("definition_id", ""))
         is_missing_core = _fills_missing_core_role(selected_definition, progress)
         is_missing_support = (_fills_missing_setup_role(selected_definition, progress)
@@ -1473,9 +1484,11 @@ def evaluate_clear_reward(
                 "score": round(
                     float(selected_ball["score"])
                     - deck_pressure
-                    + new_ball_priority,
+                    + new_ball_priority
+                    - remaining_purchase_cost,
                     3,
                 ),
+                "price": selected_price,
                 "offer_index": int(
                     selected_ball.get("offer_index", -1)
                 ),
@@ -1493,6 +1506,7 @@ def evaluate_clear_reward(
                     "ball_score": round(float(selected_ball["score"]), 3),
                     "deck_pressure": round(-deck_pressure, 3),
                     "reward_priority": round(new_ball_priority, 3),
+                    "remaining_purchase_cost": round(-remaining_purchase_cost, 3),
                 },
             }
         )
@@ -1540,23 +1554,29 @@ def evaluate_clear_reward(
         money_value += 12.0
     money_priority = _reward_priority_bonus(active_profile, "extra_money")
     money_value += money_priority
-    options.append(
-        {
-            "reward": "extra_money",
-            "score": round(money_value, 3),
-            "catalog_index": -1,
-            "instance_id": 0,
-            "chosen_build_id": str(active_build),
-            "reason": "flexible_future_value",
-            "breakdown": {
-                "base_and_economy": round(money_value - money_priority, 3),
-                "reward_priority": round(money_priority, 3),
-            },
-        }
-    )
+    if not bonus_chosen:
+        options.append(
+            {
+                "reward": "extra_money",
+                "score": round(money_value, 3),
+                "catalog_index": -1,
+                "instance_id": 0,
+                "chosen_build_id": str(active_build),
+                "reason": "flexible_future_value",
+                "breakdown": {
+                    "base_and_economy": round(money_value - money_priority, 3),
+                    "reward_priority": round(money_priority, 3),
+                },
+            }
+        )
     options.sort(key=lambda value: float(value["score"]), reverse=True)
+    recommended = options[0] if options and (not bonus_chosen or float(options[0]["score"]) > 0) else None
     return {
-        "recommended": options[0],
+        "recommended": recommended,
+        "bonus_chosen": bonus_chosen,
+        "new_ball_available": new_ball_available,
+        "next_action": "choose_reward" if recommended else "continue_after_reward" if bonus_chosen else None,
+        "skip_reason": "no_valuable_remaining_new_ball" if bonus_chosen and recommended is None else "",
         "options": options,
         "preferred_build_id": str(active_build),
         "construction_phase": progress["phase"],

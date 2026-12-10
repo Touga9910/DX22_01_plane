@@ -65,6 +65,8 @@ void Disable(Option& option, const std::string& reason)
 {
 	option.choice.enabled = false;
 	option.choice.detail += "\n" + reason;
+	if (!option.choice.disabledReason.empty()) option.choice.disabledReason += "\n";
+	option.choice.disabledReason += reason;
 }
 
 Option MakeOption(const PlayerRunStatus& status, Effect effect,
@@ -89,6 +91,12 @@ Option MakeOption(const PlayerRunStatus& status, Effect effect,
 	if (hpCost > 0 && status.currentHp <= hpCost) Disable(option, Utf8(u8"HP不足"));
 	if (moneyCost > status.money) Disable(option, Utf8(u8"所持Money不足"));
 	return option;
+}
+
+void ApplyCosts(RunController& run, const Option& option)
+{
+	run.Status().currentHp -= option.hpCost;
+	if (option.moneyCost > 0) run.SpendMoney(option.moneyCost);
 }
 
 void AddDeckTargets(Option& option, const PlayerDeck& deck)
@@ -133,6 +141,7 @@ void AddCatalogOptions(Offer& offer, const PlayerRunStatus& status,
 	{
 		auto option = MakeOption(status, effect, Utf8(u8"球を選ぶ"), Utf8(u8"候補なし"), 0, trade ? 5 : 12);
 		option.choice.enabled = false;
+		option.choice.disabledReason = Utf8(u8"候補なし");
 		offer.options.push_back(std::move(option));
 		return;
 	}
@@ -249,6 +258,8 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 		offer.options.push_back(MakeOption(status, Effect::Money, Utf8(u8"振り子を押さえる"), "Money +12", 6, 0, 12));
 		offer.options.push_back(MakeOption(status, Effect::Gamble, Utf8(u8"金庫を開ける"),
 			std::to_string(GambleWinPercent) + Utf8(u8"%でMoney +") + std::to_string(GambleReward) + Utf8(u8"、外れると0"), 0, 5));
+		offer.options.back().choice.gambleSuccessPercent = GambleWinPercent;
+		offer.options.back().choice.gambleSuccessMoney = GambleReward;
 	}
 	else if (eventId == "twin_altar")
 	{
@@ -518,6 +529,101 @@ std::vector<RunEventTarget> CaptureDeck(const PlayerDeck& deck)
 	return result;
 }
 
+RunEventPreview Preview(const RunMap& map, const RunMapNode& node,
+	const RunController& run, int polishActions, std::string_view eventId,
+	int choiceIndex, std::span<const std::uint64_t> selected)
+{
+	RunEventPreview preview;
+	const auto& status = run.Status();
+	preview.hpBefore = preview.hpAfter = status.currentHp;
+	preview.maxHpBefore = preview.maxHpAfter = status.maxHp;
+	preview.moneyBefore = status.money;
+	preview.moneyAfter = preview.moneyAfterMin = preview.moneyAfterMax = status.money;
+	preview.deckCountBefore = preview.deckCountAfter = run.Deck().GetRewardTargetCount();
+	const auto offer = Build(map, node, status, run.Deck(), polishActions, eventId,
+		run.HasRelic(RelicType::PortableGrindstone));
+	if (choiceIndex < 0 || choiceIndex >= static_cast<int>(offer.options.size())) return preview;
+	const auto& option = offer.options[choiceIndex];
+	if (!option.choice.enabled) return preview;
+
+	auto simulated = run.CloneForEventPreview();
+	// 未来の抽選結果・橋の次の対象は評価のために覗かない。公開済みの費用と
+	// 金庫の成功報酬だけから、実際と同じ支払い/加算処理で範囲を計算する。
+	if (option.effect == Effect::Gamble || option.effect == Effect::Reroll)
+	{
+		ApplyCosts(*simulated, option);
+		preview.hpAfter = simulated->Status().currentHp;
+		preview.moneyAfter = preview.moneyAfterMin = preview.moneyAfterMax = simulated->Status().money;
+		if (option.effect == Effect::Gamble)
+		{
+			auto success = simulated->CloneForEventPreview();
+			success->AddMoney(option.choice.gambleSuccessMoney);
+			preview.moneyAfter.reset();
+			preview.moneyAfterMin = (std::min)(simulated->Status().money, success->Status().money);
+			preview.moneyAfterMax = (std::max)(simulated->Status().money, success->Status().money);
+			preview.uncertain = true;
+		}
+		preview.available = true;
+		return preview;
+	}
+
+	std::vector<std::uint64_t> materials(selected.begin(), selected.end());
+	const auto& targets = option.choice.targets;
+	int targetIndex = targets.empty() ? -1 : targets.front().index;
+	if (option.choice.requiredTargets > 0)
+	{
+		if (materials.size() > static_cast<std::size_t>(option.choice.requiredTargets)) return preview;
+		for (std::size_t index = 0; index < materials.size(); ++index)
+			if (std::count(materials.begin(), materials.end(), materials[index]) != 1 ||
+				std::none_of(targets.begin(), targets.end(), [&](const auto& target) { return target.instanceId == materials[index]; }))
+				return preview;
+		// 素材の種類/個数は同じ効果を持つため、未選択でも資源見込みは比較できる。
+		// 実際の確定可否と、選択した素材の一覧は別途返す。
+		for (const auto& target : targets)
+			if (materials.size() < static_cast<std::size_t>(option.choice.requiredTargets) &&
+				std::find(materials.begin(), materials.end(), target.instanceId) == materials.end())
+				materials.push_back(target.instanceId);
+		targetIndex = -1;
+	}
+	RunEventResult result;
+	Application application;
+	int actions = polishActions;
+	if (!Apply(map, node, eventId, *simulated, actions, result, choiceIndex, targetIndex, application, materials))
+		return preview;
+	preview.available = true;
+	preview.hpAfter = result.hpAfter;
+	preview.maxHpAfter = result.maxHpAfter;
+	preview.moneyAfter = preview.moneyAfterMin = preview.moneyAfterMax = result.moneyAfter;
+	preview.deckCountAfter = simulated->Deck().GetRewardTargetCount();
+	preview.acquisition = result.acquisition;
+	preview.acquisition.instanceId = 0; // まだ実在しない獲得個体IDを公開しない。
+	const auto original = CaptureDeck(run.Deck());
+	for (int index = 0; index < simulated->Deck().GetRewardTargetCount(); ++index)
+	{
+		const auto& ball = *simulated->Deck().GetRewardTarget(index);
+		if (std::none_of(original.begin(), original.end(), [&](const auto& target) { return target.instanceId == ball.instanceId; }))
+		{
+			++preview.outputCount;
+			preview.outputBall = ball;
+			preview.outputBall->instanceId = 0;
+		}
+	}
+	if (option.effect == Effect::Upgrade)
+	{
+		preview.outputCount = 1;
+		// 複数の候補がある段階では、任意の1個を選んだように見せない。
+		// 各候補のnext_upgradeはtargets[].ballから比較できる。
+		if (targets.size() == 1) preview.outputBall = *simulated->Deck().GetRewardTarget(targetIndex);
+	}
+	if (option.effect == Effect::Duplicate && targets.size() > 1)
+	{
+		// 複製元が未指定なら、先頭候補の球種/強化段階を共通の出力として公開しない。
+		// 複製される性能は各targets[].ballそのもので、枚数と費用だけが共通する。
+		preview.outputBall.reset();
+	}
+	return preview;
+}
+
 bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 	RunController& run, int& polishActions, RunEventResult& result,
 	int choiceIndex, int targetIndex, Application& application, std::span<const std::uint64_t> selected)
@@ -696,8 +802,7 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 	}
 	// 球への操作が成功してから代金を徴収する。検証済みの提示内容には、
 	// 上記の変更で使うものと同じ、現在の資源と対象が含まれる。
-	status.currentHp -= option.hpCost;
-	if (option.moneyCost > 0) run.SpendMoney(option.moneyCost);
+	ApplyCosts(run, option);
 	if (application.moneyAward > 0) run.AddMoney(application.moneyAward);
 	if (acquired) application.acquiredBallId = acquired->definitionId;
 	applied.hpAfter = status.currentHp;

@@ -2,6 +2,7 @@
 // 以下の即時失敗するアダプターは、これらのテストから使用されない。
 #include "../BallShotPrediction.cpp"
 #include "../ShotRecoveryEvaluation.h"
+#include "../OrdinaryShotDamageMetrics.h"
 
 #include <cassert>
 #include <iostream>
@@ -63,19 +64,24 @@ namespace
         assert(result.balls[1].hp == (std::max)(0, targetHp - 3));
         assert(result.balls[2].hp == 11); // 接触攻撃3 + 重量ボーナス3*2。
         assert(result.chainImpactHits == 1);
+        assert(result.playerEnemyHpDamage == (std::min)(targetHp, 3));
+        assert(result.otherEnemyHpDamage == 9 && result.enemyEnemyHpDamage == 0);
+        assert(result.damage == result.playerEnemyHpDamage + result.otherEnemyHpDamage);
         assert(result.heavyFinisherConsumed);
         assert(result.heavyCollisions.stackCount == 0);
         world.ResolvePair(reverse ? 1 : 0, reverse ? 0 : 1);
         assert(result.balls[2].hp == 11); // 継続接触では再発動しない。
     }
 
-    void CheckGrayChain(bool killedThisShot, bool reverse, int impactAttack)
+    void CheckGrayChain(bool killedThisShot, bool reverse, int impactAttack, const char* ballId = "player_standard")
     {
         Result result;
         result.balls = { MakePlayer(),
             MakeEnemy(2, Vector3(4.0f, 0.0f, 0.0f), 1),
             MakeEnemy(3, Vector3(8.0f, 0.0f, 0.0f), 20) };
         result.balls[0].physics.velocity = Vector3(4.0f, 0.0f, 0.0f);
+        result.balls[0].hp = 10;
+        result.shot.ballId = ballId;
         result.balls[0].physics.shotMomentum.playerDriven = true;
         result.balls[2].collisionDamageMultipliers = { 1.0f, 1.0f };
         result.balls[2].anchorStacks = 4;
@@ -104,6 +110,10 @@ namespace
         assert(result.shot.playerEnemyContacts == (killedThisShot ? 1 : 0));
         assert(result.shot.enemyEnemyContacts == 0);
         assert(result.playerShieldRemaining == 2 && result.stopShieldGranted == 0);
+        assert(result.enemyEnemyHpDamage == impactAttack && result.otherEnemyHpDamage == 0);
+        assert(result.eventBallHealing == 0 && result.eventBallHealingPotential == 0);
+        assert(result.balls[0].hp == 10); // 死体の追突を分類しても、生存敵同士の回復判定へは含めない。
+        assert(result.damage == result.playerEnemyHpDamage + result.enemyEnemyHpDamage + result.otherEnemyHpDamage);
     }
 
     void CheckHeavyAreaGrowth(int stacks, int expectedHits)
@@ -510,6 +520,11 @@ namespace
         if (!defeatedTarget && healing)
             for (std::size_t i=1; i<result.balls.size(); ++i) assert(result.balls[i].hp == 20);
         if (!defeatedTarget && !healing && direct) assert(result.balls[1].hp < 20);
+        const auto metrics = OrdinaryShotDamageMetrics::Write(result, result.damage);
+        assert(metrics["damage"] == result.playerEnemyHpDamage + result.enemyEnemyHpDamage + result.otherEnemyHpDamage);
+        assert(metrics["pocket_removed_hp"] == 0);
+        if (healing || defeatedTarget) assert(metrics["damage"] == 0 && metrics["direct_damage"] == 0);
+        else if (direct) assert(metrics["direct_damage"] == 20); // 攻撃100でも残HP20を超えて数えない。
         const int once = result.eventBallHealing;
         const int potentialOnce = result.eventBallHealingPotential;
         const int lostOnce = result.eventBallHealingLost;
@@ -518,10 +533,113 @@ namespace
         assert(result.eventBallHealingPotential == potentialOnce && result.eventBallHealingLost == lostOnce);
         assert(sourcePlayer.hp == 20 && sourceEnemy.hp == 20); // コピーの更新は入力を変更しない。
     }
+
+    void CheckOrdinaryDamageMeasurement()
+    {
+        Result result;
+        const auto source = MakeEnemy(2,Vector3::Zero,8);
+        result.balls = {source, MakeEnemy(3,{100,0,0},3), MakeEnemy(4,{200,0,0},3)};
+        World world{result};
+        world.Damage(result.balls[0],2,{},false,EnemyDamageSource::PlayerEnemyContact);
+        world.Damage(result.balls[0],1,{},false,EnemyDamageSource::EnemyEnemyContact);
+        for (int index : {1,2})
+        {
+            world.Damage(result.balls[index],2,{},false,EnemyDamageSource::PlayerEnemyContact);
+            world.Damage(result.balls[index],1,{},false,EnemyDamageSource::EnemyEnemyContact);
+        }
+        assert(result.damage == 9 && result.balls[0].hp == 5);
+        world.pockets = {{Vector3::Zero,6.0f}};
+        assert(world.CheckPocket(result.balls[0],{}));
+        assert(result.damage == 14 && result.balls[0].hp == 0); // 旧集計・物理終点は不変。
+        const auto metrics = OrdinaryShotDamageMetrics::Write(result,14,true);
+        assert(metrics["damage"] == 9 && metrics["direct_damage"] == 6);
+        assert(metrics["enemy_enemy_damage"] == 3 && metrics["other_enemy_damage"] == 0);
+        assert(metrics["pocket_removed_hp"] == 5 && metrics["total_hp_reduction"] == 14);
+        assert(metrics["damage_measurement_schema_version"] == 3);
+        assert(metrics["source_attribution_scope"] == "per_effect_source_not_actual_log_last_contact_context");
+        assert(metrics["phase_cleared"] == true && metrics["encounter_cleared"] == true);
+        Input phaseInput;
+        phaseInput.phaseBattle = true;
+        phaseInput.currentPhase = 1;
+        phaseInput.totalPhases = 2;
+        auto phasePrediction = result;
+        phasePrediction.bossPendingPhases = BossCompletion(result.balls,phaseInput).pendingPhases;
+        const auto firstPhase = OrdinaryShotDamageMetrics::Write(phasePrediction,14,true);
+        assert(firstPhase["phase_cleared"] == true && firstPhase["encounter_cleared"] == false);
+        assert(firstPhase["pending_phases"] == true && firstPhase["clear_score_scope"] == "current_board_enemy_clear");
+        const auto notCleared = OrdinaryShotDamageMetrics::Write(phasePrediction,9,false);
+        assert(notCleared["phase_cleared"] == false && notCleared["encounter_cleared"] == false);
+        phaseInput.currentPhase = 2;
+        phasePrediction.bossPendingPhases = BossCompletion(result.balls,phaseInput).pendingPhases;
+        const auto lastPhase = OrdinaryShotDamageMetrics::Write(phasePrediction,14,true);
+        assert(lastPhase["phase_cleared"] == true && lastPhase["encounter_cleared"] == true);
+        assert(lastPhase["pending_phases"] == false);
+        const nlohmann::json candidate = {
+            {"candidate_id", "4:44"}, {"target_id", "enemy:1"}, {"metrics", metrics},
+            {"score", 39.7}, {"score_breakdown", {{"damage",9},{"pocket_removal",5}}},
+            {"contact_kind", "direct"}, {"power", 6.0},
+            {"direction", {{"x",1},{"z",0}}}, {"velocity", {{"x",6},{"z",0}}},
+        };
+        auto scored = candidate;
+        scored["metrics"]["enemy_kills"] = 3;
+        scored["metrics"]["enemy_chain_contacts"] = 1;
+        nlohmann::json ordinaryTelemetry = {{"model","ordinary_shared_ccd_v1"},
+            {"state_key","state"}, {"boss_evaluation",scored}};
+        OrdinaryShotDamageMetrics::AppendDecisionTelemetry(ordinaryTelemetry,scored);
+        const auto& canonical = ordinaryTelemetry["build_evaluation"];
+        assert(canonical["metrics"]["damage"] == 9 && canonical["predicted_kill_count"] == 3);
+        assert(canonical["target_id"] == "enemy:1" && canonical["score"] == 39.7);
+        assert(canonical["predicted_chain_count"] == 1 && canonical["shot_path"]["candidate_id"] == "4:44");
+        assert(ordinaryTelemetry["boss_evaluation"] == scored && ordinaryTelemetry["state_key"] == "state");
+        nlohmann::json bossTelemetry = {{"model","boss_shared_ccd_v4_escorts"},
+            {"state_key","boss"}, {"boss_evaluation",scored}};
+        const auto unchangedBoss = bossTelemetry;
+        OrdinaryShotDamageMetrics::AppendDecisionTelemetry(bossTelemetry,scored);
+        assert(bossTelemetry == unchangedBoss);
+        for (const char* id : {"player_standard","player_healing","player_vampire"})
+        {
+            const float weight = ShotRecoveryEvaluation::DamageWeight(id);
+            assert((metrics["damage"].get<int>() + metrics["pocket_removed_hp"].get<int>()) * weight == result.damage * weight);
+        }
+        assert(world.CheckPocket(result.balls[0],{})); // 入球済み/死体の残HPは二重に数えない。
+        assert(result.damage == 14 && result.normalPocketRemovedHp == 5);
+        assert(source.hp == 8 && source.active && !source.defeated);
+
+        Result overkill;
+        overkill.balls = {MakeEnemy(2,{},3)};
+        World damageWorld{overkill};
+        damageWorld.Damage(overkill.balls[0],100,{},false,EnemyDamageSource::PlayerEnemyContact);
+        damageWorld.Damage(overkill.balls[0],100,{},false,EnemyDamageSource::PlayerEnemyContact);
+        assert(overkill.damage == 3 && overkill.playerEnemyHpDamage == 3);
+        damageWorld.pockets = {{Vector3::Zero,6.0f}};
+        assert(damageWorld.CheckPocket(overkill.balls[0],{}));
+        assert(overkill.damage == 3 && overkill.normalPocketRemovedHp == 0);
+        const auto overkillMetrics = OrdinaryShotDamageMetrics::Write(overkill,3);
+        assert(overkillMetrics["damage"] == 3 && overkillMetrics["pocket_removed_hp"] == 0);
+
+        Result bossResult;
+        auto boss = MakeEnemy(2,{},5);
+        boss.maxHp = 40;
+        boss.physics.boss = true;
+        boss.bossState.armor = 0;
+        boss.bossState.shotsRemaining = 2;
+        bossResult.balls = {boss};
+        World bossWorld{bossResult};
+        bossWorld.pockets = {{Vector3::Zero,6.0f}};
+        assert(bossWorld.CheckPocket(bossResult.balls[0],{}));
+        assert(bossResult.balls[0].defeated && bossResult.damage == 5);
+        assert(bossResult.bossPocketDamage == 5 && bossResult.normalPocketRemovedHp == 0);
+        assert(bossResult.otherEnemyHpDamage == 5); // 実戦でも記録するボス入球HPダメージは除外しない。
+        assert(bossWorld.CheckPocket(bossResult.balls[0],{}));
+        assert(bossResult.damage == 5 && bossResult.otherEnemyHpDamage == 5);
+        const auto bossMetrics = OrdinaryShotDamageMetrics::Write(bossResult,5);
+        assert(bossMetrics["damage"] == 5 && bossMetrics["pocket_removed_hp"] == 0);
+    }
 }
 
 int main()
 {
+    CheckOrdinaryDamageMeasurement();
     {
         BallStatus unspecified;
         unspecified.radius = 0;
@@ -651,6 +769,9 @@ int main()
     CheckGrayChain(false, false, 5);
     CheckGrayChain(false, true, 5);
     CheckGrayChain(false, true, 0);
+    CheckGrayChain(false, false, 5, "player_healing");
+    CheckGrayChain(false, true, 5, "player_healing");
+    CheckGrayChain(false, false, 5, "player_vampire");
     CheckGrayDoesNotDamage(false, 2.0f, 0.0f);
     CheckGrayDoesNotDamage(true, 0.2f, 0.0f);
     CheckGrayDoesNotDamage(true, 0.0f, -2.0f);

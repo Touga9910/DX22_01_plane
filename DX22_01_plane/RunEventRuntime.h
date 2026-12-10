@@ -62,6 +62,9 @@ Offer Build(const RunMap& map, const RunMapNode& node,
 	const PlayerRunStatus& status, const PlayerDeck& deck, int polishActions,
 	std::string_view eventId, bool hasGrindstone = false);
 std::vector<RunEventTarget> CaptureDeck(const PlayerDeck& deck);
+RunEventPreview Preview(const RunMap& map, const RunMapNode& node,
+	const RunController& run, int polishActions, std::string_view eventId,
+	int choiceIndex, std::span<const std::uint64_t> selected = {});
 bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 	RunController& run, int& polishActions, RunEventResult& result,
 	int choiceIndex, int targetIndex, Application& application, std::span<const std::uint64_t> selected = {});

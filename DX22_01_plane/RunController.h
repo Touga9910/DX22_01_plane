@@ -33,6 +33,9 @@ public:
     /// </summary>
     RunController& operator=(const RunController&) = delete;
 
+    // 予測専用の独立した所有状態を作る。実ランのデッキ・乱数・進行を共有しない。
+    std::unique_ptr<RunController> CloneForEventPreview() const;
+
     void ResetRuntimeState(const PlayerRunStatus& defaultStatus);
 	void SetCombatMode(RunCombatMode mode);
 	RunCombatMode GetCombatMode() const;
@@ -101,5 +104,6 @@ public:
 
 private:
     struct Impl;
+    explicit RunController(std::unique_ptr<Impl> previewState);
     std::unique_ptr<Impl> m_Impl;
 };

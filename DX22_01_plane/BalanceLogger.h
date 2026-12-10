@@ -154,6 +154,10 @@ public:
 	void RecordEvent(
 		const std::string& eventType,
 		const nlohmann::json& details = nlohmann::json::object());
+	/// <summary>
+	/// 保存待ちの記録を書き出す。ラン、ステージ、ショットの計測は終了しない。
+	/// </summary>
+	void Flush();
 
 	void EndShot(
 		int playerHp,

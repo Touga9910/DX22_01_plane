@@ -454,7 +454,7 @@ public:
 	void CompleteCurrentStage();
 	void LeaveShop();
 	void LeaveRestSite();
-	RunEventViewSnapshot CaptureRunEvent() const;
+	RunEventViewSnapshot CaptureRunEvent(bool includePreviews = false) const;
 	bool ChooseRunEvent(int choiceIndex, int targetIndex);
 	void PrepareRunEvent();
 	bool ContinueRunEvent(bool repeat = false);

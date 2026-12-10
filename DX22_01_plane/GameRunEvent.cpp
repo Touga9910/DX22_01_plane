@@ -60,7 +60,7 @@ void Game::PrepareRunEvent()
     });
 }
 
-RunEventViewSnapshot Game::CaptureRunEvent() const
+RunEventViewSnapshot Game::CaptureRunEvent(bool includePreviews) const
 {
     if (GetCurrentSceneType() != SceneType::Event || GetRunPhase() != RunPhase::NormalRoute) return {};
     const auto& map = GetRunMap();
@@ -88,7 +88,15 @@ RunEventViewSnapshot Game::CaptureRunEvent() const
     snapshot.selectedInstances = map.EventSelectedInstances();
     snapshot.deck = RunEvents::CaptureDeck(m_RunController->Deck());
     if (!snapshot.result.pending)
-        for (auto& option : offer.options) snapshot.choices.push_back(std::move(option.choice));
+        for (int index = 0; index < static_cast<int>(offer.options.size()); ++index)
+        {
+            auto& choice = offer.options[index].choice;
+            if (includePreviews)
+                choice.preview = RunEvents::Preview(map, *node, *m_RunController, m_RunEventActions,
+                    m_RunEventId, index, snapshot.selectionChoice == index
+                        ? std::span<const std::uint64_t>(snapshot.selectedInstances) : std::span<const std::uint64_t>{});
+            snapshot.choices.push_back(std::move(choice));
+        }
     return snapshot;
 }
 

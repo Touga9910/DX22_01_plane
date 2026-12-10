@@ -70,6 +70,26 @@ struct RunEventTarget
 	std::uint64_t instanceId = 0;
 };
 
+// 実効果を独立したラン状態へ試した結果。未確定の抽選は結果範囲だけを公開する。
+struct RunEventPreview
+{
+	bool available = false;
+	bool uncertain = false;
+	int hpBefore = 0;
+	int hpAfter = 0;
+	int maxHpBefore = 0;
+	int maxHpAfter = 0;
+	int moneyBefore = 0;
+	std::optional<int> moneyAfter;
+	int moneyAfterMin = 0;
+	int moneyAfterMax = 0;
+	int deckCountBefore = 0;
+	int deckCountAfter = 0;
+	int outputCount = 0;
+	std::optional<PlayerBallData> outputBall;
+	BallAcquisitionResult acquisition;
+};
+
 struct RunEventChoice
 {
 	std::string label;
@@ -84,6 +104,10 @@ struct RunEventChoice
 	int catalogIndex = -1;
 	int requiredTargets = 0;
 	std::optional<PlayerBallData> ballPreview;
+	std::string disabledReason;
+	int gambleSuccessPercent = 0;
+	int gambleSuccessMoney = 0;
+	std::optional<RunEventPreview> preview;
 };
 
 // プレイヤーが確認するまで保持する。この値を保存することで、チェックポイントの

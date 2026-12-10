@@ -236,6 +236,87 @@ namespace
     }
 
     /// <summary>
+    /// 次の戦闘を待たない保存、保存失敗後の再試行と計測状態の維持を検証する。
+    /// </summary>
+    void TestCheckpointFlush(BalanceLogger& logger)
+    {
+        const fs::path path = BeginRun(logger);
+        const std::string beforeEvent = ReadText(path);
+        json transformed = json::array();
+        for (int id = 1; id <= 5; ++id)
+            transformed.push_back({ { "instance_id", id }, { "definition_id", "player_standard" },
+                { "upgrade_level", id % 3 }, { "result_instance_id", id + 8 } });
+        const json contract = {
+            { "event", "blood_pact" }, { "effect", "blood_pact" },
+            { "hp_before", 45 }, { "hp_after", 30 }, { "max_hp_before", 60 }, { "max_hp_after", 30 },
+            { "money_before", 100 }, { "money_after", 100 },
+            { "acquired_ball_id", "player_vampire" }, { "transformed_instances", transformed },
+        };
+        const json grindstone = { { "source", "lost_ball_locker" }, { "hp_cost", 2 },
+            { "ball_acquisition", { { "instance_id", 14 }, { "ball_id", "player_heavy" },
+                { "auto_upgrade_triggered", true }, { "upgrade_level_after", 1 } } } };
+        logger.RecordEvent("run_event_choice", contract);
+        logger.RecordEvent("portable_grindstone", grindstone);
+        Check(ReadText(path) == beforeEvent, "Event details remain batched before explicit checkpoint flush");
+        logger.Flush();
+        const json checkpoint = ReadLog(path);
+        Check(checkpoint.at("events").size() == 2, "Flush persists event choice and grindstone before another stage");
+        Check(checkpoint.at("events")[0].at("details") == contract,
+            "Flush preserves HP/maxHP/Money, all five source/result IDs and destination ball type");
+        Check(checkpoint.at("events")[1].at("details") == grindstone, "Flush preserves structured acquisition details");
+        Check(logger.IsRunActive() && !logger.IsStageActive() && !logger.IsShotActive() &&
+            checkpoint.at("stages").empty() && !checkpoint.contains("run_result"),
+            "Flush does not close or create a run, stage or shot");
+
+        const std::string afterFlush = ReadText(path);
+        fs::last_write_time(path, fs::last_write_time(path) - std::chrono::hours(1));
+        const auto timestamp = fs::last_write_time(path);
+        logger.Flush();
+        Check(ReadText(path) == afterFlush && fs::last_write_time(path) == timestamp,
+            "Clean flush performs no file replacement and does not duplicate events");
+
+        fs::path blockedTemporary = path;
+        blockedTemporary += ".tmp";
+        Check(fs::create_directory(blockedTemporary), "Prepare an isolated temporary-output failure");
+        logger.RecordEvent("run_event_choice", { { "event", "crumbling_bridge" }, { "effect", "reroll" },
+            { "hp_before", 45 }, { "hp_after", 42 }, { "target_instance_id", 6 } });
+        logger.Flush();
+        Check(ReadText(path) == afterFlush && logger.IsRunActive(),
+            "Failed flush preserves the previous log and active run");
+        Check(fs::remove(blockedTemporary), "Release the isolated temporary-output failure");
+        logger.Flush();
+        const json retried = ReadLog(path);
+        Check(retried.at("events").size() == 3 &&
+            retried.at("events")[2].at("details").at("effect") == "reroll",
+            "Failed flush retains pending data for a later successful retry");
+        logger.Flush();
+        Check(ReadLog(path).at("events") == retried.at("events"), "Retry and repeated flush append the event only once");
+
+        BeginStage(logger);
+        BeginShot(logger);
+        logger.RecordEvent("flush_during_active_shot", { { "value", 7 } });
+        logger.Flush();
+        const json duringShot = ReadLog(path);
+        Check(logger.IsRunActive() && logger.IsStageActive() && logger.IsShotActive(),
+            "Explicit flush preserves all active lifecycle flags");
+        Check(duringShot.at("stages")[0].at("shots").empty() &&
+            !duringShot.at("stages")[0].contains("stage_result") && !duringShot.contains("run_result"),
+            "Flush does not finalize a pending shot or stage result");
+        logger.EndShot(48, 2, 0);
+        const json shot = ReadLog(path).at("stages")[0].at("shots")[0];
+        Check(shot.at("shot_events").size() == 1 &&
+            shot.at("shot_events")[0].at("event_type") == "flush_during_active_shot",
+            "EndShot still retains the pending shot event exactly once after a flush");
+        const json latest = CheckLatestMatchesShot(logger, shot);
+        logger.EndStage("clear", 48, 50, 0);
+        logger.EndRun("completed", 48, 50, 1);
+        const std::string ended = ReadText(path);
+        logger.Flush();
+        Check(ReadText(path) == ended && !logger.IsRunActive(), "Flush after run completion is a no-op");
+        SaveCase("checkpoint_flush", path, json::array({ latest }), checkpoint);
+    }
+
+    /// <summary>
     /// ポケットによる敵へのダメージが、ショットとステージの記録に一度だけ加算されることを検証する。
     /// </summary>
     void TestPocketDamageAttribution(BalanceLogger& logger)
@@ -627,7 +708,10 @@ int main()
         BalanceLogger& logger = BalanceLogger::GetInstance();
         Check(!logger.IsRunActive() && !logger.IsStageActive() && !logger.IsShotActive(), "Singleton starts inactive");
         logger.RecordEvent("ignored_before_run");
+        logger.Flush();
+        Check(!fs::exists("logs"), "Inactive flush creates no log directory");
         TestSchemaAndBatchedWrites(logger);
+        TestCheckpointFlush(logger);
         TestPocketDamageAttribution(logger);
         TestUnclassifiedHpDamage(logger);
         TestUnknownAndZeroDamage(logger);

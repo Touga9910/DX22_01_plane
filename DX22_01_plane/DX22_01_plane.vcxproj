@@ -479,6 +479,8 @@
     <ClInclude Include="RestSiteScene.h" />
     <ClInclude Include="RunEventScene.h" />
     <ClInclude Include="RunEventView.h" />
+    <ClInclude Include="RunEventMcpJson.h" />
+    <ClInclude Include="OrdinaryShotDamageMetrics.h" />
     <ClInclude Include="RunEventRuntime.h" />
     <ClInclude Include="Scene.h" />
     <ClInclude Include="Shader.h" />

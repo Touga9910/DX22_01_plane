@@ -146,6 +146,8 @@
       <Filter>ヘッダー ファイル\01_Scene\Facility</Filter>
     </ClInclude>
     <ClInclude Include="RunEventRuntime.h" />
+    <ClInclude Include="RunEventMcpJson.h" />
+    <ClInclude Include="OrdinaryShotDamageMetrics.h" />
     <ClInclude Include="RunEventView.h">
       <Filter>ヘッダー ファイル\01_Scene\Facility</Filter>
     </ClInclude>

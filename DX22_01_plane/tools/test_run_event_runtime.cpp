@@ -5,6 +5,8 @@
 #include "RunController.h"
 #include "RunMap.h"
 #include "RunProgressController.h"
+#include "RunEventMcpJson.h"
+#include "BallStatusJson.h"
 
 #include <algorithm>
 #include <cassert>
@@ -12,6 +14,8 @@
 #include <iostream>
 #include <limits>
 #include <utility>
+#include <sstream>
+#include <chrono>
 
 namespace
 {
@@ -217,6 +221,218 @@ void CheckExpandedEvents()
 	assert(EventBallCollisionHealing("player_healing", 4, 2, false) == 2);
 	assert(EventBallCollisionHealing("player_vampire", 4, 2, true) == 2);
 	assert(EventBallCollisionHealing("player_vampire", 4, 2, false) == 0);
+}
+
+nlohmann::json PreviewBallJson(const PlayerBallData& ball, int index)
+{
+	return {{"index", index}, {"definition_id", ball.definitionId}, {"instance_id", ball.instanceId},
+		{"upgrade_level", ball.upgradeLevel}, {"status", WritePlayerBallStatus(ball.status)}};
+}
+
+nlohmann::json FreezeEventState(const RunController& run)
+{
+	const auto deck = run.Deck().CaptureSnapshot();
+	auto balls = nlohmann::json::array();
+	for (const auto* pile : {&deck.drawPile, &deck.discardPile, &deck.offeredBalls})
+	{
+		auto pileJson = nlohmann::json::array();
+		for (const auto& ball : *pile) pileJson.push_back(PreviewBallJson(ball, -1));
+		balls.push_back(std::move(pileJson));
+	}
+	std::ostringstream deckRandom, relicRandom;
+	deckRandom << deck.randomEngine;
+	relicRandom << run.RelicRandomEngine();
+	return {{"hp", run.Status().currentHp}, {"max_hp", run.Status().maxHp}, {"money", run.Status().money},
+		{"deck", balls}, {"current", deck.currentBall ? PreviewBallJson(*deck.currentBall, -1) : nlohmann::json(nullptr)},
+		{"next_instance", deck.nextInstanceId}, {"deck_random", deckRandom.str()}, {"relic_random", relicRandom.str()},
+		{"relics", run.Relics()}, {"map", run.Progress().GetMap().Save()},
+		{"encounters", run.Progress().GetPhaseNormalBattleEncounterCount()},
+		{"shop_balls", run.ShopBallOffers()}, {"shop_relics", run.ShopRelicOffers()},
+		{"acquisition", WriteBallAcquisitionResult(run.LastBallAcquisition())},
+		{"healing_used", deck.healingBallUsed}, {"current_used", deck.currentBallUsed}};
+}
+
+RunEventViewSnapshot PreviewView(const RunController& run, const RunMap& map,
+	const RunMapNode& node, const char* id, int selection = -1, std::vector<std::uint64_t> selected = {})
+{
+	auto offer = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, id, run.HasRelic(RelicType::PortableGrindstone));
+	RunEventViewSnapshot view{offer.title, run.Status().currentHp, run.Status().maxHp, run.Status().money, {}, offer.id};
+	view.selectionChoice = selection;
+	view.selectedInstances = std::move(selected);
+	for (int index = 0; index < static_cast<int>(offer.options.size()); ++index)
+	{
+		auto& choice = offer.options[index].choice;
+		choice.preview = RunEvents::Preview(map, node, run, 0, id, index,
+			index == selection ? std::span<const std::uint64_t>(view.selectedInstances) : std::span<const std::uint64_t>{});
+		view.choices.push_back(std::move(choice));
+	}
+	return view;
+}
+
+nlohmann::json PreviewJson(const RunEventViewSnapshot& view, const RunController& run)
+{
+	return RunEventMcpJson::Write(view,
+		[&](int index) { return run.Deck().GetRewardTarget(index); },
+		[&](int index) { return run.Deck().GetCatalogBall(index); },
+		[](const PlayerBallData& ball, int index) { return PreviewBallJson(ball, index); });
+}
+
+void CheckMcpEventPreviews()
+{
+	RunMap map;
+	map.Generate(313, 3, 12, 6);
+	const auto node = *map.Node(0);
+	RunController run;
+	Configure(run, 8);
+	run.Status().maxHp = 51;
+	run.Status().currentHp = 47;
+	run.Deck().SetEventDefinitions({Ball("player_healing"), Ball("player_vampire"),
+		Ball("player_ultimate_standard"), Ball("player_ultimate_guard"), Ball("player_heavy"),
+		Ball("player_cushion_charge"), Ball("player_pierce"), Ball("player_anchor")});
+	run.Progress().Restore({map});
+	run.ShopBallOffers() = {0, 1};
+	run.ShopRelicOffers() = {1, 2};
+	assert(run.GrantRelic(static_cast<int>(RelicType::PortableGrindstone)));
+	const auto before = FreezeEventState(run);
+	{
+		auto isolated = run.CloneForEventPreview();
+		isolated->Status().currentHp = 1;
+		isolated->Deck().Seed(999);
+		assert(isolated->Deck().RemoveRewardTarget(0));
+		isolated->Relics()[0] = !isolated->Relics()[0];
+		(void)isolated->RelicRandomEngine()();
+		isolated->ShopBallOffers().clear();
+		isolated->Progress().RecordEvent("blood_pact");
+		assert(FreezeEventState(run) == before);
+	}
+	int checked = 0;
+	const auto started = std::chrono::steady_clock::now();
+	for (const auto& event : RunEventDefinitions())
+	{
+		const auto offer = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, event.id, true);
+		for (int choiceIndex = 0; choiceIndex < static_cast<int>(offer.options.size()); ++choiceIndex)
+		{
+			const auto& choice = offer.options[choiceIndex].choice;
+			const auto preview = RunEvents::Preview(map, node, run, 0, event.id, choiceIndex);
+			assert(FreezeEventState(run) == before);
+			if (!choice.enabled) { assert(!preview.available); continue; }
+			assert(preview.available);
+			auto actual = run.CloneForEventPreview();
+			std::vector<std::uint64_t> selected;
+			for (int index = 0; index < choice.requiredTargets; ++index) selected.push_back(choice.targets[index].instanceId);
+			int actions = 0;
+			RunEventResult result;
+			RunEvents::Application applied;
+			const int target = choice.requiredTargets > 0 || choice.targets.empty() ? -1 : choice.targets.front().index;
+			assert(RunEvents::Apply(map, node, event.id, *actual, actions, result, choiceIndex, target, applied, selected));
+			assert(preview.hpBefore == result.hpBefore && preview.hpAfter == result.hpAfter);
+			assert(preview.maxHpBefore == result.maxHpBefore && preview.maxHpAfter == result.maxHpAfter);
+			assert(preview.deckCountAfter == actual->Deck().GetRewardTargetCount());
+			if (choice.effectId == "gamble")
+			{
+				assert(preview.uncertain && !preview.moneyAfter.has_value());
+				assert(preview.moneyAfterMin == 95 && preview.moneyAfterMax == 115);
+				assert(result.moneyAfter >= preview.moneyAfterMin && result.moneyAfter <= preview.moneyAfterMax);
+			}
+			else assert(preview.moneyAfter == result.moneyAfter && !preview.uncertain);
+			assert(preview.acquisition.autoUpgradeTriggered == result.acquisition.autoUpgradeTriggered);
+			assert(preview.acquisition.hpCost == result.acquisition.hpCost);
+			assert(preview.acquisition.upgradeLevelAfter == result.acquisition.upgradeLevelAfter);
+			assert(preview.acquisition.instanceId == 0);
+			if (choice.effectId == "reroll") assert(!preview.outputBall && preview.outputCount == 0);
+			++checked;
+		}
+	}
+	assert(checked >= 30 && FreezeEventState(run) == before);
+	const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+	std::cout << "Event previews: " << checked << " choices, actual effect agreement and state isolation, " << elapsed << "ms\n";
+
+	const auto blood = PreviewView(run, map, node, "blood_pact");
+	const auto data = PreviewJson(blood, run);
+	assert(data["phase"] == "choices");
+	const auto& comparison = data["choices"][0]["comparison"];
+	assert(comparison["preview_available"] == true && comparison["can_confirm"] == false);
+	assert(comparison["resources"]["max_hp_after"] == 25 && comparison["resources"]["hp_after"] == 25);
+	assert(comparison["resources"]["deck_count_after"] == 8 && comparison["output_count"] == 5);
+	assert(comparison["preview_acquisition"]["auto_upgrade_triggered"] == false);
+	assert(data["choices"][0]["output_ball"]["definition_id"] == "player_vampire");
+	const auto duplicateId = run.Deck().GetRewardTarget(0)->instanceId;
+	assert(!RunEvents::Preview(map, node, run, 0, "blood_pact", 0, std::vector<std::uint64_t>{duplicateId, duplicateId}).available);
+	std::vector<std::uint64_t> ids;
+	for (int index = 0; index < 5; ++index) ids.push_back(run.Deck().GetRewardTarget(index)->instanceId);
+	const auto partial = PreviewView(run, map, node, "blood_pact", 0, {ids[0]});
+	const auto ready = PreviewView(run, map, node, "blood_pact", 0, ids);
+	assert(std::string(RunEventMcpJson::Phase(partial)) == "selecting");
+	assert(std::string(RunEventMcpJson::Phase(ready)) == "ready_to_confirm");
+	const auto readyJson = PreviewJson(ready, run);
+	assert(readyJson["selection"]["can_confirm"] == true && readyJson["selection"]["can_cancel"] == true);
+	assert(readyJson["choices"][0]["comparison"]["materials"].size() == 5);
+	assert(readyJson["choices"][0]["targets"][0]["ball"]["instance_id"] == ids[0]);
+	assert(readyJson["choices"][0]["targets"][0]["selected"] == true);
+	assert(std::string(RunEventMcpJson::ActionStatus(blood, partial, 0, 0)) == "target_selected");
+	assert(std::string(RunEventMcpJson::ActionStatus(partial, blood, 0, 0)) == "target_deselected");
+	assert(std::string(RunEventMcpJson::ActionStatus(ready, blood, 0, -2)) == "selection_cancelled");
+	auto resultView = ready;
+	resultView.result.pending = true;
+	assert(std::string(RunEventMcpJson::ActionStatus(ready, resultView, 0, -1)) == "effect_applied");
+	assert(std::string(RunEventMcpJson::Phase(resultView)) == "result");
+	assert(!RunEventMcpJson::CanChoose(resultView));
+
+	const auto locker = PreviewJson(PreviewView(run, map, node, "lost_ball_locker"), run);
+	assert(locker["choices"][0]["ball_preview"].is_null()); // 旧項目の意味は変更しない。
+	assert(locker["choices"][0]["output_ball"]["upgrade_level"] == 1);
+	assert(locker["choices"][0]["comparison"]["preview_acquisition"]["hp_cost"] == 2);
+	assert(locker["choices"][0]["comparison"]["output_target_dependent"] == false);
+	{
+		auto varied = run.CloneForEventPreview();
+		assert(varied->UpgradeBall(1) && varied->UpgradeBall(1));
+		const auto variedBefore = FreezeEventState(*varied);
+		const auto altar = PreviewJson(PreviewView(*varied, map, node, "twin_altar"), *varied);
+		const auto& duplicate = altar["choices"][0];
+		assert(duplicate["effect_id"] == "duplicate" && duplicate["output_ball"].is_null());
+		assert(duplicate["comparison"]["output_ball"].is_null());
+		assert(duplicate["comparison"]["output_target_dependent"] == true);
+		assert(duplicate["comparison"]["output_count"] == 1);
+		assert(duplicate["comparison"]["resources"]["deck_count_after"] == 9);
+		assert(duplicate["targets"][0]["ball"]["upgrade_level"] == 0);
+		assert(duplicate["targets"][1]["ball"]["upgrade_level"] == 2);
+		assert(altar["choices"][1]["comparison"]["output_target_dependent"] == true);
+		assert(altar["choices"][1]["output_ball"].is_null());
+		const auto spirit = PreviewJson(PreviewView(*varied, map, node, "kind_spirit"), *varied);
+		const auto& fixedDuplicate = spirit["choices"][2];
+		assert(fixedDuplicate["effect_id"] == "duplicate" && fixedDuplicate["targets"].size() == 1);
+		assert(fixedDuplicate["comparison"]["output_target_dependent"] == false);
+		assert(fixedDuplicate["output_ball"]["upgrade_level"] == 2);
+		assert(fixedDuplicate["output_ball"]["definition_id"] == fixedDuplicate["targets"][0]["ball"]["definition_id"]);
+		assert(fixedDuplicate["comparison"]["output_count"] == 1);
+		assert(FreezeEventState(*varied) == variedBefore);
+	}
+	const auto safe = PreviewJson(PreviewView(run, map, node, "pendulum_safe"), run);
+	assert(safe["choices"][1]["gamble"]["success_percent"] == 40);
+	assert(safe["choices"][1]["gamble"]["money_on_success"] == 20);
+	assert(safe["choices"][1]["comparison"]["resources"]["money_after"].is_null());
+	assert(FreezeEventState(run) == before);
+	const auto previewStarted = std::chrono::steady_clock::now();
+	for (int repeat = 0; repeat < 100; ++repeat) (void)PreviewView(run, map, node, "blood_pact");
+	std::cout << "MCP preview snapshot average: " <<
+		std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - previewStarted).count() / 100.0 << "ms\n";
+
+	for (int hp : {1, 2, 3})
+	{
+		run.Status().currentHp = hp;
+		const auto spring = PreviewView(run, map, node, "life_spring");
+		const auto& acquired = *spring.choices[1].preview;
+		assert(acquired.available && acquired.acquisition.autoUpgradeTriggered == (hp == 3));
+		assert(acquired.hpAfter == (hp == 3 ? 1 : hp));
+		assert(acquired.outputBall->upgradeLevel == (hp == 3 ? 1 : 0));
+	}
+	Configure(run, 5);
+	const auto blocked = PreviewView(run, map, node, "crumbling_bridge");
+	const auto blockedJson = PreviewJson(blocked, run);
+	assert(!RunEventMcpJson::CanChoose(blocked));
+	assert(blockedJson["choices"][0]["comparison"]["preview_available"] == false);
+	assert(blockedJson["choices"][0]["comparison"]["resources"].is_null());
+	assert(!blockedJson["choices"][0]["disabled_reason"].get<std::string>().empty());
 }
 
 void CheckUnavailableBridge()
@@ -466,6 +682,7 @@ void CheckShopStock()
 int main()
 {
 	CheckExpandedEvents();
+	CheckMcpEventPreviews();
 	CheckUnavailableBridge();
 	CheckFixedEventTargets();
 	if (!VerifyRestHealRounding()) return 1;

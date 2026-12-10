@@ -29,6 +29,7 @@ from build_profiles import (
     load_build_profiles,
 )
 from route_decision import evaluate_route_options
+from run_event_policy import evaluate_run_event as evaluate_event_choices
 from shot_planner import (
     PlayerProfileController,
     build_tactical_shot_context,
@@ -1066,8 +1067,10 @@ def create_server(
             "球種ごとの狙う配置・軌道・連鎖先と現在の連鎖資源が含まれます。"
             "shot_tacticsは選択中の球で到達できる敵だけを推奨し、"
             "recommended_actionは撃つか別球を選ぶ次の操作を示します。"
+            "イベントではrun_eventに対象球・素材比較・資源の見込みを、"
+            "run_event_decisionに候補の評価と次の操作を返します。"
             "include_evaluation=falseでは公開状態、aim_guidance、mcp_controlだけを返し、"
-            "build_decision、射撃候補、recommended_action、stage_choice、route_evaluationを省きます。"
+            "build_decision、射撃候補、recommended_action、stage_choice、route_evaluation、run_event_decisionを省きます。"
             "省略時とtrueは従来の評価を含みます。既に実行中の評価を中断する指定ではありません。"
             "操作の前に必ず使用します。"
         ),
@@ -1153,6 +1156,11 @@ def create_server(
             build_profile_controller.profile_id,
             state["stage_choice"].get("recommended_wanted_rewards", []),
         )
+        if state.get("scene") == "event":
+            state["run_event_decision"] = evaluate_event_choices(
+                state, build_profiles, build_profile_controller.profile_id,
+            )
+            state["recommended_action"] = state["run_event_decision"].get("next_action")
         return GameToolResult(result=state)
 
     def evaluate_shared_shots(state):
@@ -1167,6 +1175,7 @@ def create_server(
         title="通常戦闘の回復量とダメージを比較",
         description=("停止中の戦闘を共通CCD/TOI予測で比較します。候補ごとのmetrics.effective_healing（上限適用後）、"
                      "potential_healing（上限前）、lost_healing（HP上限で失う量）、damage、"
+                     "通常入球の残HP消滅pocket_removed_hp、HP減少合計total_hp_reduction、"
                      "player_hp_after、expected_enemy_turn_damageを返します。治癒球は回復を主に、"
                      "吸血球は回復とダメージを評価します。ゲーム状態は変更しません。"
                      "candidate_idとstate_keyをfire_planned_shotへ渡せます。"),
@@ -1177,7 +1186,7 @@ def create_server(
 
     @mcp.tool(
         title="共通予測で評価したショットを実行",
-        description="evaluate_shotsのcandidate_idとstate_keyで球を選択して発射します。古い盤面の候補は拒否します。",
+        description="evaluate_shotsのcandidate_idとstate_keyで球を選択し、照準・パワーの誤差を加えず予測どおり発射します。古い盤面の候補は拒否します。",
         annotations=local_write, structured_output=True,
     )
     def fire_planned_shot(candidate_id: str, state_key: str) -> GameToolResult:
@@ -2047,6 +2056,22 @@ def create_server(
         )
 
     @mcp.tool(
+        title="イベントの対象・費用・変換を比較",
+        description=(
+            "イベントの全選択肢を現在のデッキとビルド方針で比較します。"
+            "固定対象、選択素材、生成先、HP・最大HP・Money・枚数の見込みと"
+            "拒否理由、次の単一操作を返します。ゲーム状態は変更しません。"
+            "推奨は見積りです。run_eventのcomparisonと無効理由を確認して選択します。"
+        ),
+        annotations=read_only,
+        structured_output=True,
+    )
+    def evaluate_run_event() -> GameToolResult:
+        return GameToolResult(result=evaluate_event_choices(
+            read_control_state(), build_profiles, build_profile_controller.profile_id,
+        ))
+
+    @mcp.tool(
         title="イベントの選択肢を選ぶ",
         description=(
             "イベント画面でrun_event.choicesにあるchoice_indexを指定します。"
@@ -2054,6 +2079,8 @@ def create_server(
             "選択結果に応じてHP、Money、デッキが変化します。"
             "required_targetsが正の場合、対象を1個ずつ指定して選択状態を切り替え、"
             "target_index=-1で確定、-2で取消します。選択中の個体IDはselected_instance_idsに表示されます。"
+            "複数素材の確定前にcomparisonの素材・生成先・資源の前後とcan_confirmを確認してください。"
+            "応答のevent_action_statusで選択変更・取消・適用を区別できます。"
             "効果適用後はcontinue_run_eventで進みます。研磨台は結果確認後に再選択できます。"
         ),
         annotations=destructive_write,
@@ -2074,7 +2101,8 @@ def create_server(
     @mcp.tool(
         title="イベントの結果を確認して進む",
         description=(
-            "イベント結果待ちのときだけ使います。フェードアウトしてマップへ進みます。"
+            "イベント結果待ちのときだけ使います。結果を確認してマップへ進みます。"
+            "result.starts_battleがtrueなら通常戦闘へ進みます。"
             "研磨結果でさらに強化したい場合だけrepeat=trueを指定すると再選択へ戻ります。"
         ),
         annotations=local_write,
@@ -2114,8 +2142,9 @@ def create_server(
     @mcp.tool(
         title="クリア報酬を選択",
         description=(
-            "クリア報酬画面で新規ボール、既存ボール強化、"
-            "追加Moneyのいずれかを選択します。新規ボールには"
+            "クリア報酬画面で任意の新規ボール購入と、既存ボール強化または追加Moneyの"
+            "追加報酬1つを別々に選択します。順序は自由で、bonus_chosenで受取済みを確認します。"
+            "球の価格はclear_reward_rule.new_ball_priceです。新規ボールには"
             "clear_reward_ball_offersにあるoffer_index、強化には"
             "instance_idが必要です。新規ボールはランダムな3候補から選び、"
             "同じボールが複数候補に含まれる場合があります。"

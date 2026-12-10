@@ -10,6 +10,7 @@
 #include "PlayerBallData.h"
 #include "RunMap.h"
 #include "RunEventView.h"
+#include "RunEventMcpJson.h"
 #include "BallAcquisitionResultJson.h"
 
 #include <utility>
@@ -156,57 +157,18 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 	}
 	else if (scene == "event")
 	{
-		const auto event = game.CaptureRunEvent();
-		auto choices = nlohmann::json::array();
-		for (const auto& choice : event.choices)
-		{
-			auto targets = nlohmann::json::array();
-			for (const auto& target : choice.targets)
-			{
-				targets.push_back({
-					{ "target_index", target.index },
-					{ "instance_id", target.instanceId },
-					{ "label", target.label },
-					{ "detail", target.detail },
-				});
-			}
-			choices.push_back({
-				{ "choice_index", choices.size() },
-				{ "label", choice.label },
-				{ "detail", choice.detail },
-				{ "enabled", choice.enabled },
-				{ "requires_confirmation", choice.requiresConfirmation },
-				{ "effect_id", choice.effectId },
-				{ "hp_cost", choice.hpCost }, { "money_cost", choice.moneyCost },
-				{ "amount", choice.amount }, { "catalog_index", choice.catalogIndex },
-				{ "required_targets", choice.requiredTargets },
-				{ "ball_preview", choice.ballPreview ? BallDataToJson(*choice.ballPreview, -1) : nlohmann::json(nullptr) },
-				{ "targets", std::move(targets) },
-			});
-		}
-		state["run_event"] = {
-			{ "title", event.title },
-			{ "event_id", event.eventId },
-			{ "selection_choice", event.selectionChoice }, { "selected_instance_ids", event.selectedInstances },
-			{ "result", {
-				{ "pending", event.result.pending }, { "repeatable", event.result.repeatable },
-				{ "starts_battle", event.result.startsBattle },
-				{ "title", event.result.title }, { "detail", event.result.detail },
-				{ "hp_before", event.result.hpBefore }, { "hp_after", event.result.hpAfter },
-				{ "max_hp_before", event.result.maxHpBefore }, { "max_hp_after", event.result.maxHpAfter },
-				{ "ball_acquisition", WriteBallAcquisitionResult(event.result.acquisition) },
-				{ "money_before", event.result.moneyBefore }, { "money_after", event.result.moneyAfter },
-			} },
-			{ "choices", std::move(choices) },
-		};
-		if (event.treasureRelicIndex != InvalidTreasureRelic)
-			state["run_event"]["treasure_relic_index"] = event.treasureRelicIndex;
+		const auto event = game.CaptureRunEvent(true);
+		state["run_event"] = RunEventMcpJson::Write(event,
+			[&game](int index) { return game.GetDeckBall(index); },
+			[&game](int index) { return game.GetShopBall(index); },
+			[](const PlayerBallData& ball, int index) { return BallDataToJson(ball, index); });
+		state["available_actions"].push_back("evaluate_run_event");
 		if (event.result.pending)
 		{
 			state["available_actions"].push_back("continue_run_event");
 			state["available_actions"].push_back("continue_to_battle");
 		}
-		else if (!event.choices.empty())
+		else if (RunEventMcpJson::CanChoose(event))
 		{
 			state["available_actions"].push_back("choose_run_event");
 			if (event.choices.back().effectId == "leave")
@@ -234,8 +196,19 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 
 	if (game.IsClearRewardActive())
 	{
+		const bool choosingRelic = game.IsMidBossRelicSelectionActive();
+		const bool bonusChosen = game.IsClearRewardChosen();
+		bool newBallAvailable = false;
+		if (!choosingRelic && !game.IsClearRewardBallAcquired() &&
+			game.GetPlayerMoney() >= game.GetClearRewardBallCost())
+			for (int index = 0; index < game.GetClearRewardBallOfferCount(); ++index)
+				if (game.GetClearRewardBallOffer(index) != nullptr) newBallAvailable = true;
 		state["clear_reward_rule"] = {
             { "optional_new_ball_then_one_bonus", true },
+            { "reward_order_independent", true },
+            { "bonus_chosen", bonusChosen },
+            { "bonus_available", !choosingRelic && !bonusChosen },
+            { "new_ball_available", newBallAvailable },
             { "new_ball_price", game.GetClearRewardBallCost() },
             { "new_ball_acquired", game.IsClearRewardBallAcquired() },
 			{ "new_ball_offer_count", game.GetClearRewardBallOfferCount() },
@@ -248,19 +221,17 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 			} },
 			{ "rest_site_upgrade_requires_money", false },
 		};
-		if (game.IsMidBossRelicSelectionActive())
+		if (choosingRelic)
 		{
 			state["available_actions"].push_back("choose_relic");
 		}
-		else if (game.IsClearRewardChosen())
-		{
-			state["available_actions"].push_back(
-				"continue_after_reward");
-		}
 		else
 		{
-			state["available_actions"].push_back(
-				"choose_reward");
+			// 追加報酬を先に選んでも、任意の球購入は画面と同じく一度だけ可能。
+			if (!bonusChosen || newBallAvailable)
+				state["available_actions"].push_back("choose_reward");
+			if (bonusChosen)
+				state["available_actions"].push_back("continue_after_reward");
 		}
 	}
 }

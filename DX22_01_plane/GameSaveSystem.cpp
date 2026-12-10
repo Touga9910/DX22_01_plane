@@ -3,6 +3,7 @@
 #pragma execution_character_set("utf-8")
 
 #include "GameBalanceRuntime.h"
+#include "BalanceLogger.h"
 #include "GamePersistenceRuntime.h"
 #include "GameSaveManager.h"
 #include "GameRunSaveState.h"
@@ -62,6 +63,8 @@ bool Game::SaveRunCheckpoint(
 	bool sceneAlreadyActive,
 	bool showNotification)
 {
+	// 通常セーブを使わない検証でも、確定したイベントの記録はこの境界で残す。
+	BalanceLogger::GetInstance().Flush();
 	if (IsDebugMode())
 	{
 		if (showNotification)

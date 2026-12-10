@@ -63,6 +63,8 @@ namespace
     constexpr int MaxTotalSubsteps = 60000;
     constexpr std::size_t MaxPathPoints = 1000;
 
+    enum class EnemyDamageSource { OtherEffect, PlayerEnemyContact, EnemyEnemyContact };
+
     // 各ボールの物理・戦闘状態をコピーし、ショット予測用の初期状態を組み立てる。
     std::vector<Ball> Capture(const Input& input)
     {
@@ -284,6 +286,7 @@ namespace
                     const auto effect = BossCombatRules::ResolvePocket(ball.bossState, ball.hp, ball.maxHp);
                     ball.hp -= effect.damage;
                     result.damage += effect.damage;
+                    result.otherEnemyHpDamage += effect.damage;
                     result.bossPocketDamage += effect.damage;
                     result.bossPocketCount += effect.applied ? 1 : 0;
                     ball.defeated = ball.hp == 0;
@@ -303,6 +306,7 @@ namespace
 					ball.hp = 0;
 					ball.defeated = true;
                     result.damage += hpBefore - ball.hp;
+                    if (!wasDefeated) result.normalPocketRemovedHp += hpBefore - ball.hp;
 					if (!wasDefeated && ball.defeated)
 						HandleDefeatAnchors(ball);
                 }
@@ -419,7 +423,8 @@ namespace
 		}
 
 		// 敵に方向補正などを含むダメージを適用し、予測のHPと撃破情報を更新する。
-		void Damage(Ball& target, int amount, const Vector3& source, bool directional = true)
+		void Damage(Ball& target, int amount, const Vector3& source, bool directional = true,
+            EnemyDamageSource damageSource = EnemyDamageSource::OtherEffect)
 		{
 			if (!target.physics.enemy || target.defeated || amount <= 0) return;
 			const bool wasDefeated = target.defeated;
@@ -453,6 +458,10 @@ namespace
             target.hp = (std::max)(0, target.hp - applied);
             target.defeated = target.hp == 0;
             result.damage += before - target.hp;
+            const int hpDamage = before - target.hp;
+            if (damageSource == EnemyDamageSource::PlayerEnemyContact) result.playerEnemyHpDamage += hpDamage;
+            else if (damageSource == EnemyDamageSource::EnemyEnemyContact) result.enemyEnemyHpDamage += hpDamage;
+            else result.otherEnemyHpDamage += hpDamage;
 			if (!wasDefeated && target.defeated)
             {
                 HandleDefeatAnchors(target);
@@ -597,6 +606,7 @@ namespace
                     const auto effect = BossEncounterRules::MinionImpact(boss.bossState,boss.hp);
                     boss.hp -= effect.damage;
                     result.damage += effect.damage; result.bossFixedDamage += effect.damage; ++result.breakBallHits;
+                    result.otherEnemyHpDamage += effect.damage;
                     boss.defeated = boss.hp==0;
                     if (boss.defeated) { HandleDefeatAnchors(boss); boss.physics.enemy=false; }
                     minion.hp=0; minion.physics.enemy=false; minion.active=false;
@@ -630,6 +640,7 @@ namespace
                             boss.physics.enemy = false;
                         }
                         result.damage += before - boss.hp;
+                        result.otherEnemyHpDamage += before - boss.hp;
                         result.bossFixedDamage += before - boss.hp;
                         ++result.breakBallHits;
                         neutral.active = false;
@@ -886,8 +897,15 @@ namespace
 						if (b.physics.enemy) damage.second = 0;
 					}
 				}
-				Damage(a, damage.first + defeatedImpact.first, b.physics.position);
-				Damage(b, damage.second + defeatedImpact.second, a.physics.position);
+				// 観測の出所は敵コンポーネントの識別で決める。撃破後にphysics.enemyが
+                // falseとなった残骸の追突も敵同士へ分類し、上の生存接触/回復判定には触れない。
+                const bool playerEnemySource = (a.physics.player && !b.enemyId.empty()) ||
+                    (b.physics.player && !a.enemyId.empty());
+                const bool enemyEnemySource = !a.enemyId.empty() && !b.enemyId.empty();
+				const auto damageSource = playerEnemySource ? EnemyDamageSource::PlayerEnemyContact
+                    : enemyEnemySource ? EnemyDamageSource::EnemyEnemyContact : EnemyDamageSource::OtherEffect;
+				Damage(a, damage.first + defeatedImpact.first, b.physics.position, true, damageSource);
+				Damage(b, damage.second + defeatedImpact.second, a.physics.position, true, damageSource);
 				if (playerEnemy || enemyEnemy)
 				{
 					AdvanceCollisionStage(a, b.physics.id);
