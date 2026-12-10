@@ -485,6 +485,13 @@ Offer Build(const RunMap& map, const RunMapNode& node, const PlayerRunStatus& st
 {
 	auto offer = BuildRaw(map, node, status, deck, polishActions, eventId, hasGrindstone);
 	if (offer.id.empty()) return offer;
+	// 通常抽選では候補外だが、デバッグの直接指定時には利用できない理由を示す。
+	if (eventId == "crumbling_bridge" && deck.GetRewardTargetCount() <= PlayerDeck::MinimumDeckSize)
+	{
+		auto blocked = MakeOption(status, Effect::Remove, Utf8(u8"球を手放して渡る"), {});
+		Disable(blocked, Utf8(u8"デッキには6個以上の球が必要です"));
+		offer.options.push_back(std::move(blocked));
+	}
 	// 通常の6イベントがすべて利用できない場合に限り、ささやかな一度きりの代替を表示する。
 	// 研磨や結果画面の再表示によって繰り返し利用することはできない。
 	if (eventId == "water_station" && !HasAction(offer) && !AnyAction(map, node, status, deck, polishActions, hasGrindstone))

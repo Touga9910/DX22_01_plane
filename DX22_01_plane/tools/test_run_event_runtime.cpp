@@ -219,6 +219,59 @@ void CheckExpandedEvents()
 	assert(EventBallCollisionHealing("player_vampire", 4, 2, false) == 0);
 }
 
+void CheckUnavailableBridge()
+{
+	RunMap map;
+	map.Generate(812, 3, 12, 6);
+	const auto node = *map.Node(0);
+	RunController run;
+	for (int count : {1, 4, 5})
+	{
+		Configure(run, count);
+		const auto before = run.Deck().CaptureSnapshot();
+		const auto beforeTargets = RunEvents::CaptureDeck(run.Deck());
+		const auto beforeMap = map.Save();
+		const auto blocked = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, "crumbling_bridge");
+		assert(blocked.options.size() == 1);
+		const auto& choice = blocked.options.front().choice;
+		assert(!choice.enabled && choice.targets.empty());
+		assert(choice.detail.find(PlayerBallText::Utf8(u8"6個以上")) != std::string::npos);
+		assert(std::none_of(blocked.options.begin(), blocked.options.end(), [](const auto& option) {
+			return option.effect == RunEvents::Effect::Leave || option.effect == RunEvents::Effect::Reroll;
+		}));
+		RunEventResult result;
+		RunEvents::Application application;
+		int actions = 0;
+		for (int target : {-1, 0, 999})
+			assert(!RunEvents::Apply(map, node, "crumbling_bridge", run, actions, result, 0, target, application));
+		assert(!result.pending && actions == 0);
+		assert(run.Status().currentHp == 40 && run.Status().maxHp == 40 && run.Status().money == 100);
+		assert(run.Deck().GetRewardTargetCount() == count && map.Save() == beforeMap);
+		const auto after = run.Deck().CaptureSnapshot();
+		assert(after.nextInstanceId == before.nextInstanceId && after.randomEngine == before.randomEngine);
+		for (int i = 0; i < count; ++i)
+		{
+			const auto* ball = run.Deck().GetRewardTarget(i);
+			assert(ball->instanceId == beforeTargets[i].instanceId &&
+				ball->definitionId == before.drawPile[i].definitionId &&
+				ball->upgradeLevel == before.drawPile[i].upgradeLevel);
+		}
+		for (unsigned seed = 0; seed < 100; ++seed)
+		{
+			RunMap sample;
+			sample.Generate(seed, 3, 12, 6);
+			assert(RunEvents::SelectEventId(sample, *sample.Node(0), run.Status(), run.Deck()) != "crumbling_bridge");
+		}
+	}
+	Configure(run, 6);
+	const auto valid = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, "crumbling_bridge");
+	assert(valid.options.size() == 2);
+	assert(valid.options[0].effect == RunEvents::Effect::Remove && valid.options[0].choice.enabled &&
+		valid.options[0].choice.targets.size() == 1);
+	assert(valid.options[1].effect == RunEvents::Effect::Reroll && valid.options[1].choice.enabled &&
+		valid.options[1].hpCost == 3);
+}
+
 void CheckFixedEventTargets()
 {
 	for (const char* eventId : {"trade_workshop", "kind_spirit", "crumbling_bridge"})
@@ -413,6 +466,7 @@ void CheckShopStock()
 int main()
 {
 	CheckExpandedEvents();
+	CheckUnavailableBridge();
 	CheckFixedEventTargets();
 	if (!VerifyRestHealRounding()) return 1;
 	RunMap map;
