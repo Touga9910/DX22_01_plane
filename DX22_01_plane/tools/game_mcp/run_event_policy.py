@@ -16,10 +16,11 @@ from build_decision import (
     evaluate_ball_choices,
     evaluate_shop_ball_removal,
     evaluate_upgrade_choices,
+    would_lose_last_guard_at_low_hp,
 )
 
 
-MODEL = "run_event_policy_v1"
+MODEL = "run_event_policy_v2_owned_role_equivalence"
 
 
 def _dict(value: Any) -> dict[str, Any]:
@@ -216,18 +217,12 @@ class _Policy:
         deck = [ball for ball in self.deck if id(ball) not in removed_ids] + added
         if len(deck) < 5:
             return deck, "minimum_deck_size"
-        # Ultimate base balls fulfill the same owned-role requirement. This
-        # alias is only for build completion, never for real cards or effects.
-        aliases = {"player_ultimate_standard": "player_standard", "player_ultimate_guard": "player_guard"}
-        before_deck = [{**ball, "definition_id": aliases.get(str(ball.get("definition_id")), ball.get("definition_id"))} for ball in self.deck]
-        trial_deck = [{**ball, "definition_id": aliases.get(str(ball.get("definition_id")), ball.get("definition_id"))} for ball in deck]
-        before = build_progress_snapshot({**self.state, "deck_balls": before_deck}, self.profiles, self.build_id)
-        after = build_progress_snapshot({**self.state, "deck_balls": trial_deck}, self.profiles, self.build_id)
+        before = self.progress
+        after = build_progress_snapshot({**self.state, "deck_balls": deck}, self.profiles, self.build_id)
         if any(float(after.get(key, 0)) < float(before.get(key, 0)) for key in ("completion_rate", "functional_completion_rate")):
             return deck, "would_lose_build_role"
-        if self.hp * 100 <= self.max_hp * 60 and self.counts["player_guard"] == 1:
-            if not any(ball.get("definition_id") in {"player_guard", "player_ultimate_guard"} for ball in deck):
-                return deck, "would_lose_last_guard_at_low_hp"
+        if would_lose_last_guard_at_low_hp(self.state, deck):
+            return deck, "would_lose_last_guard_at_low_hp"
         return deck, ""
 
     def conversion(self, choice: dict[str, Any], base: dict[str, Any], targets: list[tuple[dict[str, Any], dict[str, Any]]]) -> dict[str, Any]:

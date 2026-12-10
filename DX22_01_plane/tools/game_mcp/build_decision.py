@@ -7,7 +7,14 @@ from typing import Any
 from axis_ability_rules import effective_minion_consume, heavy_finisher_preview
 from relic_rules import RELIC_NAME_ALIASES as CURRENT_RELIC_ALIASES, relic_acquisition_context
 
-DECISION_MODEL_VERSION = "build_strategy_v9_event_ball_upgrade_recovery"
+DECISION_MODEL_VERSION = "build_strategy_v10_owned_role_equivalence"
+
+# Only possession requirements accept these substitutes. Actual card IDs,
+# instance counts, material eligibility and shot rules remain unchanged.
+OWNED_REQUIREMENT_BASE_IDS = {
+    "player_ultimate_standard": "player_standard",
+    "player_ultimate_guard": "player_guard",
+}
 
 BALL_METADATA: dict[str, dict[str, Any]] = {
     "player_standard": {
@@ -179,6 +186,38 @@ def _ball_counts(state: dict[str, Any]) -> dict[str, int]:
         if definition_id:
             counts[definition_id] = counts.get(definition_id, 0) + 1
     return counts
+
+
+def _satisfies_owned_requirement(actual: str, required: str) -> bool:
+    return actual == required or OWNED_REQUIREMENT_BASE_IDS.get(actual) == required
+
+
+def _owned_requirement_count(counts: dict[str, int], *required: str) -> int:
+    # Count each actual definition once, even when alternatives overlap.
+    return sum(count for actual, count in counts.items()
+               if any(_satisfies_owned_requirement(actual, part) for part in required))
+
+
+def _owned_requirement_aliases(state: dict[str, Any]) -> list[dict[str, Any]]:
+    aliases = []
+    for actual, required in OWNED_REQUIREMENT_BASE_IDS.items():
+        owned = [ball for ball in _as_list(state.get("deck_balls"))
+                 if isinstance(ball, dict) and ball.get("definition_id") == actual]
+        if owned:
+            aliases.append({"actual_definition_id": actual,
+                "required_definition_id": required, "count": len(owned),
+                "instance_ids": [ball["instance_id"] for ball in owned
+                                 if type(ball.get("instance_id")) is int],
+                "scope": "owned_requirement_only_actual_card_ids_unchanged"})
+    return aliases
+
+
+def would_lose_last_guard_at_low_hp(state: dict[str, Any], remaining: list[dict[str, Any]]) -> bool:
+    """Protect the final ordinary/ultimate guard at the existing 60% boundary."""
+    _, hp, maximum, _ = _player_status(state)
+    return (hp * 100 <= maximum * 60
+            and _owned_requirement_count(_ball_counts(state), "player_guard") > 0
+            and _owned_requirement_count(_ball_counts({"deck_balls": remaining}), "player_guard") == 0)
 
 
 def _owned_relic_names(state: dict[str, Any]) -> set[str]:
@@ -431,13 +470,13 @@ def build_progress_snapshot(
     profile = profiles.get(profile_id, {})
     core_parts, support_parts = _build_parts(profile)
     counts = _ball_counts(state)
-    owned_core = [part for part in core_parts if counts.get(part, 0) > 0]
-    missing_core = [part for part in core_parts if counts.get(part, 0) == 0]
+    owned_core = [part for part in core_parts if _owned_requirement_count(counts, part) > 0]
+    missing_core = [part for part in core_parts if _owned_requirement_count(counts, part) == 0]
     owned_support = [
-        part for part in support_parts if counts.get(part, 0) > 0
+        part for part in support_parts if _owned_requirement_count(counts, part) > 0
     ]
     missing_support = [
-        part for part in support_parts if counts.get(part, 0) == 0
+        part for part in support_parts if _owned_requirement_count(counts, part) == 0
     ]
     total_parts = len(core_parts) + len(support_parts)
     completion_rate = (
@@ -456,21 +495,21 @@ def build_progress_snapshot(
         phase = "synergy"
     functional = [
         {"role": role, "alternatives": list(alternatives),
-         "owned": [part for part in alternatives if counts.get(part, 0) > 0],
-         "satisfied": any(counts.get(part, 0) > 0 for part in alternatives)}
+         "owned": [part for part in alternatives if _owned_requirement_count(counts, part) > 0],
+         "satisfied": _owned_requirement_count(counts, *alternatives) > 0}
         for role, alternatives in FUNCTIONAL_PART_GROUPS.get(profile_id, {
             part: (part,) for part in core_parts}).items()
     ]
     functional_missing = [group["role"] for group in functional if not group["satisfied"]]
     functional_rate = sum(group["satisfied"] for group in functional) / max(1, len(functional))
     setup_alternatives = SETUP_GENERATORS.get(profile_id, ())
-    setup_owned = [definition for definition in setup_alternatives if counts.get(definition, 0) > 0]
+    setup_owned = [definition for definition in setup_alternatives if _owned_requirement_count(counts, definition) > 0]
     consumer_present = any(group['role'] == 'Consumer' and group['satisfied'] for group in functional)
     needs_setup = bool(consumer_present and setup_alternatives and not setup_owned)
     finishers = [part for part in core_parts if part in RESOURCE_FINISHERS]
-    owned_finishers = [part for part in finishers if counts.get(part, 0) > 0]
-    missing_finishers = [part for part in finishers if counts.get(part, 0) == 0]
-    return {
+    owned_finishers = [part for part in finishers if _owned_requirement_count(counts, part) > 0]
+    missing_finishers = [part for part in finishers if _owned_requirement_count(counts, part) == 0]
+    result = {
         "profile_id": profile_id,
         "phase": phase,
         "build_complete": not missing_core,
@@ -499,6 +538,10 @@ def build_progress_snapshot(
         "goal_scope": "owned_basic_flow_setup_and_profile_finisher_not_activation",
         "resource_readiness": _resource_readiness(state, profile_id, counts),
     }
+    aliases = _owned_requirement_aliases(state)
+    if aliases:
+        result["owned_requirement_aliases"] = aliases
+    return result
 
 
 def _reward_priority_bonus(
@@ -1779,22 +1822,27 @@ def evaluate_shop_ball_removal(
         roles = list(data.get("roles", ()))
         generates_target = resource in data.get("generates", ())
         consumes_target = resource in data.get("consumes", ())
+        matched_requirements = [part for part in (*core_parts, *support_parts)
+                                if _satisfies_owned_requirement(definition_id, part)]
         supports_target = (
-            definition_id in support_parts
+            any(_satisfies_owned_requirement(definition_id, part) for part in support_parts)
             or (
                 "Support" in roles
                 and (generates_target or consumes_target)
             )
         )
-        is_core = definition_id in core_parts
+        is_core = any(_satisfies_owned_requirement(definition_id, part) for part in core_parts)
         reasons: list[str] = []
         protected = False
 
-        if profile_id == "standard" and definition_id == "player_standard":
-            protected = counts.get(definition_id, 0) <= minimum_deck_size
+        if profile_id == "standard" and _satisfies_owned_requirement(definition_id, "player_standard"):
+            protected = _owned_requirement_count(counts, "player_standard") <= minimum_deck_size
             if protected:
                 reasons.append("minimum_stable_attack_core")
-        elif (is_core or supports_target) and counts.get(definition_id, 0) <= 1:
+        elif (is_core or supports_target) and (
+            any(_owned_requirement_count(counts, part) <= 1 for part in matched_requirements)
+            if matched_requirements else counts.get(definition_id, 0) <= 1
+        ):
             protected = True
             reasons.append("last_core_or_required_support")
         if generates_target and len(composition["Generator"]) <= 1:
@@ -1808,6 +1856,9 @@ def evaluate_shop_ball_removal(
             reasons.append("last_profile_resource_finisher")
 
         remaining = [candidate for candidate in deck if candidate is not ball]
+        if would_lose_last_guard_at_low_hp(state, remaining):
+            protected = True
+            reasons.append("last_guard_at_low_hp")
         remaining_attacks = [
             max(0, int(_as_dict(candidate.get("status")).get("attack", 0)))
             for candidate in remaining
