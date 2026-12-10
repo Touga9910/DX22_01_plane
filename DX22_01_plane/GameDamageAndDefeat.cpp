@@ -395,6 +395,32 @@ void Game::NotifyEnemyDefeated(EnemyBall* enemy, const EnemyDefeatSnapshot& snap
 // 壁反射ショットのダメージ倍率を消費する。
 
 /// <summary>
+/// 限定球の有効衝突による回復を反映し、通常の衝突ダメージを回復へ置き換えるかを返す。
+/// </summary>
+bool Game::ResolveEventBallContact(bool direct)
+{
+    const auto* ball = m_RunController->Deck().GetCurrent();
+    if (!ball || GetBattleState() != BattleState::BallsMoving || !m_RunController->Deck().IsCurrentUsed())
+        return false;
+    const int amount = EventBallCollisionHealing(ball->definitionId, ball->status.attack, ball->status.impactAttack, direct);
+    if (amount > 0)
+    {
+        const auto players = GameRuntime::World().GetComponents<PlayerBall>();
+        if (!players.empty())
+        {
+            auto* player = players.front();
+            const int before = player->GetHP();
+            const int after = (std::min)(player->GetMaxHP(), before + amount);
+            player->SetHP(after);
+            m_RunController->Status().currentHp = after;
+            RecordBalanceEvent("event_ball_heal", {{"ball_id", ball->definitionId}, {"direct", direct},
+                {"amount", after - before}});
+        }
+    }
+    return ball->definitionId == "player_healing";
+}
+
+/// <summary>
 /// ダメージを伴う衝突を種類別にレリックへ記録し、該当する場合はプレイヤー球の能力を更新する。
 /// </summary>
 void Game::NotifyDamageBallCollision(

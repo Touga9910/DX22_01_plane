@@ -120,6 +120,7 @@ void GameBattleEvents::WallImpact(const Vector3&,float,const void*) { std::abort
 void GameBattleEvents::PlayerPiercedEnemy(EnemyBall*,const Vector3&,const Vector3&) { std::abort(); }
 void GameBattleEvents::PlayerChainImpact(const Vector3&,const EnemyBall*,int,float) { std::abort(); }
 void GameBattleEvents::AnchorStopped(EnemyBall*) { std::abort(); }
+bool GameBattleEvents::EventBallContact(bool) { return false; }
 void GameBattleEvents::DamageBallCollision(DamageBallCollisionType type)
 {
     shot.Contact(type==DamageBallCollisionType::PlayerEnemy);

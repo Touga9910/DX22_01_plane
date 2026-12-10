@@ -6,6 +6,7 @@
 #include <optional>
 #include <random>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct PlayerDeckSnapshot
@@ -20,6 +21,7 @@ struct PlayerDeckSnapshot
     bool currentBallUsed = false;
     std::uint64_t nextInstanceId = 1;
     std::mt19937 randomEngine;
+    bool healingBallUsed = false;
 };
 
 struct BuildContinuationOfferRoll
@@ -90,6 +92,7 @@ public:
     /// <summary>
     /// 現在の球がショットで使用済みかを返す。
     /// </summary>
+    bool HealingBallUsed() const { return m_HealingBallUsed; }
     bool IsCurrentUsed() const { return m_IsCurrentBallUsed; }
 
     const PlayerBallData* GetCurrent() const;
@@ -132,6 +135,11 @@ public:
     BuildContinuationOfferRoll RollBuildContinuationOffers(int offerSize = 3,
         bool distinct = false);
     bool AddCatalogBall(int index);
+    bool AddBall(PlayerBallData ball);
+    PlayerBallData* LastAcquiredBall() { return m_DrawPile.empty() ? nullptr : &m_DrawPile.back(); }
+    const PlayerBallData* FindDefinition(std::string_view id) const;
+    void SetEventDefinitions(const std::vector<PlayerBallData>& definitions);
+    bool ReplaceRewardTarget(int targetIndex, const PlayerBallData& definition);
     bool RemoveRewardTarget(int index);
     bool ReplaceRewardTarget(int targetIndex, int catalogIndex);
 
@@ -145,11 +153,13 @@ private:
 
 private:
     std::vector<PlayerBallData> m_DefaultDeck;      // 初期デッキ
+    std::vector<PlayerBallData> m_EventDefinitions;
     std::vector<PlayerBallData> m_Catalog;          // ショップで購入できるボール定義
     std::vector<PlayerBallData> m_DrawPile;         // 山札
     std::vector<PlayerBallData> m_DiscardPile;      // 捨て札
     std::vector<PlayerBallData> m_OfferedBalls;     // 今回提示しているボール
     std::optional<PlayerBallData> m_CurrentBall;    // 現在使用中のボール
+    bool m_HealingBallUsed = false;
     bool m_IsCurrentBallUsed = false;               // 現在ボールを使用済みかどうか
     std::uint64_t m_NextInstanceId = 1;              // 同名ボールを区別するランタイムID
     std::mt19937 m_RandomEngine{ std::random_device{}() };

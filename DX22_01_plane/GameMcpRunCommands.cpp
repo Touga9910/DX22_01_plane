@@ -225,7 +225,7 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 			}
 			return index.is_number_integer() && index >= minIndex && index <= maxIndex;
 		};
-		if (!isValidIndex(choice, 0) || !isValidIndex(target, -1))
+		if (!isValidIndex(choice, 0) || !isValidIndex(target, -2))
 		{
 			return CommandResult(false, "The choice or target index is invalid.");
 		}
@@ -251,8 +251,8 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 			const auto event = game.CaptureRunEvent();
 			if (event.result.pending)
 				return CommandResult(game.ContinueRunEvent(), "Continue the event result.");
-			if (event.choices.empty() || !game.ChooseRunEvent(
-				static_cast<int>(event.choices.size()) - 1, -1))
+			if (event.choices.empty() || event.choices.back().effectId != "leave" ||
+				!game.ChooseRunEvent(static_cast<int>(event.choices.size()) - 1, -1))
 			{
 				return CommandResult(false, "There is no active run event to leave.");
 			}

@@ -241,9 +241,10 @@ void Game::LoadPlayerStatusFromJson(
 		loadResult.heavyStackGainLimitPerTurn);
 	std::vector<PlayerBallData> unlockedCatalog;
 	for (const auto& ball : loadResult.ballDefinitions)
-		if (m_PersistenceRuntime->Profile().IsBallUnlocked(ball.definitionId))
+		if (!IsEventExclusiveBall(ball.definitionId) && m_PersistenceRuntime->Profile().IsBallUnlocked(ball.definitionId))
 			unlockedCatalog.push_back(ball);
 	m_RunController->Deck().SetCatalog(unlockedCatalog);
+	m_RunController->Deck().SetEventDefinitions(loadResult.ballDefinitions);
 
 	std::vector<PlayerBallData> defaultDeck =
 		PlayerBallDataLoader::LoadDeck(

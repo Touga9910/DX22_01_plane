@@ -137,6 +137,11 @@ int GameBattleView::ScaleEnemyCollisionDamage(int damage)
 /// <summary>
 /// 現在使用している球が貫通カテゴリかを返す。
 /// </summary>
+bool GameBattleEvents::EventBallContact(bool direct)
+{
+    return Game::GetInstance()->ResolveEventBallContact(direct);
+}
+
 bool GameBattleView::IsCurrentShotPierceCategory()
 {
     const PlayerBallData* ball =

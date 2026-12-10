@@ -218,7 +218,7 @@ bool GameMcpBridge::Initialize(
 /// <summary>
 /// 設定したフレーム間隔で保留中のコマンドを処理し、ゲーム状態を公開する。
 /// </summary>
-void GameMcpBridge::Update(Game& game)
+void GameMcpBridge::Update(Game& game, bool transitionActive)
 {
 	if (!m_Enabled)
 	{
@@ -226,7 +226,7 @@ void GameMcpBridge::Update(Game& game)
 	}
 
 	m_FramesUntilCommandPoll--;
-	if (m_FramesUntilCommandPoll <= 0)
+	if (m_FramesUntilCommandPoll <= 0 && !transitionActive)
 	{
 		ProcessPendingCommand(game);
 		m_FramesUntilCommandPoll = m_CommandPollIntervalFrames;

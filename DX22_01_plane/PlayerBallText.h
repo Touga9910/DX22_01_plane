@@ -55,6 +55,10 @@ namespace PlayerBallText
     inline const char* GetName(const std::string& id)
     {
         if (id == "player_guard") return Utf8(u8"防御球");
+        if (id == "player_healing") return Utf8(u8"治癒球");
+        if (id == "player_vampire") return Utf8(u8"吸血球");
+        if (id == "player_ultimate_standard") return Utf8(u8"究極のスタンダード球");
+        if (id == "player_ultimate_guard") return Utf8(u8"究極の防御球");
 
         if (id == "player_standard") return Utf8(u8"スタンダード球");
         if (id == "player_heavy") return Utf8(u8"ヘビー球");
@@ -90,6 +94,10 @@ namespace PlayerBallText
     /// </summary>
     inline const char* GetDescription(const std::string& id)
     {
+        if (id == "player_healing") return Utf8(u8"1戦闘に1ショットだけ使用可能。敵への直撃と敵同士の有効衝突はダメージの代わりにHPを回復する。");
+        if (id == "player_vampire") return Utf8(u8"生存中の敵への有効な直撃ごとにダメージを与えながらHPを1回復する。+2ではHPを2回復する。");
+        if (id == "player_ultimate_standard") return Utf8(u8"攻撃力4→5→6、衝突力2。");
+        if (id == "player_ultimate_guard") return Utf8(u8"ショット時にシールド5→6→7を得る。敵同士の有効衝突ごとにシールドを1得る。");
         if (id == "player_guard") return Utf8(u8"ショット時にシールド3（+1で4、+2で5）を得る。追突力は0→1→1。+2では敵同士の有効衝突ごとにシールド1を得る。シールドはそのターン終了で消える。");
 
         if (id == "player_standard") return Utf8(u8"特殊効果を持たない基本球。強化ごとに攻撃力が上昇する。");
@@ -297,7 +305,20 @@ namespace PlayerBallText
 
         if (id == "player_standard")
             t(u8"特殊効果のない基本球。");
-        else if (id == "player_guard")
+        else if (id == "player_healing")
+        {
+            t(u8"敵への直撃でHP+"); n(s.attack);
+            t(u8"、生存敵同士の衝突でHP+"); n(s.impactAttack);
+            t(u8"。ダメージの代わりに回復。1戦闘につき1ショット。");
+        }
+        else if (id == "player_vampire")
+        {
+            t(u8"生存敵への直撃でダメージと同時にHP+");
+            n(EventBallCollisionHealing(id, s.attack, s.impactAttack, true)); t(u8"。");
+        }
+        else if (id == "player_ultimate_standard")
+            t(u8"基礎攻撃力と追突力に優れる。");
+        else if (id == "player_guard" || id == "player_ultimate_guard")
         {
             t(u8"ショット開始時シールド+"); n(s.shotShield); t(u8"（ターン終了まで）");
             if (s.enemyCollisionShield > 0) { line(); t(u8"生存敵同士の有効衝突でシールド+"); n(s.enemyCollisionShield); }
@@ -472,9 +493,14 @@ namespace PlayerBallText
     inline std::string GetStats(const PlayerBallData& ball, const BallStatus& s)
     {
         std::ostringstream text;
-        text << Utf8(u8"攻撃") << s.attack << Utf8(u8" / 追突") << s.impactAttack;
         const std::string& id = ball.definitionId;
-        if (id == "player_guard")
+        if (id == "player_healing")
+            text << Utf8(u8"直撃回復+") << s.attack << Utf8(u8" / 衝突回復+") << s.impactAttack;
+        else
+            text << Utf8(u8"攻撃") << s.attack << Utf8(u8" / 追突") << s.impactAttack;
+        if (id == "player_vampire")
+            text << Utf8(u8" / 直撃回復+") << EventBallCollisionHealing(id, s.attack, s.impactAttack, true);
+        else if (id == "player_guard" || id == "player_ultimate_guard")
             text << Utf8(u8" / ショット盾+") << s.shotShield
                  << Utf8(u8" / 敵同士衝突の盾+") << s.enemyCollisionShield;
         else if (id == "player_heavy")

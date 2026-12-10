@@ -40,7 +40,7 @@ namespace
 		if (!result.pending) return nullptr;
 		return { {"event_id", result.eventId}, {"title", result.title}, {"detail", result.detail},
 			{"repeatable", result.repeatable}, {"hp_before", result.hpBefore}, {"hp_after", result.hpAfter},
-			{"money_before", result.moneyBefore}, {"money_after", result.moneyAfter} };
+			{"money_before", result.moneyBefore}, {"money_after", result.moneyAfter}, {"starts_battle", result.startsBattle} };
 	}
 
 	/// <summary>
@@ -387,6 +387,7 @@ bool GameSaveManager::Save(
 					? BallToJson(*deck.currentBall) : json(nullptr) },
 				{ "previous_held_offer_index", deck.previousHeldOfferIndex },
 				{ "current_ball_used", deck.currentBallUsed },
+				{ "healing_ball_used", deck.healingBallUsed },
 				{ "next_instance_id", deck.nextInstanceId },
 				{ "random_state", SerializeEngine(deck.randomEngine) },
 			} },
@@ -611,6 +612,7 @@ bool GameSaveManager::Load(
 			deckJson.at("previous_held_offer_index").get<int>();
 		restoredDeck.currentBallUsed =
 			deckJson.at("current_ball_used").get<bool>();
+		restoredDeck.healingBallUsed = deckJson.value("healing_ball_used", false);
 		restoredDeck.nextInstanceId =
 			deckJson.at("next_instance_id").get<std::uint64_t>();
 		restoredDeck.randomEngine = DeserializeEngine<std::mt19937>(
@@ -660,7 +662,8 @@ bool GameSaveManager::Load(
 					needsLegacyEventId = true;
 				}
 			}
-			if ((!runEventId.empty() && FindRunEventDefinition(runEventId) == nullptr) ||
+			if ((!runEventId.empty() && FindRunEventDefinition(runEventId) == nullptr &&
+				ParseTreasureRelic(runEventId, rules.relicCount) == InvalidTreasureRelic) ||
 				(resumeScene != SceneType::Event && !runEventId.empty()))
 				throw std::runtime_error(UiText::InvalidSaveData);
 			if (sceneState.contains("run_event_result") && !sceneState.at("run_event_result").is_null())
@@ -671,16 +674,18 @@ bool GameSaveManager::Load(
 				runEventResult.title = saved.at("title").get<std::string>();
 				runEventResult.detail = saved.at("detail").get<std::string>();
 				runEventResult.repeatable = saved.at("repeatable").get<bool>();
+				runEventResult.startsBattle = saved.value("starts_battle", false);
 				runEventResult.hpBefore = saved.at("hp_before").get<int>();
 				runEventResult.hpAfter = saved.at("hp_after").get<int>();
 				runEventResult.moneyBefore = saved.at("money_before").get<int>();
 				runEventResult.moneyAfter = saved.at("money_after").get<int>();
 				if (resumeScene != SceneType::Event || runEventId.empty() || runEventResult.eventId != runEventId ||
 					runEventResult.title.empty() || runEventResult.title.size() > 512 || runEventResult.detail.size() > 16384 ||
-					runEventResult.hpBefore <= 0 || runEventResult.hpBefore > restoredStatus.maxHp ||
+					runEventResult.hpBefore <= 0 || runEventResult.hpBefore > (runEventId == "blood_pact" ? 100000 : restoredStatus.maxHp) ||
 					runEventResult.hpAfter != restoredStatus.currentHp || runEventResult.moneyBefore < 0 ||
 					runEventResult.moneyAfter != restoredStatus.money ||
-					(runEventResult.repeatable && runEventId != "polishing_table"))
+					(runEventResult.repeatable && runEventId != "polishing_table") ||
+					(runEventResult.startsBattle && runEventId != "forest_rest"))
 					throw std::runtime_error(UiText::InvalidSaveData);
 			}
 			if (runEventActions < 0 || runEventActions > 1000000 ||
@@ -712,8 +717,10 @@ bool GameSaveManager::Load(
 				if (index < 0) throw std::runtime_error(UiText::InvalidSaveData);
 				const int relicIndex = RelicSaveData::ResolveIndex(index, relicLayout);
 				if (relicIndex < 0) continue;
-				if (relicIndex >= rules.relicCount || (relicLayout != RelicSaveData::Layout::Current &&
-					relicIndex >= RelicSaveData::PreviousCount))
+				if (relicIndex >= rules.relicCount ||
+					relicIndex == static_cast<int>(RelicType::PortableGrindstone) || (relicLayout != RelicSaveData::Layout::Current &&
+					relicIndex >= (relicLayout == RelicSaveData::Layout::BeforeGrindstone
+						? static_cast<int>(RelicType::PortableGrindstone) : RelicSaveData::PreviousCount)))
 				{
 					throw std::runtime_error(UiText::InvalidSaveData);
 				}
@@ -758,8 +765,13 @@ bool GameSaveManager::Load(
 				activeMapNode != nullptr && (
 					(resumeScene == SceneType::Shop && activeMapNode->type == StageRouteType::Shop) ||
 					(resumeScene == SceneType::RestSite && activeMapNode->type == StageRouteType::RestSite) ||
-					(resumeScene == SceneType::Event && activeMapNode->type == StageRouteType::Event) ||
-					(resumeScene == SceneType::Battle && (activeMapNode->type == StageRouteType::NormalBattle || activeMapNode->type == StageRouteType::MidBoss)));
+					(resumeScene == SceneType::Event && (
+						(activeMapNode->type == StageRouteType::Event && !restoredMap.ActiveEventBattle() && !restoredMap.ActiveForestBattle() &&
+							ParseTreasureRelic(runEventId, rules.relicCount) == InvalidTreasureRelic) ||
+						(activeMapNode->type == StageRouteType::Treasure &&
+							ParseTreasureRelic(runEventId, rules.relicCount) != InvalidTreasureRelic))) ||
+					(resumeScene == SceneType::Battle && (activeMapNode->type == StageRouteType::NormalBattle ||
+						activeMapNode->type == StageRouteType::MidBoss || restoredMap.ActiveEventBattle() || restoredMap.ActiveForestBattle())));
 		}
 		else if (runPhase == RunPhase::BossPreparation)
 			mapSceneValid = resumeScene == SceneType::RestSite && activeMapNode && activeMapNode->type == StageRouteType::BossPreparation;
@@ -774,11 +786,40 @@ bool GameSaveManager::Load(
 			mapSceneValid = resumeScene == SceneType::Battle && activeMapNode && activeMapNode->type == StageRouteType::FinalBoss;
 		if (restoredMap.CompletedAreas() != areaProgress || !mapSceneValid)
 			throw std::runtime_error(UiText::InvalidSaveData);
+		const int treasure = ParseTreasureRelic(runEventId, rules.relicCount);
+		if (treasure >= 0 && (treasure == static_cast<int>(RelicType::PortableGrindstone) ||
+			relics[treasure] != runEventResult.pending))
+			throw std::runtime_error(UiText::InvalidSaveData);
+		if (restoredMap.EventSelectionChoice() >= 0)
+		{
+			const bool forge = runEventId == "ultimate_forge";
+			if (resumeScene != SceneType::Event || runEventResult.pending ||
+				(!forge && runEventId != "blood_pact") ||
+				(!forge && restoredMap.EventSelectionChoice() != 0) ||
+				(forge && restoredMap.EventSelectedInstances().size() > 2))
+				throw std::runtime_error(UiText::InvalidSaveData);
+			const char* material = restoredMap.EventSelectionChoice() == 0 ? "player_standard" : "player_guard";
+			for (auto id : restoredMap.EventSelectedInstances())
+			{
+				const auto isTarget = [&](const PlayerBallData& ball)
+				{
+					return ball.instanceId == id && (!forge || ball.definitionId == material);
+				};
+				const auto hasTarget = [&](const auto& cards)
+				{
+					return std::any_of(cards.begin(), cards.end(), isTarget);
+				};
+				if (!hasTarget(restoredDeck.drawPile) && !hasTarget(restoredDeck.discardPile) &&
+					!hasTarget(restoredDeck.offeredBalls) &&
+					(!restoredDeck.currentBall || !isTarget(*restoredDeck.currentBall)))
+					throw std::runtime_error(UiText::InvalidSaveData);
+			}
+		}
 		if (needsLegacyEventId)
 		{
 			std::seed_seq eventSeed{restoredMap.Seed(), static_cast<unsigned>(activeMapNode->id), 17u};
 			std::mt19937 eventRandom(eventSeed);
-			runEventId = RunEventDefinitions()[eventRandom() % RunEventDefinitions().size()].id;
+			runEventId = RunEventDefinitions()[eventRandom() % 6u].id; // 旧形式の固定候補数
 		}
 
 		request = {};

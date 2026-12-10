@@ -167,6 +167,28 @@
       "id": "player_origin_anchor", "category": "anchor",
       "status": { "attack": 1, "knockbackTransfer": 0.0, "anchorEnemyStackGenerate": 1, "abilities": { "returnToShotStart": true } },
       "upgrades": [ { "attack": 1, "anchorEnemyStackGenerate": 2, "nextAnchorGrantBonus": 1 }, { "attack": 2, "anchorEnemyStackGenerate": 3, "nextAnchorGrantBonus": 2 } ]
+    },
+    {
+      "id": "player_healing", "category": "standard",
+      "status": { "attack": 2, "impactAttack": 1 },
+      "upgrades": [ { "attack": 3, "impactAttack": 1 }, { "attack": 4, "impactAttack": 2 } ]
+    },
+    {
+      "id": "player_vampire", "category": "standard",
+      "status": { "attack": 2, "impactAttack": 1 },
+      "upgrades": [ { "attack": 3, "impactAttack": 1 }, { "attack": 4, "impactAttack": 2 } ]
+    },
+    {
+      "id": "player_ultimate_standard", "category": "standard",
+      "status": { "attack": 4, "impactAttack": 2 },
+      "upgrades": [ { "attack": 5, "impactAttack": 2 }, { "attack": 6, "impactAttack": 2 } ]
+    },
+    {
+      "id": "player_ultimate_guard", "category": "standard",
+      "status": { "attack": 1, "impactAttack": 1, "shotShield": 5, "enemyCollisionShield": 1 },
+      "upgrades": [
+        { "attack": 1, "shotShield": 6 }, { "attack": 2, "shotShield": 7 }
+      ]
     }
   ],
   "currentHp": 50,

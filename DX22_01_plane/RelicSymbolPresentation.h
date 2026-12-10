@@ -95,6 +95,13 @@ namespace RelicSymbolPresentation
             for(float v:{.35f,.57f}) for(float u:{.29f,.5f,.71f}) ring(u,v,.073f);
             ring(.5f,.79f,.073f);
             break;
+        case RelicType::PortableGrindstone:
+            ring(.51f,.46f,.22f);
+            ring(.51f,.46f,.06f);
+            box(.25f,.68f,.77f,.77f);
+            line(.29f,.34f,.21f,.25f);
+            line(.18f,.46f,.28f,.46f);
+            break;
         case RelicType::BallMerchant:
             draw->AddTriangle(p(.2f,.4f),p(.5f,.21f),p(.8f,.4f),ink,stroke);
             box(.25f,.4f,.75f,.76f); line(.25f,.53f,.75f,.53f);

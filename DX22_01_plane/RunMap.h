@@ -1,14 +1,18 @@
 ﻿#pragma once
 #include "json/json.hpp"
 #include <algorithm>
+#include <array>
+#include <limits>
 #include <bit>
 #include <cstdint>
 #include <random>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 #include <vector>
 #include <utility>
 
-enum class StageRouteType { NormalBattle, MidBoss, Shop, RestSite, FinalBoss, BossPreparation, Event };
+enum class StageRouteType { NormalBattle, MidBoss, Shop, RestSite, FinalBoss, BossPreparation, Event, Treasure };
 
 // ルート種別をセーブデータやMCP出力で使用する文字列IDへ変換
 /// <summary>
@@ -25,6 +29,7 @@ inline const char* RunMapRouteId(StageRouteType type)
     case StageRouteType::FinalBoss: return "final_boss";
     case StageRouteType::BossPreparation: return "boss_preparation";
     case StageRouteType::Event: return "event";
+    case StageRouteType::Treasure: return "treasure";
     default: return "unknown";
     }
 }
@@ -52,6 +57,16 @@ class RunMap
     std::vector<RunMapNode> m_Nodes;
     std::vector<int> m_Path;
     int m_Active = -1;
+    std::vector<std::string> m_EventHistory;
+    int m_EventSelectionChoice = -1;
+    std::vector<std::uint64_t> m_EventSelectedInstances;
+    int m_EventBattleChance = 10;
+    int m_ActiveEventRollChance = 0;
+    bool m_ActiveEventBattle = false;
+    bool m_ActiveForestBattle = false;
+    int m_AssignmentAttempts = 0;
+    int m_DuplicateBranches = 0;
+    int m_AssignmentShortfall = 0;
 
     // 指定した2ノード間を接続重複を除外し、接続先IDを昇順に保つ。
     /// <summary>
@@ -310,11 +325,164 @@ class RunMap
         }
     }
 
+    void GeneratePaths(std::mt19937& rng)
+    {
+        constexpr int lanes = 7;
+        using Row = std::array<unsigned, lanes>;
+        std::vector<Row> edges(m_AreaCount);
+        std::vector<unsigned> occupied(m_AreaCount);
+        int firstStart = 0;
+        for (int path = 0; path < 6 && m_AreaCount > 0; ++path)
+        {
+            int lane = static_cast<int>(rng() % (path == 1 ? lanes - 1 : lanes));
+            if (path == 0) firstStart = lane;
+            if (path == 1 && lane >= firstStart) ++lane;
+            int previousLane = -1;
+            for (int row = 0; row < m_AreaCount; ++row)
+            {
+                occupied[row] |= 1u << lane;
+                if (row + 1 == m_AreaCount) break;
+                std::vector<int> candidates;
+                std::vector<int> preferred;
+                for (int to = (std::max)(0, lane - 1); to <= (std::min)(lanes - 1, lane + 1); ++to)
+                {
+                    bool crosses = false;
+                    for (int from = 0; from < lanes; ++from)
+                        for (int end = 0; end < lanes; ++end)
+                            if ((edges[row][from] & (1u << end)) != 0)
+                                crosses |= (from < lane && end > to) || (from > lane && end < to);
+                    if (crosses) continue;
+                    candidates.push_back(to);
+                    bool rejoins = false;
+                    if (previousLane >= 0)
+                        for (int sibling = 0; sibling < lanes; ++sibling)
+                            if (sibling != lane && (edges[row - 1][previousLane] & (1u << sibling)) &&
+                                (edges[row][sibling] & (1u << to)))
+                                rejoins = true;
+                    if (!rejoins) preferred.push_back(to);
+                }
+                const auto& choices = preferred.empty() ? candidates : preferred;
+                const int to = choices[rng() % choices.size()];
+                edges[row][lane] |= 1u << to;
+                previousLane = lane;
+                lane = to;
+            }
+        }
+
+        std::vector<std::array<int, lanes>> ids(m_AreaCount);
+        for (int row = 0; row < m_AreaCount; ++row)
+            for (int lane = 0; lane < lanes; ++lane)
+                if (occupied[row] & (1u << lane))
+                {
+                    const int id = static_cast<int>(m_Nodes.size());
+                    ids[row][lane] = id;
+                    m_Nodes.push_back({id, m_StartArea + row, lane, StageRouteType::NormalBattle, {}});
+                }
+        for (int row = 0; row + 1 < m_AreaCount; ++row)
+            for (int from = 0; from < lanes; ++from)
+                for (int to = 0; to < lanes; ++to)
+                    if (edges[row][from] & (1u << to))
+                        Connect(ids[row][from], ids[row + 1][to]);
+
+        const int prep = static_cast<int>(m_Nodes.size());
+        m_Nodes.push_back({prep, m_StartArea + m_AreaCount, CenterLane(), StageRouteType::BossPreparation, {prep + 1}});
+        m_Nodes.push_back({prep + 1, m_StartArea + m_AreaCount + 1, CenterLane(), StageRouteType::FinalBoss, {}});
+        for (int id = 0; id < prep; ++id)
+            if (m_Nodes[id].floor + 1 == m_StartArea + m_AreaCount) Connect(id, prep);
+    }
+
+    void AssignPathTypes(std::mt19937& rng)
+    {
+        using Route = StageRouteType;
+        constexpr std::array<Route, 5> types{
+            Route::NormalBattle, Route::Event, Route::MidBoss, Route::Shop, Route::RestSite};
+        std::vector<int> variable;
+        std::vector<std::vector<int>> parents(m_Nodes.size());
+        int fixedBattles = 0;
+        for (auto& node : m_Nodes)
+        {
+            for (int next : node.next) parents[next].push_back(node.id);
+            if (node.floor >= m_StartArea + m_AreaCount) continue;
+            switch (node.floor + 1)
+            {
+            case 1: ++fixedBattles; break;
+            case 9: node.type = Route::Treasure; break;
+            case 15: node.type = Route::RestSite; break;
+            default: variable.push_back(node.id); break;
+            }
+        }
+
+        const int count = static_cast<int>(variable.size());
+        std::array<int, 5> targets{0, 0, (count * 8 + 50) / 100,
+            (count * 5 + 50) / 100, (count * 12 + 50) / 100};
+        const int battleOrEvent = count - targets[2] - targets[3] - targets[4];
+        targets[1] = (std::min)(battleOrEvent, ((battleOrEvent + fixedBattles) * 4 + 5) / 10);
+        targets[0] = battleOrEvent - targets[1];
+
+        std::vector<Route> best(m_Nodes.size());
+        int bestScore = (std::numeric_limits<int>::max)();
+        for (int attempt = 0; attempt < 128; ++attempt)
+        {
+            ++m_AssignmentAttempts;
+            auto order = variable;
+            for (std::size_t i = order.size(); i > 1; --i)
+                std::swap(order[i - 1], order[rng() % i]);
+            std::vector<bool> assigned(m_Nodes.size(), true);
+            for (int id : variable) assigned[id] = false;
+            auto remaining = targets;
+            int duplicates = 0;
+            for (int id : order)
+            {
+                const auto& node = m_Nodes[id];
+                const int area = node.floor + 1;
+                int selected = 0;
+                int selectedDuplicates = 0;
+                int bestCandidate = (std::numeric_limits<int>::min)();
+                for (int index = 0; index < static_cast<int>(types.size()); ++index)
+                {
+                    const Route type = types[index];
+                    if ((area <= 5 && (type == Route::MidBoss || type == Route::RestSite)) ||
+                        (area == 14 && type == Route::RestSite)) continue;
+                    const auto isSame = [&](int other) { return assigned[other] && m_Nodes[other].type == type; };
+                    if (index >= 2 && (std::any_of(parents[id].begin(), parents[id].end(), isSame) ||
+                        std::any_of(node.next.begin(), node.next.end(), isSame))) continue;
+
+                    int matches = 0;
+                    for (int from : parents[id])
+                        for (int sibling : m_Nodes[from].next)
+                            matches += isSame(sibling) ? 1 : 0;
+                    const int score = -10000 * matches + (remaining[index] > 0 ? 1000 : 0)
+                        + remaining[index] * 2 + static_cast<int>(rng() % 32);
+                    if (score <= bestCandidate) continue;
+                    selected = index;
+                    selectedDuplicates = matches;
+                    bestCandidate = score;
+                }
+                m_Nodes[id].type = types[selected];
+                assigned[id] = true;
+                --remaining[selected];
+                duplicates += selectedDuplicates;
+            }
+            int shortfall = 0;
+            for (int missing : remaining) shortfall += (std::max)(0, missing);
+            const int score = duplicates * (count + 1) + shortfall;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                m_DuplicateBranches = duplicates;
+                m_AssignmentShortfall = shortfall;
+                for (const auto& node : m_Nodes) best[node.id] = node.type;
+            }
+            if (score == 0) break;
+        }
+        for (auto& node : m_Nodes) node.type = best[node.id];
+    }
+
 public:
     /// <summary>
     /// ルート生成方式のバージョンに合わせて、中央レーンの番号を返す。
     /// </summary>
-    int CenterLane() const { return m_Version == 1 ? 1 : 2; }
+    int CenterLane() const { return m_Version >= 6 ? 3 : m_Version == 1 ? 1 : 2; }
     /// <summary>
     /// 現在のルート生成に使ったシードを返す。
     /// </summary>
@@ -329,11 +497,24 @@ public:
     {
         if (startArea < 0 || startArea > 1000000 || areaCount < 0 || areaCount > 15)
             throw std::runtime_error("Invalid run map extent");
-        if (version < 1 || version > 5) throw std::runtime_error("Unsupported run map version");
+        if (version < 1 || version > 6) throw std::runtime_error("Unsupported run map version");
         m_Version = version;
         m_Seed = seed; m_StartArea = startArea; m_AreaCount = areaCount;
         m_EntryOverride = -1; m_Nodes.clear(); m_Path.clear(); m_Active = -1;
+        m_EventHistory.clear();
+        ClearEventSelection();
+        m_EventBattleChance = 10;
+        m_ActiveEventRollChance = 0;
+        m_ActiveEventBattle = false;
+        m_ActiveForestBattle = false;
+        m_AssignmentAttempts = m_DuplicateBranches = m_AssignmentShortfall = 0;
         std::mt19937 rng(seed);
+        if (m_Version == 6)
+        {
+            GeneratePaths(rng);
+            AssignPathTypes(rng);
+            return;
+        }
         if (m_Version >= 2)
         {
             GenerateBranching(rng);
@@ -461,7 +642,13 @@ public:
     {
         if (m_Nodes.empty() || m_Active >= 0) return {};
         if (!m_Path.empty()) return m_Nodes[m_Path.back()].next;
-        return m_AreaCount > 0 ? std::vector<int>{0, 1, 2} : std::vector<int>{ 0 };
+        std::vector<int> starts;
+        for (const auto& node : m_Nodes)
+        {
+            if (node.floor != m_StartArea) break;
+            starts.push_back(node.id);
+        }
+        return starts;
     }
     
     // 選択可能なノードを進行中として設定選択できない場合はfalseを返す。
@@ -480,7 +667,72 @@ public:
     /// <summary>
     /// 進行中のノード選択を取り消し、経路を選び直せる状態にする。
     /// </summary>
-    void CancelActive() { m_Active = -1; }
+    void CancelActive()
+    {
+        ClearEventSelection();
+        if (m_ActiveEventRollChance != 0) m_EventBattleChance = m_ActiveEventRollChance;
+        m_Active = -1;
+        m_ActiveEventRollChance = 0;
+        m_ActiveEventBattle = false;
+        m_ActiveForestBattle = false;
+    }
+
+    bool ResolveActiveEvent()
+    {
+        const auto* node = Node(m_Active);
+        if (!node || node->type != StageRouteType::Event || m_ActiveEventRollChance != 0)
+            return m_ActiveEventBattle;
+        std::seed_seq seed{m_Seed, static_cast<unsigned>(node->id), 3083u};
+        std::mt19937 rng(seed);
+        m_ActiveEventRollChance = m_EventBattleChance;
+        m_ActiveEventBattle = static_cast<int>(rng() % 100) < m_EventBattleChance;
+        m_EventBattleChance = m_ActiveEventBattle ? 10 : (std::min)(50, m_EventBattleChance + 10);
+        return m_ActiveEventBattle;
+    }
+
+    int EventSelectionChoice() const { return m_EventSelectionChoice; }
+    const std::vector<std::uint64_t>& EventSelectedInstances() const { return m_EventSelectedInstances; }
+
+    void ClearEventSelection()
+    {
+        m_EventSelectionChoice = -1;
+        m_EventSelectedInstances.clear();
+    }
+
+    bool ToggleEventTarget(int choice, std::uint64_t instance, int required)
+    {
+        if (m_EventSelectionChoice != choice) ClearEventSelection();
+        auto& selected = m_EventSelectedInstances;
+        const auto found = std::find(selected.begin(), selected.end(), instance);
+        if (found != selected.end()) selected.erase(found);
+        else
+        {
+            if (static_cast<int>(selected.size()) >= required) return false;
+            selected.push_back(instance);
+        }
+        m_EventSelectionChoice = choice;
+        return true;
+    }
+
+    const std::vector<std::string>& EventHistory() const { return m_EventHistory; }
+
+    void RecordEvent(std::string_view id)
+    {
+        if (std::find(m_EventHistory.begin(), m_EventHistory.end(), id) == m_EventHistory.end())
+            m_EventHistory.emplace_back(id);
+    }
+
+    int EventBattleChance() const { return m_EventBattleChance; }
+    bool ActiveEventBattle() const { return m_ActiveEventBattle; }
+    bool ActiveForestBattle() const { return m_ActiveForestBattle; }
+    void CancelForestBattle() { m_ActiveForestBattle = false; }
+
+    void BeginForestBattle()
+    {
+        const auto* node = Node(m_Active);
+        if (node && node->type == StageRouteType::Event && !m_ActiveEventBattle)
+            m_ActiveForestBattle = true;
+    }
 
     // 進行中ノードを完了済み経路へ追加進行中でない場合はfalseを返す。
     /// <summary>
@@ -489,7 +741,12 @@ public:
     bool CompleteActive()
     {
         if (m_Active < 0) return false;
-        m_Path.push_back(m_Active); m_Active = -1;
+        ClearEventSelection();
+        m_Path.push_back(m_Active);
+        m_Active = -1;
+        m_ActiveEventRollChance = 0;
+        m_ActiveEventBattle = false;
+        m_ActiveForestBattle = false;
         return true;
     }
     
@@ -562,7 +819,10 @@ public:
     {
         return { {"version", m_Version}, {"seed", m_Seed}, {"start_area", m_StartArea},
             {"area_count", m_AreaCount}, {"path", m_Path}, {"active_node_id", m_Active},
-            {"legacy_entry_type", m_EntryOverride} };
+            {"legacy_entry_type", m_EntryOverride}, {"event_battle_chance", m_EventBattleChance},
+            {"active_event_roll_chance", m_ActiveEventRollChance}, {"active_event_battle", m_ActiveEventBattle}, {"active_forest_battle", m_ActiveForestBattle},
+            {"event_history", m_EventHistory}, {"event_selection_choice", m_EventSelectionChoice},
+            {"event_selected_instances", m_EventSelectedInstances} };
     }
     
     // JSONのSeedからマップを再生成し、完了経路と進行中ノードを検証しながら復元
@@ -598,9 +858,48 @@ public:
         }
         const int active = data.at("active_node_id").get<int>();
         if (active < -1 || (active >= 0 && !result.Choose(active))) throw std::runtime_error("Invalid active map node");
+        const int chance = data.value("event_battle_chance", 10);
+        const int rollChance = data.value("active_event_roll_chance", 0);
+        const bool eventBattle = data.value("active_event_battle", false);
+        const auto validChance = [](int n) { return n >= 10 && n <= 50 && n % 10 == 0; };
+        if (!validChance(chance) ||
+            (rollChance != 0 && (!validChance(rollChance) || active < 0 ||
+                result.Node(active)->type != StageRouteType::Event ||
+                chance != (eventBattle ? 10 : (std::min)(50, rollChance + 10)))) ||
+            (rollChance == 0 && eventBattle))
+            throw std::runtime_error("Invalid event battle state");
+        const int choice = data.value("event_selection_choice", -1);
+        const auto selected = data.value("event_selected_instances", std::vector<std::uint64_t>{});
+        if (choice < -1 || choice > 1 || selected.size() > 5 ||
+            (choice == -1 && !selected.empty()) ||
+            (choice >= 0 && (active < 0 || result.Node(active)->type != StageRouteType::Event || eventBattle)))
+            throw std::runtime_error("Invalid event target selection");
+        for (auto instance : selected)
+        {
+            if (instance == 0 || std::find(result.m_EventSelectedInstances.begin(), result.m_EventSelectedInstances.end(),
+                instance) != result.m_EventSelectedInstances.end())
+                throw std::runtime_error("Invalid selected event ball");
+            result.m_EventSelectedInstances.push_back(instance);
+        }
+        result.m_EventSelectionChoice = choice;
+        const auto history = data.value("event_history", std::vector<std::string>{});
+        if (history.size() > 32) throw std::runtime_error("Invalid event history");
+        for (const auto& id : history)
+        {
+            if (id.empty() || id.size() > 64) throw std::runtime_error("Invalid event ID");
+            result.RecordEvent(id);
+        }
+        result.m_EventBattleChance = chance;
+        result.m_ActiveEventRollChance = rollChance;
+        result.m_ActiveEventBattle = eventBattle;
+        if (data.value("active_forest_battle", false))
+        {
+            result.BeginForestBattle();
+            if (!result.ActiveForestBattle()) throw std::runtime_error("Invalid forest battle state");
+        }
         return result;
     }
-    
+
     // セーブ情報に全ノードの表示・進行状態を加えた参照用JSONを生成
     // 
     // 
@@ -616,7 +915,20 @@ public:
     nlohmann::json Snapshot() const
     {
         auto result = Save();
+        if (m_Version >= 6)
+            result["generation"] = {{"assignment_retries", m_AssignmentAttempts - 1},
+                {"duplicate_branch_pairs", m_DuplicateBranches}, {"assignment_shortfall", m_AssignmentShortfall}};
+        const auto* active = Node(m_Active);
+        result["active_destination"] = active
+            ? nlohmann::json(m_ActiveEventBattle || m_ActiveForestBattle ? "battle" : RunMapRouteId(active->type))
+            : nlohmann::json(nullptr);
         result["nodes"] = nlohmann::json::array();
+        result["route_counts"] = nlohmann::json::object();
+        for (const auto& node : m_Nodes)
+        {
+            auto& count = result["route_counts"][RunMapRouteId(node.type)];
+            count = count.is_null() ? 1 : count.get<int>() + 1;
+        }
         const auto options = Available();
         for (const auto& n : m_Nodes)
             result["nodes"].push_back({ {"node_id", n.id}, {"area", n.floor + 1}, {"lane", n.lane},

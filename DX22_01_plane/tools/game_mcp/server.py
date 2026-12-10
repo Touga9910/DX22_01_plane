@@ -1466,7 +1466,7 @@ def create_server(
         title="次の行き先を選択",
         description=(
             "ステージ選択画面で、get_game_stateの"
-            "route_optionsに提示された1～3ノードから1つを選びます。"
+            "route_optionsに提示されたノードから1つを選びます。"
             "wanted_rewardsにmoney、new_ball、ball_upgrade、"
             "hp_recovery、relicを現在欲しい順で指定できます。"
             "省略した場合は既定順を使用し、一部だけ指定した場合は"
@@ -2013,7 +2013,9 @@ def create_server(
             "イベント画面でrun_event.choicesにあるchoice_indexを指定します。"
             "球を選ぶ選択肢では、同じ選択肢のtargetsにあるtarget_indexも指定します。"
             "選択結果に応じてHP、Money、デッキが変化します。"
-            "適用後は結果待ちになり、continue_run_eventで確認して進みます。研磨台は結果確認後に再選択できます。"
+            "required_targetsが正の場合、対象を1個ずつ指定して選択状態を切り替え、"
+            "target_index=-1で確定、-2で取消します。選択中の個体IDはselected_instance_idsに表示されます。"
+            "効果適用後はcontinue_run_eventで進みます。研磨台は結果確認後に再選択できます。"
         ),
         annotations=destructive_write,
         structured_output=True,
@@ -2021,7 +2023,7 @@ def create_server(
     def choose_run_event(
         choice_index: int, target_index: int = -1,
     ) -> GameToolResult:
-        if choice_index < 0 or target_index < -1:
+        if choice_index < 0 or target_index < -2:
             raise GameBridgeError("choice_indexまたはtarget_indexが範囲外です。")
         return GameToolResult(
             result=store.submit_command(

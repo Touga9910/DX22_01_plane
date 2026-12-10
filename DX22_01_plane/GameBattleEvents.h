@@ -19,6 +19,7 @@ namespace DirectX::SimpleMath
 class GameBattleEvents final
 {
 public:
+    static bool EventBallContact(bool direct);
     static void PlayerWallCollision(
         int cushionRegion,
         const DirectX::SimpleMath::Vector3& playerPosition,

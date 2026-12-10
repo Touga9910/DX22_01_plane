@@ -251,11 +251,31 @@ const RunMap& Game::GetRunMap() const
 }
 
 /// <summary>
-/// 識別子で指定したマップのノードを選択し、成否を返す。
+/// 現在の戦闘で治癒球を発射済みかを返す。
+/// </summary>
+bool Game::HealingBallUsed() const
+{
+	return m_RunController->Deck().HealingBallUsed();
+}
+
+/// <summary>
+/// 選んだノードを確定し、イベントの場合は進入内容を抽選する。
 /// </summary>
 bool Game::ChooseMapNode(int nodeId)
 {
-	return m_RunController->Progress().ChooseNode(nodeId);
+	if (!m_RunController->Progress().ChooseNode(nodeId)) return false;
+	const auto& map = GetRunMap();
+	const auto* node = map.Node(nodeId);
+	if (node && node->type == StageRouteType::Event && !IsDebugRunMode() && map.Version() >= 6)
+	{
+		const int before = map.EventBattleChance();
+		const bool battle = m_RunController->Progress().ResolveActiveEvent();
+		RecordBalanceEvent("event_route_resolution", {
+			{"node_id", nodeId}, {"battle", battle}, {"chance_before", before},
+			{"chance_after", map.EventBattleChance()},
+		});
+	}
+	return true;
 }
 
 /// <summary>

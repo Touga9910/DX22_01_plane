@@ -26,6 +26,7 @@ nlohmann::json GameMcpBridge::BuildState(Game& game, bool running) const
 		{ "battle_state", ToString(game.GetBattleState()) },
 		{ "battle_result", ToString(game.GetLastBattleResult()) },
 		{ "clear_reward_active", game.IsClearRewardActive() },
+		{ "scene_transition_active", game.IsSceneTransitionActive() },
 		{ "selected_stage_id", game.GetSelectedStageId() },
 		{ "autoplay_enabled", snapshot.autoplayEnabled },
 		{ "autoplay_stop_after_current_run",

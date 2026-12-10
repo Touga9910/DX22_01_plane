@@ -242,9 +242,13 @@ def evaluate_route_options(
         deficits["Generator"] = False
         deficits["Finisher"] = False
     wanted = list(wanted_rewards or [])
-    wanted_destination = {
-        "hp_recovery": "rest", "ball_upgrade": "rest", "relic": "shop",
+    wanted_destinations = {
+        "hp_recovery": {"rest"}, "ball_upgrade": {"rest"}, "relic": {"shop", "treasure"},
     }
+    treasure_available = any(
+        not relic.get("owned", False) and not relic.get("event_exclusive", False)
+        for relic in _as_list(state.get("relics")) if isinstance(relic, dict)
+    )
     options: list[dict[str, Any]] = []
     immediate_rest_exists = any(
         option.get("destination") == "rest"
@@ -336,6 +340,8 @@ def evaluate_route_options(
         finisher_value = 20.0 * purchase_factor if deficits["Finisher"] else 0.0
         support_value = 14.0 * purchase_factor if deficits["Support"] else 0.0
         relic_value = 10.0 * purchase_factor
+        if destination == "treasure" and treasure_available:
+            relic_value = 22.0
         future_shop_value = (
             (16.0 if guaranteed_shop else 9.0) / (min(reachable_shop.values()) + 1)
             if reachable_shop and destination != "shop" else 0.0
@@ -358,7 +364,7 @@ def evaluate_route_options(
             for key, value in values.items()
         )
         for rank, reward in enumerate(wanted):
-            if wanted_destination.get(reward) == destination:
+            if destination in wanted_destinations.get(reward, ()):
                 score += max(0.0, 5.0 - rank)
                 break
         if route_index == preferred_route_index:

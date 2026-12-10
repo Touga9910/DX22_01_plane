@@ -82,6 +82,127 @@ int FindEffect(const RunEvents::Offer& offer, const char* effect)
 	return -1;
 }
 
+void CheckExpandedEvents()
+{
+	RunMap map;
+	map.Generate(407, 0, 15, 6);
+	RunMapNode node;
+	node.floor = 3;
+	RunController run;
+	Configure(run, 6);
+	run.Deck().SetEventDefinitions({Ball("player_healing"), Ball("player_vampire"),
+		Ball("player_ultimate_standard"), Ball("player_ultimate_guard"), Ball("player_heavy"),
+		Ball("player_cushion_charge"), Ball("player_pierce"), Ball("player_anchor")});
+	assert(RunEventDefinitions().size() == 14);
+	RunEventResult result;
+	RunEvents::Application applied;
+	int actions = 0;
+	auto build = [&](const char* id) {
+		return RunEvents::Build(map, node, run.Status(), run.Deck(), actions, id,
+			run.HasRelic(RelicType::PortableGrindstone));
+	};
+	auto apply = [&](const char* id, int choice, int target = -1, std::span<const std::uint64_t> ids = {}) {
+		result = {};
+		return RunEvents::Apply(map, node, id, run, actions, result, choice, target, applied, ids);
+	};
+	auto altar = build("twin_altar");
+	assert(altar.options.size() == 3);
+	assert(run.UpgradeBall(0));
+	assert(apply("twin_altar", 0, 0));
+	assert(run.Deck().LastAcquiredBall()->upgradeLevel == 1);
+	assert(run.Deck().LastAcquiredBall()->instanceId != run.Deck().GetRewardTarget(0)->instanceId);
+	assert(!result.repeatable);
+
+	const auto grindstone = FindEffect(build("polishing_table"), "grant_relic");
+	assert(grindstone >= 0 && apply("polishing_table", grindstone));
+	const int hp = run.Status().currentHp;
+	assert(apply("four_crests", 0));
+	assert(run.Status().currentHp == hp - 2 && run.Deck().LastAcquiredBall()->upgradeLevel == 1);
+	assert(applied.autoUpgradeHpCost == 2);
+	assert(FindEffect(build("polishing_table"), "grant_relic") == -1);
+	assert(run.BuyShopBall(1, 1));
+	assert(run.Deck().LastAcquiredBall()->upgradeLevel == 1);
+
+	const int sale = FindEffect(build("trade_workshop"), "sell");
+	const auto saleOffer = build("trade_workshop");
+	assert(sale >= 0 && saleOffer.options[sale].choice.targets.size() == 1);
+	const int saleTarget = saleOffer.options[sale].choice.targets.front().index;
+	assert(!apply("trade_workshop", sale, (saleTarget + 1) % run.Deck().GetRewardTargetCount()));
+	const int money = run.Status().money;
+	const int price = 10 + run.Deck().GetRewardTarget(saleTarget)->upgradeLevel * 3;
+	assert(apply("trade_workshop", sale, saleTarget));
+	assert(run.Status().money == money + price);
+
+	std::vector<std::uint64_t> bridgeTargets;
+	const int depth = run.Deck().GetRewardTargetCount();
+	run.Status().maxHp = run.Status().currentHp = 100;
+	for (int i = 0; i <= depth; ++i)
+	{
+		const auto bridge = build("crumbling_bridge");
+		assert(bridge.options.size() == 2);
+		const auto id = bridge.options[0].choice.targets.front().instanceId;
+		if (i < depth) assert(std::find(bridgeTargets.begin(), bridgeTargets.end(), id) == bridgeTargets.end());
+		else assert(bridgeTargets.back() != id);
+		bridgeTargets.push_back(id);
+		if (i < depth) assert(apply("crumbling_bridge", 1) && !result.pending);
+	}
+
+	actions = 0;
+	auto forge = build("ultimate_forge");
+	assert(forge.options[0].choice.requiredTargets == 2);
+	const auto& materials = forge.options[0].choice.targets;
+	assert(materials.size() >= 2);
+	const std::array forgeIds{materials[0].instanceId, materials[1].instanceId};
+	const std::array invalidIds{materials[0].instanceId, materials[0].instanceId};
+	const int beforeForge = run.Deck().GetRewardTargetCount();
+	assert(!apply("ultimate_forge", 0, -1, invalidIds));
+	assert(run.Deck().GetRewardTargetCount() == beforeForge);
+	const int forgeHp = run.Status().currentHp;
+	assert(apply("ultimate_forge", 0, -1, forgeIds));
+	assert(run.Deck().GetRewardTargetCount() == beforeForge - 1 && run.Status().currentHp == forgeHp);
+
+	const auto pact = build("blood_pact");
+	std::vector<std::uint64_t> pactIds;
+	for (int i = 0; i < 5; ++i) pactIds.push_back(pact.options[0].choice.targets[i].instanceId);
+	run.Status().maxHp = 101;
+	run.Status().currentHp = 78;
+	const int beforePact = run.Deck().GetRewardTargetCount();
+	assert(apply("blood_pact", 0, -1, pactIds));
+	assert(run.Status().maxHp == 50 && run.Status().currentHp == 50);
+	assert(run.Deck().GetRewardTargetCount() == beforePact);
+	for (int i = 0; i < 5; ++i)
+	{
+		const auto* ball = run.Deck().GetRewardTarget(i);
+		assert(ball->definitionId == "player_vampire" && ball->upgradeLevel == 0);
+	}
+	assert(apply("life_spring", 1));
+	assert(run.Deck().LastAcquiredBall()->definitionId == "player_healing");
+	assert(run.Deck().LastAcquiredBall()->upgradeLevel == 1);
+	assert(!build("life_spring").options[1].choice.enabled);
+	assert(apply("forest_rest", 0));
+	assert(result.startsBattle && run.Status().currentHp == run.Status().maxHp);
+
+	PlayerDeck healing;
+	const auto sample = Ball("player_healing");
+	healing.SetDefaultDeck({sample, Ball("player_standard")});
+	healing.SetCatalog({sample, Ball("player_standard")});
+	assert(healing.GetCatalogCount() == 1);
+	healing.ResetToDefault();
+	assert(healing.PrepareOffer(2));
+	int selected = healing.GetOffer(0)->definitionId == "player_healing" ? 0 : 1;
+	assert(healing.SelectOffer(selected) && !healing.HealingBallUsed());
+	healing.MarkCurrentUsed();
+	assert(healing.DiscardCurrentIfUsed());
+	assert(healing.PrepareOffer(2) && healing.GetOfferCount() == 1);
+	auto saved = healing.CaptureSnapshot();
+	assert(healing.RestoreSnapshot(std::move(saved)) && healing.HealingBallUsed());
+	healing.Reset();
+	assert(!healing.HealingBallUsed() && healing.PrepareOffer(2) && healing.GetOfferCount() == 2);
+	assert(EventBallCollisionHealing("player_healing", 4, 2, false) == 2);
+	assert(EventBallCollisionHealing("player_vampire", 4, 2, true) == 2);
+	assert(EventBallCollisionHealing("player_vampire", 4, 2, false) == 0);
+}
+
 constexpr int ShopBallCost = 20;
 
 void ConfigureShop(RunController& run)
@@ -169,6 +290,7 @@ void CheckShopStock()
 
 int main()
 {
+	CheckExpandedEvents();
 	if (!VerifyRestHealRounding()) return 1;
 	RunMap map;
 	map.Generate(1125);

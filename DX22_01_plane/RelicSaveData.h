@@ -10,12 +10,12 @@
 namespace RelicSaveData
 {
     inline constexpr int Unversioned = 1;
-    inline constexpr int CurrentVersion = 2;
+    inline constexpr int CurrentVersion = 3;
     inline constexpr int PreviousCount = 11;
     inline constexpr int RemovedDefenseIndex = 1;
     static_assert(static_cast<int>(RelicType::BallMerchant) == PreviousCount);
 
-    enum class Layout { BeforeMerchant, LegacyDefense, Current };
+    enum class Layout { BeforeMerchant, LegacyDefense, BeforeGrindstone, Current };
 
     using OwnedRelics = std::array<bool, static_cast<std::size_t>(RelicType::Count)>;
 
@@ -23,6 +23,8 @@ namespace RelicSaveData
     {
         if (!values.is_array()) throw std::runtime_error(UiText::InvalidSaveData);
         if (version == CurrentVersion && values.size() == OwnedRelics{}.size()) return Layout::Current;
+        if (version == 2 && values.size() == static_cast<std::size_t>(RelicType::PortableGrindstone))
+            return Layout::BeforeGrindstone;
         if (version == Unversioned)
         {
             // 元の12枠では、廃止された防御レリックがインデックス1に含まれていた。

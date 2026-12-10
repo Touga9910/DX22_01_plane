@@ -5,6 +5,7 @@
 #include "GamePersistenceRuntime.h"
 #include "GameRewardState.h"
 #include "RunController.h"
+#include "RunProgressController.h"
 #include "PlayerDeck.h"
 #include "RunResultSnapshot.h"
 #include "BattleScene.h"
@@ -42,6 +43,14 @@ bool Game::LoadSavedRunWithFade()
 	if (GetCurrentSceneType() != SceneType::Title) return false;
 	m_RuntimeState->Transition().Configure(m_SettingsRuntime->Current().sceneTransition);
 	return m_RuntimeState->Transition().Request([this]() { LoadSavedRun(); });
+}
+
+/// <summary>
+/// フェード中、または暗転中のシーン切り替えを処理しているかを返す。
+/// </summary>
+bool Game::IsSceneTransitionActive() const
+{
+	return m_RuntimeState->Transition().Active();
 }
 
 /// <summary>
@@ -182,10 +191,27 @@ bool Game::ContinueRunEvent(bool repeat)
 	transition.Configure(m_SettingsRuntime->Current().sceneTransition);
 	return transition.Request([this]()
 	{
+		const auto* active = GetRunMap().Node(GetRunMap().Active());
+		const bool treasure = active && active->type == StageRouteType::Treasure;
+		const bool forestBattle = m_RunEventResult.startsBattle;
+		if (forestBattle)
+		{
+			m_RunController->Progress().BeginForestBattle();
+			StartNextBattle(StageType::Normal);
+			if (GetCurrentSceneType() != SceneType::Battle)
+			{
+				m_RunController->Progress().CancelForestBattle();
+				return;
+			}
+			RecordBalanceEvent("forest_rest_battle", {{"node_id", GetRunMap().Active()}});
+		}
 		m_RunEventResult = {};
 		m_RunEventId.clear();
 		m_DebugRunEventId.clear();
-		CompleteNormalRouteArea("event");
-		EnterNextRouteAfterArea();
+		if (!forestBattle)
+		{
+			CompleteNormalRouteArea(treasure ? "treasure" : "event");
+			EnterNextRouteAfterArea();
+		}
 	});
 }

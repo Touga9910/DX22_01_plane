@@ -8,6 +8,7 @@
 #include "IllustratedUi.h"
 #include "PlayerBallText.h"
 #include "RunEventView.h"
+#include "RelicSymbolPresentation.h"
 #include "input.h"
 
 #include <algorithm>
@@ -122,8 +123,7 @@ namespace
 
     void DrawOfferPreview(const Canvas& ui, const RunEventChoice& choice, int money)
     {
-        if (choice.catalogIndex < 0) return;
-        const auto* ball = GameView::RunEventBallOffer(choice.catalogIndex);
+        const auto* ball = choice.ballPreview ? &*choice.ballPreview : GameView::RunEventBallOffer(choice.catalogIndex);
         if (ball == nullptr) return;
 
         constexpr float x = ListX + OfferListWidth + OfferPreviewGap;
@@ -147,7 +147,7 @@ namespace
             ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + availableWidth - cardWidth - gap);
             ImGui::PushStyleColor(ImGuiCol_Text, Gold);
             ImGui::TextWrapped("%s", PlayerBallText::GetDisplayName(*ball).c_str());
-            const auto cost = OfferCost(choice, money);
+            const auto cost = choice.ballPreview ? choice.detail : OfferCost(choice, money);
             ImGui::TextWrapped("%s", cost.c_str());
             ImGui::PopStyleColor();
             ImGui::Spacing();
@@ -264,6 +264,8 @@ void RunEventScene::Update()
 {
     const auto view = GameView::CaptureRunEvent();
     m_ScrollToFocus = false;
+    if (m_ActiveChoice < 0 && m_ConfirmChoice < 0 && view.selectionChoice >= 0)
+        m_ActiveChoice = view.selectionChoice;
 
     if (view.result.pending)
     {
@@ -365,10 +367,13 @@ void RunEventScene::Update()
     if (const auto* choice = ActiveChoice(view, m_ActiveChoice))
     {
         const int targetCount = static_cast<int>(choice->targets.size());
-        const bool confirmed = m_Targets.UpdateVertical(targetCount + 2);
+        const bool multiple = choice->requiredTargets > 0;
+        const int menuCount = targetCount + (multiple ? 3 : 2);
+        const bool confirmed = m_Targets.UpdateVertical(menuCount);
         m_ScrollToFocus = m_Targets.WasMoved();
         if (BackTriggered())
         {
+            if (multiple) GameSceneCommands::ChooseRunEvent(m_ActiveChoice, -2);
             m_ActiveChoice = -1;
             return;
         }
@@ -376,12 +381,22 @@ void RunEventScene::Update()
         const int target = m_Targets.GetIndex();
         if (target == targetCount)
         {
+            if (multiple) GameSceneCommands::ChooseRunEvent(m_ActiveChoice, -2);
             m_ActiveChoice = -1;
         }
         else if (target == targetCount + 1)
         {
             m_DeckGallery = {};
             m_DeckGallery.open = true;
+        }
+        else if (multiple && target == targetCount + 2)
+        {
+            if (view.selectedInstances.size() == static_cast<std::size_t>(choice->requiredTargets))
+                SelectChoice(m_ActiveChoice, -1, true);
+        }
+        else if (multiple)
+        {
+            m_SelectionRejected = !GameSceneCommands::ChooseRunEvent(m_ActiveChoice, choice->targets[target].index);
         }
         else
         {
@@ -451,7 +466,8 @@ void RunEventScene::DrawUI()
     if (ui.scale <= 0.0f) return;
 
     ui.Art("assets/UI/Lounge/services_background.png", 0, 0, 1672, 941, IM_COL32_WHITE, false);
-    ui.Art("assets/UI/Lounge/node_event.png", 310, 127, 74, 74);
+    ui.Art(view.treasureRelicIndex != InvalidTreasureRelic
+        ? "assets/UI/Lounge/service_relic_0.png" : "assets/UI/Lounge/node_event.png", 310, 127, 74, 74);
     ui.Text(view.title.c_str(), 407, 141, 620, 66, 48, Cream, false);
     const auto hp = "HP " + std::to_string(view.hp) + " / " + std::to_string(view.maxHp);
     ui.Text(hp.c_str(), 1060, 151, 160, 32, 26, Cream, false);
@@ -487,10 +503,12 @@ void RunEventScene::DrawUI()
         std::string detail = choice.label + "\n" + choice.detail;
         for (const auto& target : choice.targets)
         {
-            if (target.index == m_ConfirmTarget)
+            if (target.index == m_ConfirmTarget ||
+                (choice.requiredTargets > 0 && std::find(view.selectedInstances.begin(),
+                    view.selectedInstances.end(), target.instanceId) != view.selectedInstances.end()))
             {
                 detail += "\n\n対象：" + target.label + "\n" + target.detail;
-                break;
+                if (choice.requiredTargets == 0) break;
             }
         }
         DrawTextPanel(ui, "event_confirmation_detail", detail, 282, 454);
@@ -506,15 +524,23 @@ void RunEventScene::DrawUI()
     const auto* active = ActiveChoice(view, m_ActiveChoice);
     const bool hasBallOffers = active == nullptr && std::any_of(view.choices.begin(), view.choices.end(),
         [](const auto& choice) {
-            return choice.catalogIndex >= 0 && GameView::RunEventBallOffer(choice.catalogIndex) != nullptr;
+            return choice.ballPreview ||
+                (choice.catalogIndex >= 0 && GameView::RunEventBallOffer(choice.catalogIndex) != nullptr);
         });
     const float listWidth = hasBallOffers ? OfferListWidth : ListWidth;
+    if (view.treasureRelicIndex >= 0)
+        RelicSymbolPresentation::Draw(ImGui::GetWindowDrawList(),
+            static_cast<RelicType>(view.treasureRelicIndex), ui.At(1060, 380), ui.Size(180, 180));
     const auto mouseDelta = ImGui::GetIO().MouseDelta;
     if (!m_ScrollToFocus && (mouseDelta.x != 0.0f || mouseDelta.y != 0.0f ||
         ImGui::IsMouseClicked(ImGuiMouseButton_Left)))
         m_OfferPreviewByKeyboard = false;
-    ui.Text(active != nullptr ? "対象のボールを選択" : "行動を選択",
-        320, 222, 1024, 38, 28, Gold, false);
+    const bool multiple = active && active->requiredTargets > 0;
+    const std::string heading = multiple
+        ? "対象のボールを選択 " + std::to_string(view.selectedInstances.size()) + "/" +
+            std::to_string(active->requiredTargets)
+        : active ? "対象のボールを選択" : "行動を選択";
+    ui.Text(heading.c_str(), 320, 222, 1024, 38, 28, Gold, false);
     ImGui::SetCursorScreenPos(ui.At(ListX, ListY));
     if (ImGui::BeginChild(active == nullptr ? "event_choices" : "event_targets",
         ui.Size(listWidth, ListHeight)))
@@ -541,10 +567,13 @@ void RunEventScene::DrawUI()
             for (int index = 0; index < count; ++index)
             {
                 const auto& target = active->targets[index];
-                const auto interaction = DrawChoice(ui, index, offset, target.label, target.detail,
+                const bool chosen = multiple && std::find(view.selectedInstances.begin(),
+                    view.selectedInstances.end(), target.instanceId) != view.selectedInstances.end();
+                const auto label = chosen ? "選択済み  " + target.label : target.label;
+                const auto interaction = DrawChoice(ui, index, offset, label, target.detail,
                     true, index == m_Targets.GetIndex(), m_ScrollToFocus);
                 if (interaction.clicked)
-                    m_Targets.Confirm(index, count + 2);
+                    m_Targets.Confirm(index, count + (multiple ? 3 : 2));
             }
         }
     }
@@ -563,7 +592,11 @@ void RunEventScene::DrawUI()
     {
         const int count = static_cast<int>(active->targets.size());
         if (DrawButton(ui, "event_target_back", "戻る", 320, 220,
-            count == m_Targets.GetIndex())) m_Targets.Confirm(count, count + 2);
+            count == m_Targets.GetIndex())) m_Targets.Confirm(count, count + (multiple ? 3 : 2));
+        if (multiple && DrawButton(ui, "event_targets_confirm", "選んだ球を確認", 595, 340,
+            count + 2 == m_Targets.GetIndex(),
+            view.selectedInstances.size() == static_cast<std::size_t>(active->requiredTargets)))
+            m_Targets.Confirm(count + 2, count + 3);
     }
     const auto deckLabel = "デッキを見る（" + std::to_string(view.deck.size()) + "球）";
     const int deckIndex = active != nullptr ? static_cast<int>(active->targets.size()) + 1
@@ -572,7 +605,7 @@ void RunEventScene::DrawUI()
         : m_Choices.GetIndex() == deckIndex;
     if (DrawButton(ui, "event_deck_open", deckLabel.c_str(), 1004, 340, deckFocused))
     {
-        if (active != nullptr) m_Targets.Confirm(deckIndex, deckIndex + 1);
+        if (active != nullptr) m_Targets.Confirm(deckIndex, deckIndex + (multiple ? 2 : 1));
         else m_Choices.Confirm(deckIndex, deckIndex + 1);
     }
     ui.Text(m_SelectionRejected ? "その選択肢は現在利用できません。" :

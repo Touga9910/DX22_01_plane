@@ -293,6 +293,46 @@ int main(int argc, char** argv)
     assert(restored.snapshot.runEventActions == 0);
     assert(restored.snapshot.runEventId.empty() && !restored.snapshot.runEventResult.pending);
 
+    auto treasureRun = snapshot;
+    auto& treasureMap = treasureRun.progress.map;
+    treasureMap.Generate(8, 0, 15, 6);
+    while (treasureMap.CompletedAreas() < 8)
+    {
+        assert(treasureMap.Choose(treasureMap.Available().front()));
+        assert(treasureMap.CompleteActive());
+    }
+    treasureRun.progress.areaProgress = 8;
+    treasureRun.status.progress = 9;
+    assert(treasureMap.Choose(treasureMap.Available().front()));
+    assert(treasureMap.Node(treasureMap.Active())->type == StageRouteType::Treasure);
+    treasureRun.runEventId = "treasure/0";
+    assert(GameSaveManager::Save(treasureRun, SceneType::Event, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.snapshot.runEventId == "treasure/0" && !restored.snapshot.runEventResult.pending);
+    treasureRun.relics[0] = true;
+    treasureRun.runEventResult = {true, false, "treasure/0", "攻撃コア", "獲得済み", 31, 31, 27, 27};
+    assert(GameSaveManager::Save(treasureRun, SceneType::Event, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.snapshot.relics[0] && restored.snapshot.runEventResult.pending);
+
+    auto selecting = snapshot;
+    auto& selectingMap = selecting.progress.map;
+    selectingMap.Generate(12, 0, 15, 6);
+    assert(selectingMap.SetDebugEventEntry() && selectingMap.Choose(0));
+    selecting.runEventId = "blood_pact";
+    selectingMap.RecordEvent(selecting.runEventId);
+    assert(selectingMap.ToggleEventTarget(0, 2, 5));
+    selecting.deck.drawPile.front().definitionId = "player_healing";
+    selecting.deck.healingBallUsed = true;
+    assert(GameSaveManager::Save(selecting, SceneType::Event, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    const auto& restoredSelection = restored.snapshot.progress.map;
+    assert(restoredSelection.EventSelectionChoice() == 0);
+    assert((restoredSelection.EventSelectedInstances() == std::vector<std::uint64_t>{2}));
+    assert(restoredSelection.EventHistory().front() == "blood_pact");
+    assert(restored.snapshot.deck.healingBallUsed);
+    assert(restored.snapshot.deck.drawPile.front().definitionId == "player_healing");
+
     // 売り切れ枠は位置を維持し、所有データは、廃止された防御レリックを.
     // 含む旧配置と区別できるようにする.
     constexpr auto merchant = static_cast<int>(RelicType::BallMerchant);
@@ -330,7 +370,15 @@ int main(int argc, char** argv)
     WriteWithChecksum(invalidOffer);
     assert(!GameSaveManager::Load(rules, restored, message));
 
-    auto legacyShop = merchantSave;
+    auto previousShop = merchantSave;
+    previousShop["payload"]["relic_catalog_version"] = 2;
+    previousShop["payload"]["run"]["owned_relics"].erase(static_cast<int>(RelicType::PortableGrindstone));
+    WriteWithChecksum(previousShop);
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.snapshot.relics[merchant]);
+    assert(!restored.snapshot.relics[static_cast<int>(RelicType::PortableGrindstone)]);
+
+    auto legacyShop = previousShop;
     auto& legacyPayload = legacyShop["payload"];
     legacyPayload.erase("relic_catalog_version");
     auto& legacyOwned = legacyPayload["run"]["owned_relics"];

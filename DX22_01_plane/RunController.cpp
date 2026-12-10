@@ -306,11 +306,30 @@ bool RunController::UpgradeBall(int ballIndex)
 /// <summary>
 /// 所持金を確認してカタログの球をデッキに追加し、代金を支払う。
 /// </summary>
+bool RunController::AcquireBall(const PlayerBallData& definition)
+{
+    if (!m_Impl->deck.AddBall(definition)) return false;
+    auto* acquired = m_Impl->deck.LastAcquiredBall();
+    if (HasRelic(RelicType::PortableGrindstone) && m_Impl->status.currentHp > 2 && acquired->CanUpgrade())
+    {
+        acquired->status = NormalizeBallStatus(acquired->upgradeTable[acquired->upgradeLevel]);
+        ++acquired->upgradeLevel;
+        m_Impl->status.currentHp -= 2;
+    }
+    return true;
+}
+
+bool RunController::AcquireCatalogBall(int catalogIndex)
+{
+    const auto* definition = m_Impl->deck.GetCatalogBall(catalogIndex);
+    return definition && AcquireBall(*definition);
+}
+
 bool RunController::BuyShopBall(int catalogIndex, int cost)
 {
     cost = (std::max)(0, cost);
     if (m_Impl->status.money < cost ||
-        !m_Impl->deck.AddCatalogBall(catalogIndex))
+        !AcquireCatalogBall(catalogIndex))
     {
         return false;
     }
@@ -479,7 +498,7 @@ bool RunController::BuyRelic(int relicIndex)
     const RelicDefinition& relic =
         RelicCatalog[static_cast<std::size_t>(relicIndex)];
     const int cost = (std::max)(0, relic.price);
-    if (HasRelic(relic.type) || m_Impl->status.money < cost)
+    if (relic.eventExclusive || HasRelic(relic.type) || m_Impl->status.money < cost)
     {
         return false;
     }

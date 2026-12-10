@@ -14,7 +14,7 @@
 /// </summary>
 void RunProgressController::Reset(std::uint32_t routeSeed)
 {
-	m_Map.Generate(routeSeed);
+	m_Map.Generate(routeSeed, 0, NormalRouteAreaGoal, 6);
 	m_ClearedBattles = 0;
 	m_AreaProgress = 0;
 	m_Phase = RunPhase::NormalRoute;

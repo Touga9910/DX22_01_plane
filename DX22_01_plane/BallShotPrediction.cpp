@@ -856,6 +856,24 @@ namespace
 						result.shotStatus.anchorStackMax);
 					result.anchorGrantCommitted = true;
 				}
+				if (playerHitCombatEnemy || combatEnemyPair)
+				{
+					const int amount = EventBallCollisionHealing(result.shot.ballId, result.shotStatus.attack,
+						result.shotStatus.impactAttack, playerHitCombatEnemy);
+					const auto player = std::find_if(result.balls.begin(), result.balls.end(),
+						[](const auto& ball) { return ball.physics.player; });
+					if (amount > 0 && player != result.balls.end() && !player->defeated)
+					{
+						const int after = (std::min)(player->maxHp, player->hp + amount);
+						result.eventBallHealing += after - player->hp;
+						player->hp = after;
+					}
+					if (result.shot.ballId == "player_healing")
+					{
+						if (a.physics.enemy) damage.first = 0;
+						if (b.physics.enemy) damage.second = 0;
+					}
+				}
 				Damage(a, damage.first + defeatedImpact.first, b.physics.position);
 				Damage(b, damage.second + defeatedImpact.second, a.physics.position);
 				if (playerEnemy || enemyEnemy)
@@ -1344,6 +1362,7 @@ void BallShotPrediction::WriteVerificationPrediction(const Input& input, const P
 		{"cushion_boost_consumed", result.cushionBoostConsumed},
 		{"chain_impact_hits", result.chainImpactHits},
 		{"stop_shield_granted", result.stopShieldGranted},
+		{"event_ball_healing", result.eventBallHealing},
         {"player_shield_remaining", result.playerShieldRemaining},
         {"player_shield_absorbed", result.playerShieldAbsorbed},
 		{"heavy_stacks", result.heavyCollisions.stackCount},

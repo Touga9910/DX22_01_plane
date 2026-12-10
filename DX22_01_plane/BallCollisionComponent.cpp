@@ -414,6 +414,15 @@ void BallCollisionComponent::ResolveBallPair(BallCollisionComponent& otherContac
 			}
 		}
 	}
+	const bool directCombatContact = isPlayerEnemyCollision &&
+		(myEnemy ? myEnemy->CanParticipateInCombat() : otherEnemy->CanParticipateInCombat());
+	const bool combatEnemyPair = isEnemyEnemyCollision &&
+		myEnemy->CanParticipateInCombat() && otherEnemy->CanParticipateInCombat();
+	if ((directCombatContact || combatEnemyPair) && GameBattleEvents::EventBallContact(directCombatContact))
+	{
+		if (myEnemy) damageToThis = 0;
+		if (otherEnemy) damageToOther = 0;
+	}
 	damageToThis += defeatedImpact.first;
 	damageToOther += defeatedImpact.second;
 			const bool myEnemyWasFullHp =

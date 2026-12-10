@@ -44,6 +44,13 @@ public:
 
 	// 現在選択可能なマップノードをアクティブにする。
 	bool ChooseNode(int nodeId);
+	void BeginForestBattle() { m_Map.BeginForestBattle(); }
+	void CancelForestBattle() { m_Map.CancelForestBattle(); }
+	bool ToggleEventTarget(int choice, std::uint64_t instance, int required)
+		{ return m_Map.ToggleEventTarget(choice, instance, required); }
+	void ClearEventSelection() { m_Map.ClearEventSelection(); }
+	void RecordEvent(std::string_view id) { m_Map.RecordEvent(id); }
+	bool ResolveActiveEvent() { return m_Map.ResolveActiveEvent(); }
 
 	// 進行中のマップノード選択を取り消す。
 	void CancelActiveNode();

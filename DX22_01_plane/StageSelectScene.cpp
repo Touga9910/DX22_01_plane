@@ -36,6 +36,7 @@ namespace
 		case StageRouteType::Shop: return UiText::RouteShop;
 		case StageRouteType::RestSite: return UiText::RouteRest;
 		case StageRouteType::Event: return "イベント";
+        case StageRouteType::Treasure: return "宝箱";
 		case StageRouteType::FinalBoss:
 			return UiUtf8(u8"\u6700\u7d42\u30dc\u30b9");
 		default: return "Unknown";
@@ -52,6 +53,7 @@ namespace
         case StageRouteType::MidBoss: return "強敵との戦闘。撃破するとレリックを選べます。";
         case StageRouteType::Shop: return "Moneyでボールやレリックを購入し、デッキを調整できます。";
         case StageRouteType::RestSite: return "HP回復かボール強化を選べます。";
+        case StageRouteType::Treasure: return "未所持のレリックを獲得できます。";
         case StageRouteType::Event: return "球の強化・交換や資源の取引。HPやMoneyが必要な場合があります。";
         case StageRouteType::BossPreparation: return "15エリアの後に必ず立ち寄る休憩所です。";
         case StageRouteType::FinalBoss: return "最終戦。撃破すればランをクリアします。";
@@ -72,6 +74,7 @@ namespace
         case StageRouteType::RestSite:
         case StageRouteType::BossPreparation: return "assets/UI/Lounge/node_rest.png";
         case StageRouteType::Event: return "assets/UI/Lounge/node_event.png";
+        case StageRouteType::Treasure: return "assets/UI/Lounge/service_relic_0.png";
         default: return "assets/UI/Lounge/node_battle.png";
         }
     }
@@ -105,22 +108,10 @@ void StageSelectScene::Init()
 }
 
 /// <summary>
-/// 入力に応じて経路の選択を切り替え、確定後の移動演出が終わったらその経路に進む。
+/// 入力に応じて経路を選び、確定すると遷移を開始する。
 /// </summary>
 void StageSelectScene::Update()
 {
-	if (m_RouteFlight >= 0.0f)
-    {
-        m_MouseConfirmed = false;
-        m_RouteFlight += std::clamp(ImGui::GetIO().DeltaTime, 0.0f, 0.1f);
-        if (m_RouteFlight >= 0.53f)
-        {
-            const int route = m_FlyingRoute;
-            m_RouteFlight = -1.0f;
-            ChooseRoute(route, "human");
-        }
-        return;
-    }
     const int nodeCount = GetRouteNodeCount();
 	const bool mouseConfirmed = m_MouseConfirmed;
 	m_MouseConfirmed = false;
@@ -138,8 +129,7 @@ void StageSelectScene::Update()
 
 	if (mouseConfirmed || Input::GetKeyTrigger(VK_RETURN) || Input::GetKeyTrigger(VK_SPACE))
 	{
-		m_FlyingRoute = m_SelectedNode;
-        m_RouteFlight = 0.0f;
+		ChooseRoute(m_SelectedNode, "human");
 	}
 }
 
@@ -214,18 +204,18 @@ void StageSelectScene::DrawUI()
     ui.Text("選んだボールへ、次の一打。", 520, 91, 660, 35, 23);
     ui.Text("マスの種類", 110, 219, 260, 42, 25);
     const StageRouteType types[] = {StageRouteType::NormalBattle, StageRouteType::RestSite,
-        StageRouteType::Shop, StageRouteType::Event, StageRouteType::MidBoss};
+        StageRouteType::Shop, StageRouteType::Event, StageRouteType::MidBoss, StageRouteType::Treasure};
     float legendY = 270.0f;
     for (const auto type : types)
     {
         ui.Art(RouteArt(type), 110, legendY, 64, 64);
         ui.Text(GetLocalizedRouteName(type), 183, legendY + 9, 192, 42, 23, Cream, false);
-        legendY += 65.0f;
+        legendY += 62.0f;
     }
     ui.Text("白球が現在地です。", 100, 664, 290, 35, 21);
     ui.Text("ホイール：先の道を見る", 100, 711, 290, 35, 18);
     ui.Text("矢印：選択  Enter：出発", 100, 750, 290, 35, 18);
-    if (ui.Hit("whole_map", 102, 807, 270, 43) && m_RouteFlight<0)
+    if (ui.Hit("whole_map", 102, 807, 270, 43))
     { m_ShowWholeMap=!m_ShowWholeMap; m_FocusCurrent=true; }
     ui.Text(m_ShowWholeMap ? "現在地へ戻る" : "全体を見る", 102, 807, 270, 43, 21, Gold);
 
@@ -234,8 +224,7 @@ void StageSelectScene::DrawUI()
     const float rowHeight=m_ShowWholeMap ? 610.0f/(rows+1) : 115.0f;
     const float diameter=m_ShowWholeMap ? 30.0f : 78.0f;
     ImGui::SetCursorScreenPos(ui.At(440,155));
-    ImGui::BeginChild("map_canvas",ui.Size(1130,700),ImGuiChildFlags_None,
-        m_RouteFlight>=0 ? ImGuiWindowFlags_NoScrollWithMouse : ImGuiWindowFlags_None);
+    ImGui::BeginChild("map_canvas",ui.Size(1130,700));
     const auto origin=ImGui::GetCursorScreenPos();
     const auto local=ImGui::GetCursorPos();
     const float laneWidth=350.0f/map.CenterLane();
@@ -300,7 +289,7 @@ void StageSelectScene::DrawUI()
         const float r=diameter*ui.scale*0.5f;
         ImGui::SetCursorScreenPos(ImVec2(center.x-r,center.y-r));
         ImGui::PushID(node.id);
-        if (ImGui::InvisibleButton("node",ImVec2(r*2,r*2)) && available && m_RouteFlight<0)
+        if (ImGui::InvisibleButton("node",ImVec2(r*2,r*2)) && available)
         { m_SelectedNode=static_cast<int>(found-m_RouteNodes.begin()); m_MouseConfirmed=true; }
         const bool hovered=ImGui::IsItemHovered();
         Image(draw,RouteArt(node.type),ImVec2(center.x-r,center.y-r),ImVec2(center.x+r,center.y+r),
@@ -314,19 +303,9 @@ void StageSelectScene::DrawUI()
     }
     const auto* active=map.Node(map.Active());
     ImVec2 cue=active?position(*active):cueStart;
-    if (m_RouteFlight>=0 && m_FlyingRoute>=0 && m_FlyingRoute<GetRouteNodeCount())
-    {
-        const auto target=position(*map.Node(m_RouteNodes[m_FlyingRoute]));
-        const float t=std::clamp(m_RouteFlight/0.45f,0.0f,1.0f);
-        const float ease=t*t*(3-2*t);
-        const auto curve=curveFor(current?*current:start,*map.Node(m_RouteNodes[m_FlyingRoute]));
-        const auto point = RouteVisualPath::Sample(curve, ease);
-        cue=ImVec2(point.x, point.y);
-        if(t>=1) draw->AddCircle(target,diameter*ui.scale*(0.5f+(m_RouteFlight-0.45f)*3),Gold,48,2*ui.scale);
-    }
     const float r=diameter*ui.scale*0.5f;
     Image(draw,"assets/UI/Lounge/cue.png",ImVec2(cue.x-r,cue.y-r),ImVec2(cue.x+r,cue.y+r));
-    if (m_RouteFlight<0) draw->AddText(ImVec2(cue.x-24*ui.scale,cue.y+r),Cream,"現在地");
+    draw->AddText(ImVec2(cue.x-24*ui.scale,cue.y+r),Cream,"現在地");
     ImGui::SetCursorPos(local);
     ImGui::Dummy(ui.Size(1100,150+rows*rowHeight));
     if (m_FocusCurrent && !m_RouteNodes.empty())

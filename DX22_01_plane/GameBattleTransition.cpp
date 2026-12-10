@@ -122,7 +122,8 @@ void Game::StartNextBattle(StageType stageType)
 	}
 	if (selectedStage == nullptr)
 	{
-		m_RunController->Progress().CancelActiveNode();
+		if (GetRunMap().ActiveForestBattle()) m_RunController->Progress().CancelForestBattle();
+		else m_RunController->Progress().CancelActiveNode();
 		if (enteringFinalBoss)
 		{
 			m_RunController->Progress().CancelFinalBossStart();

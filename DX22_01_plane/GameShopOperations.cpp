@@ -46,11 +46,14 @@ bool Game::BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex)
 
 	const std::string ballId = catalogBall->definitionId;
 	const int moneyBefore = m_RunController->Status().money;
+	const int hpBefore = m_RunController->Status().currentHp;
 	if (!m_RunController->BuyShopBallOffer(offerIndex, cost, expectedCatalogIndex))
 	{
 		return false;
 	}
 
+	const int hpCost = hpBefore - m_RunController->Status().currentHp;
+	if (hpCost > 0) RecordBalanceEvent("portable_grindstone", {{"source", "shop"}, {"hp_cost", hpCost}});
 	PublishGameEvent(BallAcquiredEvent{ ballId });
 	RecordBalanceEvent(
 		"shop_ball_purchased",

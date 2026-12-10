@@ -3,6 +3,7 @@
 #include <array>
 #include <cstdint>
 #include <string>
+#include <string_view>
 
 #include "BallStatus.h"
 
@@ -74,6 +75,19 @@ inline BallCategory BallCategoryFromId(
 		definitionId == "player_anchor_finisher" || definitionId == "player_origin_anchor")
 		return BallCategory::Anchor;
 	return BallCategory::Standard;
+}
+
+inline bool IsEventExclusiveBall(std::string_view id)
+{
+    return id == "player_healing" || id == "player_vampire" ||
+        id == "player_ultimate_standard" || id == "player_ultimate_guard";
+}
+
+inline int EventBallCollisionHealing(std::string_view id, int attack, int impact, bool direct)
+{
+    if (id == "player_healing") return direct ? attack : impact;
+    if (id == "player_vampire" && direct) return attack >= 4 ? 2 : 1;
+    return 0;
 }
 
 namespace AxisStackGeneration

@@ -1,4 +1,5 @@
 ﻿#include "PlayerDeck.h"
+#include <iterator>
 
 #include <algorithm>
 #include <array>
@@ -58,6 +59,7 @@ void PlayerDeck::SetDefaultDeck(const std::vector<PlayerBallData>& defaultDeck)
 void PlayerDeck::SetCatalog(const std::vector<PlayerBallData>& catalog)
 {
     m_Catalog = catalog;
+    std::erase_if(m_Catalog, [](const auto& ball) { return IsEventExclusiveBall(ball.definitionId); });
     for (PlayerBallData& ball : m_Catalog)
     {
         ball.instanceId = 0;
@@ -78,6 +80,7 @@ void PlayerDeck::Seed(std::uint32_t seed)
 /// </summary>
 void PlayerDeck::Reset()
 {
+    m_HealingBallUsed = false;
     // 現在ボール・手札・山札・捨て札をすべて回収
     // 
     // 
@@ -129,6 +132,7 @@ void PlayerDeck::Reset()
 /// </summary>
 void PlayerDeck::ResetToDefault()
 {
+    m_HealingBallUsed = false;
     m_DrawPile = m_DefaultDeck;
     m_DiscardPile.clear();
     m_OfferedBalls.clear();
@@ -236,6 +240,7 @@ void PlayerDeck::MarkCurrentUsed()
     if (m_CurrentBall.has_value())
     {
         m_IsCurrentBallUsed = true;
+        if (m_CurrentBall->definitionId == "player_healing") m_HealingBallUsed = true;
     }
 }
 
@@ -532,11 +537,30 @@ bool PlayerDeck::AddCatalogBall(int index)
         return false;
     }
 
-    PlayerBallData addedBall = *catalogBall;
-    addedBall.instanceId = m_NextInstanceId++;
-    addedBall.status = NormalizeBallStatus(addedBall.status);
-    m_DrawPile.push_back(std::move(addedBall));
+    return AddBall(*catalogBall);
+}
+
+bool PlayerDeck::AddBall(PlayerBallData ball)
+{
+    ball.instanceId = m_NextInstanceId;
+    ball.status = NormalizeBallStatus(ball.status);
+    m_DrawPile.push_back(std::move(ball));
+    ++m_NextInstanceId;
     return true;
+}
+
+void PlayerDeck::SetEventDefinitions(const std::vector<PlayerBallData>& definitions)
+{
+    m_EventDefinitions = definitions;
+}
+
+const PlayerBallData* PlayerDeck::FindDefinition(std::string_view id) const
+{
+    for (const auto& ball : m_Catalog)
+        if (ball.definitionId == id) return &ball;
+    for (const auto& ball : m_EventDefinitions)
+        if (ball.definitionId == id) return &ball;
+    return nullptr;
 }
 
 /// <summary>
@@ -589,14 +613,16 @@ bool PlayerDeck::RemoveRewardTarget(int index)
 /// </summary>
 bool PlayerDeck::ReplaceRewardTarget(int targetIndex, int catalogIndex)
 {
-    PlayerBallData* target = GetRewardTarget(targetIndex);
     const PlayerBallData* catalogBall = GetCatalogBall(catalogIndex);
-    if (target == nullptr || catalogBall == nullptr)
-    {
-        return false;
-    }
+    return catalogBall && ReplaceRewardTarget(targetIndex, *catalogBall);
+}
 
-    PlayerBallData replacement = *catalogBall;
+bool PlayerDeck::ReplaceRewardTarget(int targetIndex, const PlayerBallData& definition)
+{
+    PlayerBallData* target = GetRewardTarget(targetIndex);
+    if (!target) return false;
+
+    PlayerBallData replacement = definition;
     replacement.instanceId = m_NextInstanceId;
     replacement.status = NormalizeBallStatus(replacement.status);
     *target = std::move(replacement);
@@ -623,6 +649,7 @@ PlayerDeckSnapshot PlayerDeck::CaptureSnapshot() const
         m_IsCurrentBallUsed,
         m_NextInstanceId,
         m_RandomEngine,
+        m_HealingBallUsed,
     };
 }
 
@@ -648,6 +675,7 @@ bool PlayerDeck::RestoreSnapshot(PlayerDeckSnapshot snapshot)
     m_IsCurrentBallUsed = snapshot.currentBallUsed;
     m_NextInstanceId = snapshot.nextInstanceId;
     m_RandomEngine = snapshot.randomEngine;
+    m_HealingBallUsed = snapshot.healingBallUsed;
     return true;
 }
 
@@ -656,21 +684,22 @@ bool PlayerDeck::RestoreSnapshot(PlayerDeckSnapshot snapshot)
 /// </summary>
 bool PlayerDeck::DrawOneFromPile(PlayerBallData& result)
 {
-    // 山札が空になった時点で、捨て札だけをシャッフルして補充
-    if (m_DrawPile.empty() && !m_DiscardPile.empty())
+    const auto usable = [&](const PlayerBallData& ball)
     {
-        m_DrawPile = std::move(m_DiscardPile);
-        m_DiscardPile.clear();
+        return !m_HealingBallUsed || ball.definitionId != "player_healing";
+    };
+    if (std::none_of(m_DrawPile.begin(), m_DrawPile.end(), usable))
+    {
+        const auto keep = std::stable_partition(m_DiscardPile.begin(), m_DiscardPile.end(), usable);
+        m_DrawPile.insert(m_DrawPile.end(), std::make_move_iterator(m_DiscardPile.begin()),
+            std::make_move_iterator(keep));
+        m_DiscardPile.erase(m_DiscardPile.begin(), keep);
         ShuffleDrawPile();
     }
-
-    if (m_DrawPile.empty())
-    {
-        return false;
-    }
-
-    result = std::move(m_DrawPile.back());
-    m_DrawPile.pop_back();
+    const auto card = std::find_if(m_DrawPile.rbegin(), m_DrawPile.rend(), usable);
+    if (card == m_DrawPile.rend()) return false;
+    result = std::move(*card);
+    m_DrawPile.erase(std::prev(card.base()));
     return true;
 }
 

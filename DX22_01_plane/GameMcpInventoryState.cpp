@@ -28,6 +28,7 @@ void AppendRelics(Game& game, const GameMcpReadSnapshot& snapshot, nlohmann::jso
 			{ "name", relic->name },
 			{ "description", relic->description },
 			{ "price", relic->price },
+			{ "event_exclusive", relic->eventExclusive },
 			{ "rarity", ToString(relic->rarity) },
 			{ "midboss_weight", relic->midBossWeight },
 			{ "shop_weight", relic->shopWeight },
@@ -139,6 +140,8 @@ void AppendInventory(Game& game, const GameMcpReadSnapshot& snapshot, nlohmann::
 		{
 			nlohmann::json ballJson =
 				BallDataToJson(*ball, index);
+			ballJson["used_this_battle"] = ball->definitionId == "player_healing" &&
+				game.GetCurrentSceneType() == SceneType::Battle && game.HealingBallUsed();
 			const int upgradeCost =
 				game.GetClearRewardUpgradeCost(index);
 			ballJson["clear_reward_upgrade_cost"] =

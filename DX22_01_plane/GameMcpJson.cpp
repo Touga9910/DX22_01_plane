@@ -159,6 +159,9 @@ namespace GameMcpJson
 			{ "instance_id", ball.instanceId },
 			{ "upgrade_level", ball.upgradeLevel },
 			{ "can_upgrade", ball.CanUpgrade() },
+			{ "event_exclusive", IsEventExclusiveBall(ball.definitionId) },
+			{ "direct_contact_heal", EventBallCollisionHealing(ball.definitionId, ball.status.attack, ball.status.impactAttack, true) },
+			{ "enemy_contact_heal", EventBallCollisionHealing(ball.definitionId, ball.status.attack, ball.status.impactAttack, false) },
 			{ "next_upgrade", ball.CanUpgrade() ? WritePlayerBallStatus(ball.upgradeTable[ball.upgradeLevel]) : nlohmann::json(nullptr) },
 			{ "status", PlayerBallStatusToMcpJson(ball.status) },
 		};

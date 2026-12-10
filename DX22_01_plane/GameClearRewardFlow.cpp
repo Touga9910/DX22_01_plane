@@ -12,6 +12,7 @@
 #include "PlayerDeck.h"
 #include "PlayerBallData.h"
 #include "EnemyBall.h"
+#include "PlayerBall.h"
 #include "BalanceLogger.h"
 #include "GameSaveManager.h"
 #include "UiText.h"
@@ -83,7 +84,15 @@ bool Game::AddClearRewardBallOffer(int offerIndex)
     if (!IsClearRewardActive() ||
         IsClearRewardBallAcquired() || IsMidBossRelicSelectionActive() ||
         m_RunController->Status().money < cost) return false;
-    if (!m_RunController->Deck().AddCatalogBall(GetClearRewardBallOfferCatalogIndex(offerIndex))) return false;
+    CaptureCurrentPlayerStatus();
+    const int hpBefore = m_RunController->Status().currentHp;
+    if (!m_RunController->AcquireCatalogBall(GetClearRewardBallOfferCatalogIndex(offerIndex))) return false;
+    if (m_RunController->Status().currentHp != hpBefore)
+    {
+        for (auto* player : GameRuntime::World().GetComponents<PlayerBall>())
+            ApplyPlayerRunStatusTo(player);
+        RecordBalanceEvent("portable_grindstone", {{"source", "battle_reward"}, {"hp_cost", 2}});
+    }
     m_RunController->SpendMoney(cost);
     m_RewardState->MarkBallAcquired();
     return true;

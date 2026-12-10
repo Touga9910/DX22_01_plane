@@ -26,6 +26,7 @@ namespace
         case StageRouteType::Shop: return "Shop";
         case StageRouteType::RestSite: return "Rest Site";
         case StageRouteType::Event: return "Event";
+        case StageRouteType::Treasure: return "Treasure";
         case StageRouteType::FinalBoss: return "Final Boss";
         case StageRouteType::BossPreparation: return "Boss Preparation";
         default: return "Unknown";
@@ -92,6 +93,7 @@ bool RunRouteCommands::Choose(
     const std::string& controllerType)
 {
     Game& game = *Game::GetInstance();
+    if (game.IsSceneTransitionActive()) return false;
     const RunMapNode* selectedNode = game.GetRunMap().Node(nodeId);
     if (selectedNode == nullptr)
     {
@@ -140,6 +142,13 @@ bool RunRouteCommands::Choose(
         game.ChangeScene(SceneType::RestSite);
         break;
     case StageRouteType::Event:
+        if (game.GetRunMap().ActiveEventBattle())
+        {
+            game.StartNextBattle(StageType::Normal);
+            break;
+        }
+        [[fallthrough]];
+    case StageRouteType::Treasure:
         game.ChangeScene(SceneType::Event);
         break;
     case StageRouteType::FinalBoss:

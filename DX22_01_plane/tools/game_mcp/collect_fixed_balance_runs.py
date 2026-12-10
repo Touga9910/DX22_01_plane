@@ -43,7 +43,8 @@ DEFAULT_BALANCE_LOG_DIRECTORY = Path(__file__).resolve().parents[2] / "logs" / "
 COMPARISON_BUILDS = ("standard", "heavy", "pierce", "bounce", "anchor")
 COMPARISON_SEEDS = tuple(range(1001, 1011))
 COMPARISON_REFERENCE_COHORT = "cohort_20260921_mcp_intermediate_standard"
-SUPPORT_BALLS = ("player_guard",)  # 汎用的な支援であり、軸の完成に必要な取得目標ではない。
+SUPPORT_BALLS = ("player_guard", "player_healing", "player_vampire",
+                 "player_ultimate_standard", "player_ultimate_guard")  # 汎用的な支援であり、軸の完成に必要な取得目標ではない。
 MCP_CONNECTION_MAX_ATTEMPTS = 5
 MCP_CONNECTION_RETRY_BASE_SECONDS = 0.25
 BUILD_TARGET_BALLS = {
@@ -125,6 +126,10 @@ BUILD_MECHANIC_EVENTS = {
 BALL_ABILITY_EVENTS = {
     "player_standard": (),
     "player_guard": ("player_shield_gained",),
+    "player_healing": ("event_ball_heal",),
+    "player_vampire": ("event_ball_heal",),
+    "player_ultimate_standard": (),
+    "player_ultimate_guard": ("player_shield_gained",),
     "player_heavy": ("heavy_distance_stacks_generated",),
     "player_chain_impact": ("chain_impact_triggered",),
     "player_collision_boost": ("heavy_collision_boost_armed",),
@@ -642,7 +647,14 @@ def run_event_decision(
         payment = hp_cost * 1.5 + money_cost * 0.5
         targets = {int(target.get("target_index", -1)) for target in choice.get("targets", [])
                    if isinstance(target, dict)}
-        if effect == "heal":
+        if effect in {"claim_treasure", "grant_relic", "max_hp"}:
+            candidates.append({**base, "score": 25.0, "reason": "free_permanent_benefit"})
+        elif effect == "remove" and event.get("event_id") == "crumbling_bridge" and targets:
+            candidates.append({**base, "target_index": min(targets), "score": 1.0,
+                               "reason": "complete_required_bridge_removal"})
+        elif effect == "forest_battle" and hp * 100 <= max_hp * 60:
+            candidates.append({**base, "score": float(choice.get("amount", 0)), "reason": "heal_before_battle"})
+        elif effect == "heal":
             amount = min(max(0, int(choice.get("amount", 0))), max_hp - hp)
             candidates.append({**base, "score": amount * (4 if hp * 100 <= max_hp * 60 else 2) - payment,
                                "reason": "recover_hp"})

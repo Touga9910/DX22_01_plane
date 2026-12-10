@@ -9,6 +9,7 @@
 #include <vector>
 
 class PlayerDeck;
+struct PlayerBallData;
 struct PlayerRunStatus;
 class ProgressionProfile;
 class RunProgressController;
@@ -63,6 +64,8 @@ public:
     bool SpendMoney(int amount);
     void SetDebugInfiniteMoney(bool enabled);
     bool UpgradeBall(int ballIndex);
+    bool AcquireBall(const PlayerBallData& definition);
+    bool AcquireCatalogBall(int catalogIndex);
     bool BuyShopBall(int catalogIndex, int cost);
     bool BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex = -1);
     bool RemoveShopBall(int ballIndex, int cost);

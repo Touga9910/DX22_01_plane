@@ -19,7 +19,7 @@ public:
 		Game& game,
 		const std::string& configPath =
 			"assets/data/game_mcp_bridge.json");
-	void Update(Game& game);
+	void Update(Game& game, bool transitionActive = false);
 	void Shutdown(Game& game);
 
 	/// <summary>

@@ -210,7 +210,19 @@ bool BalanceAutoPlayer::ApplyRunEventAction(Game& game)
 				bestTarget = target;
 			}
 		};
-		if (choice.effectId == "heal")
+		if (choice.effectId == "claim_treasure" || choice.effectId == "grant_relic" || choice.effectId == "max_hp")
+		{
+			consider(20.0f, -1);
+		}
+		else if (choice.effectId == "forest_battle" && IsHealNeeded(game))
+		{
+			consider(static_cast<float>(choice.amount), -1);
+		}
+		else if (choice.effectId == "remove" && event.eventId == "crumbling_bridge")
+		{
+			if (!choice.targets.empty()) consider(1.0f, choice.targets.front().index);
+		}
+		else if (choice.effectId == "heal")
 		{
 			consider(choice.amount * (IsHealNeeded(game) ? 4.0f : 2.0f) - payment, -1);
 		}

@@ -290,6 +290,7 @@ public:
 	GameObject* CreateGameObject(const std::string& name);
 
 	void ChangeScene(SceneType sceneType);	//シーンを変更
+	bool IsSceneTransitionActive() const;
 	bool LoadSavedRunWithFade();
 	const SceneTransitionTiming& GetSceneTransitionTiming() const;
 	// 現在のシーンを読み取り用に返す。
@@ -510,6 +511,8 @@ public:
 	int ConsumePlayerEnemyRelicDamageBonus();
 	int GetPierceMaximumUses() const;
 	float GetPierceSpeedRetention() const;
+	bool ResolveEventBallContact(bool direct);
+	bool HealingBallUsed() const;
 	void NotifyDamageBallCollision(DamageBallCollisionType collisionType);
 	void NotifyCombatFeedback(
 		const DirectX::SimpleMath::Vector3& worldPosition,

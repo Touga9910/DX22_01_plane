@@ -25,8 +25,10 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 	state["available_actions"] = nlohmann::json::array();
 	state["route_options"] = nlohmann::json::array();
 	state["run_map"] = game.GetRunMap().Snapshot();
-	if (dynamic_cast<StageSelectScene*>(game.GetCurrentScene()) == nullptr)
+	const bool transitioning = game.IsSceneTransitionActive();
+	if (transitioning || dynamic_cast<StageSelectScene*>(game.GetCurrentScene()) == nullptr)
 		for (auto& node : state["run_map"]["nodes"]) node["selectable"] = false;
+	if (transitioning) return;
 	state["available_actions"].push_back("set_next_stage_layout");
 	if (snapshot.queuedStageOverride.has_value())
 	{
@@ -162,6 +164,7 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 			{
 				targets.push_back({
 					{ "target_index", target.index },
+					{ "instance_id", target.instanceId },
 					{ "label", target.label },
 					{ "detail", target.detail },
 				});
@@ -175,20 +178,26 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 				{ "effect_id", choice.effectId },
 				{ "hp_cost", choice.hpCost }, { "money_cost", choice.moneyCost },
 				{ "amount", choice.amount }, { "catalog_index", choice.catalogIndex },
+				{ "required_targets", choice.requiredTargets },
+				{ "ball_preview", choice.ballPreview ? BallDataToJson(*choice.ballPreview, -1) : nlohmann::json(nullptr) },
 				{ "targets", std::move(targets) },
 			});
 		}
 		state["run_event"] = {
 			{ "title", event.title },
 			{ "event_id", event.eventId },
+			{ "selection_choice", event.selectionChoice }, { "selected_instance_ids", event.selectedInstances },
 			{ "result", {
 				{ "pending", event.result.pending }, { "repeatable", event.result.repeatable },
+				{ "starts_battle", event.result.startsBattle },
 				{ "title", event.result.title }, { "detail", event.result.detail },
 				{ "hp_before", event.result.hpBefore }, { "hp_after", event.result.hpAfter },
 				{ "money_before", event.result.moneyBefore }, { "money_after", event.result.moneyAfter },
 			} },
 			{ "choices", std::move(choices) },
 		};
+		if (event.treasureRelicIndex != InvalidTreasureRelic)
+			state["run_event"]["treasure_relic_index"] = event.treasureRelicIndex;
 		if (event.result.pending)
 		{
 			state["available_actions"].push_back("continue_run_event");
@@ -197,7 +206,8 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 		else if (!event.choices.empty())
 		{
 			state["available_actions"].push_back("choose_run_event");
-			state["available_actions"].push_back("continue_to_battle");
+			if (event.choices.back().effectId == "leave")
+				state["available_actions"].push_back("continue_to_battle");
 		}
 	}
 	else if (scene == "battle" &&

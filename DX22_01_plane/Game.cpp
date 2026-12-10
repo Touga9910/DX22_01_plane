@@ -246,6 +246,8 @@ void Game::Update(double elapsedSeconds)
 	}
 	if (transition.Advance(elapsedSeconds))
 	{
+		if (m_Instance->m_GameMcpBridge != nullptr)
+			m_Instance->m_GameMcpBridge->Update(*m_Instance, true);
 		ResetFrameTiming();
 		return;
 	}

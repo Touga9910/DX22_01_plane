@@ -141,6 +141,7 @@ enum class RelicType
 	BountyList,				// 各バトルで最初に倒した敵から追加Moneyを得る
 	ExpandedBallOffer,		// ショット前に提示されるボールの選択肢を増やす
 	BallMerchant,			// ショップで購入したボールの枠に別の球種を補充する
+	PortableGrindstone,
 	Count					// RelicTypeの要素数。レリック定義配列のサイズとして使用する
 };
 
@@ -177,6 +178,7 @@ struct RelicDefinition
 	RelicRarity rarity;			// レリックのレア度
 	int midBossWeight;			// 中ボス報酬の抽選で使用する重み
 	int shopWeight;				// ショップの抽選で使用する重み
+	bool eventExclusive = false;
 };
 
 // char8_tで記述したUTF-8文字列を、既存のconst char*として扱うために変換
@@ -278,6 +280,12 @@ inline const std::array<
 		RelicUtf8(u8"販売人"),
 		RelicUtf8(u8"ショップで購入した枠に、買った球種や陳列中の球種と重ならない別の球種を補充する。候補がなければ売り切れになる。"),
 		20, RelicRarity::Common, 1, 1
+	},
+	{
+		RelicType::PortableGrindstone,
+		RelicUtf8(u8"携帯研磨台"),
+		RelicUtf8(u8"球を獲得するとHPを2消費し、その球を1段階強化する。HPが2以下なら発動しない。"),
+		0, RelicRarity::Rare, 0, 0, true
 	}
 } };
 

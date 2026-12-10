@@ -1,6 +1,8 @@
 #include "../RunMap.h"
 #include "../RunProgressController.h"
 #include <cassert>
+#include <chrono>
+#include <cmath>
 #include <iostream>
 #include <limits>
 
@@ -49,8 +51,134 @@ EventPathMetrics MeasureEventPaths(const RunMap& map)
 /// <summary>
 /// 複数のシードとマップ版で、経路の再現性や到達可能性、保存と破損データの扱いを検証する。
 /// </summary>
+void TestPathFirstMaps()
+{
+    using Route = StageRouteType;
+    using Clock = std::chrono::steady_clock;
+    constexpr int samples = 200;
+    constexpr int routeCount = static_cast<int>(Route::Treasure) + 1;
+    std::array<int, routeCount> totals{}, minima{}, maxima{};
+    minima.fill((std::numeric_limits<int>::max)());
+    int misses = 0, duplicateSeeds = 0, retries = 0, maxRetries = 0;
+    int eventResolutions = 0, eventBattles = 0, maximumChance = 10;
+    double ratioSum = 0, minRatio = 1, maxRatio = 0, totalMs = 0, maxMs = 0;
+    for (unsigned seed = 0; seed < samples; ++seed)
+    {
+        RunMap map;
+        const auto start = Clock::now();
+        map.Generate(seed, 0, 15, 6);
+        const double ms = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+        totalMs += ms;
+        maxMs = (std::max)(maxMs, ms);
+        assert(map.Available().size() >= 2);
+        assert(map.CenterLane() == 3);
+        std::array<int, routeCount> counts{};
+        std::vector<bool> reachesBoss(map.Nodes().size(), false);
+        bool duplicate = false;
+        int variableCount = 0;
+        int fixedBattles = 0;
+        for (auto it = map.Nodes().rbegin(); it != map.Nodes().rend(); ++it)
+        {
+            const auto& node = *it;
+            ++counts[static_cast<int>(node.type)];
+            const int area = node.floor + 1;
+            assert(map.Reachable(node.id));
+            assert(node.lane >= 0 && node.lane < 7);
+            if (area > 1 && area < 15 && area != 9) ++variableCount;
+            if (area == 1) ++fixedBattles;
+            if (area == 1) assert(node.type == Route::NormalBattle);
+            assert((area == 9) == (node.type == Route::Treasure));
+            if (area == 15) assert(node.type == Route::RestSite);
+            if (area <= 5) assert(node.type != Route::MidBoss && node.type != Route::RestSite);
+            if (area == 14) assert(node.type != Route::RestSite);
+            std::array<bool, routeCount> destinations{};
+            bool reaches = node.type == Route::FinalBoss;
+            for (int nextId : node.next)
+            {
+                const auto& next = *map.Node(nextId);
+                assert(next.floor == node.floor + 1);
+                if (area < 15)
+                {
+                    assert(std::abs(next.lane - node.lane) <= 1);
+                    for (const auto& other : map.Nodes())
+                        if (other.floor == node.floor && other.lane > node.lane)
+                            for (int end : other.next) assert(map.Node(end)->lane >= next.lane);
+                }
+                if (node.type == Route::Shop || node.type == Route::MidBoss || node.type == Route::RestSite)
+                    assert(node.type != next.type);
+                const int type = static_cast<int>(next.type);
+                if (area != 8 && area != 14) duplicate |= destinations[type];
+                destinations[type] = true;
+                reaches |= reachesBoss[nextId];
+            }
+            assert(reaches);
+            reachesBoss[node.id] = reaches;
+        }
+        const auto snapshot = map.Snapshot();
+        assert(RunMap::Restore(map.Save()).Snapshot() == snapshot);
+        assert(duplicate == (snapshot["generation"]["duplicate_branch_pairs"].get<int>() > 0));
+        const int seedRetries = snapshot["generation"]["assignment_retries"].get<int>();
+        retries += seedRetries;
+        maxRetries = (std::max)(maxRetries, seedRetries);
+        auto route = map;
+        for (auto choices = route.Available(); !choices.empty(); choices = route.Available())
+        {
+            const auto event = std::find_if(choices.begin(), choices.end(),
+                [&](int id) { return route.Node(id)->type == Route::Event; });
+            const int chosen = event != choices.end() ? *event : choices.front();
+            assert(route.Choose(chosen));
+            const int before = route.EventBattleChance();
+            if (event != choices.end())
+            {
+                ++eventResolutions;
+                const bool battle = route.ResolveActiveEvent();
+                eventBattles += battle;
+                const int after = battle ? 10 : (std::min)(50, before + 10);
+                maximumChance = (std::max)(maximumChance, after);
+                assert(route.EventBattleChance() == after && route.ActiveEventBattle() == battle);
+                assert(route.Node(chosen)->type == Route::Event);
+                auto resumed = RunMap::Restore(route.Save());
+                assert(resumed.ResolveActiveEvent() == battle && resumed.EventBattleChance() == after);
+                resumed.CancelActive();
+                assert(resumed.EventBattleChance() == before && !resumed.ActiveEventBattle());
+            }
+            else
+            {
+                assert(!route.ResolveActiveEvent() && route.EventBattleChance() == before);
+            }
+            assert(route.CompleteActive());
+        }
+        duplicateSeeds += duplicate;
+        const int events = counts[static_cast<int>(Route::Event)];
+        const int battles = counts[static_cast<int>(Route::NormalBattle)];
+        const int targetPool = variableCount + fixedBattles - (variableCount * 8 + 50) / 100
+            - (variableCount * 5 + 50) / 100 - (variableCount * 12 + 50) / 100;
+        misses += events != (targetPool * 4 + 5) / 10;
+        const double ratio = static_cast<double>(events) / (events + battles);
+        ratioSum += ratio;
+        minRatio = (std::min)(minRatio, ratio);
+        maxRatio = (std::max)(maxRatio, ratio);
+        for (int i = 0; i < routeCount; ++i)
+        {
+            totals[i] += counts[i];
+            minima[i] = (std::min)(minima[i], counts[i]);
+            maxima[i] = (std::max)(maxima[i], counts[i]);
+        }
+    }
+    assert(misses == 0 && duplicateSeeds == 0);
+    assert(eventBattles > 0 && eventBattles < eventResolutions && maximumChance == 50);
+    for (int i = 0; i < routeCount; ++i)
+        std::cout << RunMapRouteId(static_cast<Route>(i)) << " mean/min/max "
+            << static_cast<double>(totals[i]) / samples << ' ' << minima[i] << ' ' << maxima[i] << '\n';
+    std::cout << "event ratio mean/min/max " << ratioSum / samples << ' ' << minRatio << ' ' << maxRatio
+        << "\ntarget misses " << misses << ", duplicate seeds " << duplicateSeeds
+        << ", assignment retries total/max " << retries << '/' << maxRetries
+        << "\nevent route resolutions/battles " << eventResolutions << '/' << eventBattles << "\ngeneration ms mean/max " << totalMs / samples << ' ' << maxMs << '\n';
+}
+
 int main()
 {
+    TestPathFirstMaps();
     for (unsigned seed = 0; seed < 200; ++seed)
     {
         RunMap map; map.Generate(seed, 0, 15, 1);

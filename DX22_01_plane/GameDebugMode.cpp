@@ -329,12 +329,13 @@ void GameDebugHost::ApplyRunSettings(
     std::vector<PlayerBallData> unlockedCatalog;
     for (const PlayerBallData& ball : ballCatalog)
     {
-        if (game.m_PersistenceRuntime->Profile().IsBallUnlocked(ball.definitionId))
+        if (!IsEventExclusiveBall(ball.definitionId) && game.m_PersistenceRuntime->Profile().IsBallUnlocked(ball.definitionId))
         {
             unlockedCatalog.push_back(ball);
         }
     }
     game.m_RunController->Deck().SetCatalog(unlockedCatalog);
+    game.m_RunController->Deck().SetEventDefinitions(ballCatalog);
     game.m_RunController->Deck().SetDefaultDeck(setup.deck);
     game.m_RunController->Deck().ResetToDefault();
     game.m_RunController->Status().maxHp = setup.maxHp;
