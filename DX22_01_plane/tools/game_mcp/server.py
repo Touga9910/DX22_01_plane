@@ -1078,7 +1078,14 @@ def create_server(
         structured_output=True,
     )
     def get_game_state(include_evaluation: bool = True) -> GameToolResult:
-        state = read_control_state()
+        state = dict(read_control_state())
+        # The server owns this next-run setting. Keep native actions/order, but
+        # publish it only where set_build_profile's existing validation allows it.
+        actions = [action for action in state.get("available_actions", [])
+                   if action != "set_build_profile"]
+        if state.get("scene") in {"title", "result"}:
+            actions.append("set_build_profile")
+        state["available_actions"] = actions
         attach_ball_aim_guidance(state)
         profile = control_profile()
         state["mcp_control"] = profile

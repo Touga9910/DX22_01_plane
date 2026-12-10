@@ -27,6 +27,27 @@ MCPツールとして実行します。ゲームとMCPサーバーは
 探索は球候補ごと最大128軌道で、将来の出現敵や次ショットは計算しません。
 使用済み治癒球はMCPの `used_this_battle` と戦闘デッキ一覧の「使用済み（この戦闘）」で識別できます。
 
+### 回復球の強化比較（2026年12月11日）
+
+球JSONの `direct_contact_heal` / `enemy_contact_heal` は現在の有効接触1回あたりの回復量です。
+`next_upgrade_recovery` は次段階の同じ2項目をnativeの共通回復ルールから返し、
+強化できない球では `null` です。既存の `next_upgrade` は球ステータスの形式を維持します。
+
+強化判断v9は `upgrade_effect.recovery_upgrade` に現在・次段階・増分を示します。
+治癒球は `attack` / `impactAttack` を回復量として評価し、ダメージ増には加算しません。
+吸血球は従来の攻撃性能に加え、+1→+2の直撃回復1→2を評価します。
++0→+1の吸血回復は1のままで、回復増分は0です。
+`damage_stat_gains` はこの区別を示し、既存の `deltas` は生のステータス差分です。
+`non_recovery_effect_value` には防御・反発など回復以外の性能も含みます。
+
+回復増分の基礎係数は共通ショット評価の通常HP時と同じ治癒4・吸血2です。
+有効接触1回あたりの比較値で、将来の接触回数や実回復量を保証しません。
+永久強化の基礎価値は満HP・使用済みでも残し、HP欠損による追加は基礎値の50%以内です。
+治癒球の `one_shot_per_battle=true` と使用済み状態を区別し、当戦闘で再使用できない場合は
+現在HPの緊急加点だけを抑えます。戦闘報酬では次戦闘での復帰を見込みます。
+現在・次段階の回復項目がない旧schemaは `available=false` / `legacy_score_fallback=true`
+とし、強化段階から回復量を補間せず従来の数値評価を維持します。
+
 実装の責務、採用理由、代替技術との比較、既知の制約、方式を変更する判断基準は
 [`ARCHITECTURE_AND_DECISIONS.md`](ARCHITECTURE_AND_DECISIONS.md) にまとめています。
 
@@ -191,6 +212,8 @@ tools\game_mcp\start_game_mcp.cmd --player-level intermediate --build-profile pi
 
 接続後はタイトルまたはリザルト画面で`set_build_profile`を使って
 切り替えられます。ラン途中の切り替えは比較条件が混ざるため拒否されます。
+この操作は両画面の`get_game_state.available_actions`に公開されます。
+`include_evaluation=false`の軽量読取でも確認でき、ラン途中の画面では公開されません。
 優先する新規ボール・強化対象・報酬・レリック・反射・ポケット制御は
 `tools/game_mcp/build_profiles.json`にあり、変更時はMCPサーバーを
 再起動してください。設定内容はSHA-256とともにランログへ残ります。

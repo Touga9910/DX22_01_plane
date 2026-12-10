@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 from axis_ability_rules import effective_minion_consume, heavy_finisher_preview
 from relic_rules import RELIC_NAME_ALIASES as CURRENT_RELIC_ALIASES, relic_acquisition_context
 
-DECISION_MODEL_VERSION = "build_strategy_v8_optional_finisher_duplicates"
+DECISION_MODEL_VERSION = "build_strategy_v9_event_ball_upgrade_recovery"
 
 BALL_METADATA: dict[str, dict[str, Any]] = {
     "player_standard": {
@@ -1031,14 +1032,59 @@ def evaluate_ball_choices(
     }
 
 
+def _event_ball_upgrade_recovery(ball: dict[str, Any]) -> dict[str, Any] | None:
+    """Report native per-contact recovery; never infer missing rules from levels."""
+    definition = str(ball.get("definition_id", ""))
+    if definition not in {"player_healing", "player_vampire"}:
+        return None
+    healing_only = definition == "player_healing"
+    result = {
+        "available": False,
+        "source": "native_current_and_next_upgrade_recovery",
+        "gain_scope": "hp_per_valid_contact_not_predicted_encounter_total",
+        "one_shot_per_battle": healing_only,
+        "max_shots_per_battle": 1 if healing_only else None,
+        "damage_replaced_by_healing": healing_only,
+        "reason": "missing_next_upgrade_recovery",
+        "legacy_score_fallback": True,
+    }
+    next_recovery = ball.get("next_upgrade_recovery")
+    if not isinstance(next_recovery, dict):
+        return result
+    fields = ("direct_contact_heal", "enemy_contact_heal")
+    for values in (ball, next_recovery):
+        if any(isinstance(values.get(key), bool)
+               or not isinstance(values.get(key), (int, float))
+               or not math.isfinite(float(values[key]))
+               or float(values[key]) < 0. for key in fields):
+            result["reason"] = "missing_or_invalid_native_recovery"
+            return result
+    before = {key: float(ball[key]) for key in fields}
+    after = {key: float(next_recovery[key]) for key in fields}
+    gains = {key: max(0., after[key] - before[key]) for key in fields}
+    # Same normal-HP recovery coefficients as shared ShotRecoveryEvaluation.h.
+    # A single valid contact is valued, without guessing contacts/turns per run.
+    weight = 4. if healing_only else 2.
+    result.update(available=True, reason="native_recovery_delta",
+                  legacy_score_fallback=False, before=before, after=after,
+                  gains=gains, contact_value_weight=weight,
+                  permanent_effect_value=round(sum(gains.values()) * weight, 3))
+    return result
+
+
 def upgrade_effect_snapshot(ball: dict[str, Any]) -> dict[str, Any]:
     """Value actual next-level changes; acquisition bonuses do not apply twice."""
     current = _as_dict(ball.get("status"))
     next_status = ball.get("next_upgrade")
     if not isinstance(next_status, dict):
-        return {"source": "legacy_missing_next_upgrade", "attack_gain": 0.0,
-                "improved_fields": [], "deltas": {},
-                "effect_value": float(24 - min(2, int(ball.get("upgrade_level", 0))) * 4)}
+        fallback = {"source": "legacy_missing_next_upgrade", "attack_gain": 0.0,
+                    "improved_fields": [], "deltas": {},
+                    "effect_value": float(24 - min(2, int(ball.get("upgrade_level", 0))) * 4)}
+        recovery = _event_ball_upgrade_recovery({**ball, "next_upgrade_recovery": None})
+        if recovery is not None:
+            recovery["reason"] = "missing_next_upgrade_status"
+            fallback["recovery_upgrade"] = recovery
+        return fallback
     weights = {
         "attack": 12., "impactAttack": 5., "defense": 7., "shotShield": 3.,
         "enemyCollisionShield": 4., "knockbackTransfer": 10.,
@@ -1076,8 +1122,28 @@ def upgrade_effect_snapshot(ball: dict[str, Any]) -> dict[str, Any]:
         if mass_gain:
             deltas["mass"] = round(mass_gain, 5)
             value += mass_gain * 2.
-    return {"source": "next_upgrade_delta", "attack_gain": deltas.get("attack", 0.),
-            "improved_fields": list(deltas), "deltas": deltas, "effect_value": round(value, 3)}
+    snapshot = {"source": "next_upgrade_delta", "attack_gain": deltas.get("attack", 0.),
+                "improved_fields": list(deltas), "deltas": deltas, "effect_value": round(value, 3)}
+    recovery = _event_ball_upgrade_recovery(ball)
+    if recovery is not None:
+        snapshot["recovery_upgrade"] = recovery
+        if recovery["available"]:
+            non_recovery_value = value
+            snapshot["stat_deltas_scope"] = "raw_player_ball_status_changes_not_enemy_damage_output"
+            snapshot["damage_stat_gains"] = {
+                key: 0. if recovery["damage_replaced_by_healing"] else deltas.get(key, 0.)
+                for key in ("attack", "impactAttack")
+            }
+            if recovery["damage_replaced_by_healing"]:
+                # Healing uses attack/impactAttack as recovery amounts. Their
+                # raw stat changes must not also be valued as enemy HP damage.
+                non_recovery_value -= deltas.get("attack", 0.) * weights["attack"]
+                non_recovery_value -= deltas.get("impactAttack", 0.) * weights["impactAttack"]
+                snapshot["attack_gain"] = 0.
+            snapshot["non_recovery_effect_value"] = round(non_recovery_value, 3)
+            snapshot["recovery_effect_value"] = recovery["permanent_effect_value"]
+            snapshot["effect_value"] = round(non_recovery_value + recovery["permanent_effect_value"], 3)
+    return snapshot
 
 
 def evaluate_upgrade_choices(
@@ -1113,6 +1179,30 @@ def evaluate_upgrade_choices(
         choice["breakdown"].update(current_ball_reference=round(reference, 3),
             upgrade_gain=round(float(effect["effect_value"]) * affinity, 3),
             build_flow=8. if in_flow else 0.)
+        recovery = effect.get("recovery_upgrade")
+        if isinstance(recovery, dict) and recovery.get("available"):
+            hp_ratio, current_hp, maximum_hp, _ = _player_status(state)
+            # Upgrade value persists across encounters, including when a healing
+            # ball was already fired. Only current-encounter urgency is limited.
+            current_battle_used = bool(recovery["one_shot_per_battle"]
+                and ball.get("used_this_battle", False)
+                and state.get("scene") == "battle"
+                and not state.get("clear_reward_active", False)
+                and state.get("game_state") not in {"clear", "result"})
+            urgency = 0. if current_battle_used else _clamp(1. - hp_ratio, 0., 1.) * .5
+            permanent = float(recovery["permanent_effect_value"]) * affinity
+            choice["breakdown"].update(
+                upgrade_gain=round(float(effect["non_recovery_effect_value"]) * affinity, 3),
+                permanent_recovery_gain=round(permanent, 3),
+                recovery_urgency_gain=round(permanent * urgency, 3))
+            recovery["valuation_context"] = {
+                "hp_before": current_hp, "max_hp": maximum_hp,
+                "missing_hp": max(0, maximum_hp - current_hp),
+                "current_battle_used": current_battle_used,
+                "permanent_value_retained": True,
+                "urgency_extra_factor": round(urgency, 4),
+                "scope": "permanent_upgrade_with_bounded_current_hp_urgency",
+            }
         choice["score"] = round(sum(choice["breakdown"].values()), 3)
     result["choices"].sort(
         key=lambda value: float(value["score"]), reverse=True

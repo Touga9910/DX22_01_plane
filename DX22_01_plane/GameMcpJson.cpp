@@ -152,6 +152,15 @@ namespace GameMcpJson
 		const PlayerBallData& ball,
 		int index)
 	{
+		nlohmann::json nextUpgradeRecovery = nullptr;
+		if (ball.CanUpgrade())
+		{
+			const auto& nextStatus = ball.upgradeTable[ball.upgradeLevel];
+			nextUpgradeRecovery = {
+				{ "direct_contact_heal", EventBallCollisionHealing(ball.definitionId, nextStatus.attack, nextStatus.impactAttack, true) },
+				{ "enemy_contact_heal", EventBallCollisionHealing(ball.definitionId, nextStatus.attack, nextStatus.impactAttack, false) },
+			};
+		}
 		return {
 			{ "index", index },
 			{ "definition_id", ball.definitionId },
@@ -163,6 +172,7 @@ namespace GameMcpJson
 			{ "direct_contact_heal", EventBallCollisionHealing(ball.definitionId, ball.status.attack, ball.status.impactAttack, true) },
 			{ "enemy_contact_heal", EventBallCollisionHealing(ball.definitionId, ball.status.attack, ball.status.impactAttack, false) },
 			{ "next_upgrade", ball.CanUpgrade() ? WritePlayerBallStatus(ball.upgradeTable[ball.upgradeLevel]) : nlohmann::json(nullptr) },
+			{ "next_upgrade_recovery", nextUpgradeRecovery },
 			{ "status", PlayerBallStatusToMcpJson(ball.status) },
 		};
 	}
