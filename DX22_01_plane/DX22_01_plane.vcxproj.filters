@@ -582,6 +582,9 @@
     <ClInclude Include="ShotRecoveryEvaluation.h">
       <Filter>ヘッダー ファイル\02_Gameplay</Filter>
     </ClInclude>
+    <ClInclude Include="ShotEndRecoveryMetrics.h">
+      <Filter>ヘッダー ファイル\02_Gameplay</Filter>
+    </ClInclude>
     <ClInclude Include="BallAcquisitionResult.h">
       <Filter>ヘッダー ファイル\02_Gameplay</Filter>
     </ClInclude>

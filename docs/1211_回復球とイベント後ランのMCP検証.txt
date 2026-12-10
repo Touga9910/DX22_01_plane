@@ -103,3 +103,30 @@ old_map_forest_pending_20261210T180008Z_4d2eb748は、保存済み森の結果�
 鍛造炉からの2つの完走
 attack再試行post_event_forge_attack_20261210T163710Z_9672537bは素材ID2(+1)/3(+2)を比較→取消→再比較→確定し、新ID9/究極スタンダード+0へ変換。guard試行post_event_forge_guard_20261210T170214Z_b9ffcc4bはID5(+1)/6(+2)から究極防御+0へ変換。両方とも取消で8個体/HP/Money不変、確定で指定2個体だけ消え枚数8→7、携帯研磨台所持でも変換による発動なし。
 attackは8戦/31射/78操作でHP59/60・Money534、guardは8戦/30射/78操作でHP50/60・Money469で最終ボス撃破。予測/実戦/公開結果の比較は全件一致・未観測0。生成ID9はどちらも+0を保ち、後続の通常獲得だけで研磨がattack3回/HP6・guard4回/HP8発動した。究極防御は通常実射で初期shield5＋有効接触3=8を観測したが、この射の実吸収は0。両究極球の専用ボス実射と正の盾吸収はこの2ランでは未観測とする。
+
+実ユーザーv1コピーのMCP一連プレイ
+user_save_20261210T181717Z_982de651は初回load→所有する検証ゲーム再起動→2回目loadでplayer/deck/run_map/run_progress/relics、球の全status/upgradeTable、nextID2、保存乱数が一致した。原本を編集せず、生成v1/seed3367789613/47node・HP10/10・Money0・player_default個体ID1の1個デッキから再開した。
+実MCPの82操作で8戦・15エリアを完了し最終ボス撃破、HP6/10・Money90・9個体で終了した。全170観測で47ノードの静的生成結果は同一、経路とvisitedは単調追加、遭遇・進行は各1回だけ計上。旧ID1の+1化は明示的な報酬強化に対応し、各観測の性能は元の保存upgradeTableの該当段階と一致した。新規8個体は報酬6＋ショップ2のreceiptとnativeログに1対1対応し、復元時の救済補充や遡及研磨はない。
+Moneyは0＋戦闘390−報酬選択220−レリック40−ショップ球40=90、HPは10−戦闘net5＋休息1=6。5個未満でショップを観測した14状態では削除が公開されず最低枚数条件を維持した。未確定操作なし、未観測の確定済みデッキ操作なし、source/data/exe/全入力と通常5ファイルのSHA不変。原本とexact fixtureのSHA725e8b...は不変。
+この実v1マップにはイベントノードが0個であるため、このランではイベント分岐・固定対象・非空の旧訪問経路のloadを検証したとは扱わない。これらは別の旧v5・イベントfixtureとnative保存回帰で検証する。証拠はevent_user_save_v1_1211/evidence/user_save_20261210T181717Z_982de651/summary.jsonとevent_user_save_v1_1211/user_v1_transaction_audit.json。
+27ショット（通常共通23・専用ボス4）の詳細予測/実戦/公開MCP結果も全比較一致、unknown0。旧球ID1は実射11回、最初の8射は1枠提示で進行できた。34保存checkpointで枚数1～9・正数ID一意・nextID>最大IDを確認した。独立監査はevent_native_mcp_audit/user_v1_final_audit.json。
+
+最終EXEでの全14イベント再検証
+final_event_suite_20261210T182841Z_f71028c1は2ea6...の本体/私有EXEで全21ケース成功、333取引・24世代、未確定操作なし。凍結585入力のmanifestはbe3dd1052f075a2d9a5b01665a1a6c17a57e934367de8fe0beea17b48b105b9b。871 snapshot由来の1067推奨と2284対象ID検査、比較ready69件が有効候補/previewに一致した。
+18途中選択と3取消でHP/最大HP/Money/デッキ不変、血契約・攻撃/防御鍛造の全素材/生成個体・球種・強化段階・HP変動が確定結果と一致。工房の固定ID5売却+13、精霊の固定ID7/2/6、橋のID6→HP3/ID2→HP4/ID5を再接続も含め保持した。忘れ物ロッカー・四つの紋章・ショップ・戦闘報酬の新ID9/+1/研磨HP2を確認し、継続で二重発動しない。ショップはMoney100→80、戦闘報酬はbonusを先に受取100→120後も球を取得できた。通常5ファイルは不変。独立監査はevent_native_mcp_audit/final_event_suite_2ea6_final_audit.json。
+
+接続経路の制限
+03時39分の接続プラグインget_game_state再確認も「MCP SSE probe returned 429 from openai.org / UNAVAILABLE」で失敗した。外部接続のトンネル設定や権限は変更せず、ローカルの独立MCP server/clientと実ClientSession.call_tool経由で検証を継続する。外部プラグイン越しの新ツール公開・操作成功とは扱わない。画素取得providerの問題が続くため、今回の追補で新たな画面撮影は行えていない。前日3c5b143の全14イベント実機UI操作確認と、今回のnativeレイアウト/文字幅回帰は区別して記録する。
+
+自然生成からのMCP一連プレイ（機能確認、勝率評価ではない）
+natural_standard_20261210T183914Z_76a8690dはfixtureを使わず、実start_new_run1回でrun_seed2026121101/phase/encounterを開始。生成map v6/派生seed4247776742/69node・HP50/50・Money50・13球を確認した。健康時にevent経路を優先する診断条件を明示し、元の提案・requested・server補正を別記録した。16経路中7回のevent優先は補正なしで受理された。
+研磨台持ち帰り→血契約拒否→振り子金庫→生命の泉→鍛造炉→工房→双子を自然抽選で訪問し、政策判断で操作した。生命の泉で新ID14/治癒+1を取得しPortable HP2が1回だけ発動。鍛造炉は標準+0の素材ID7/5から究極標準+0 ID15を生成、途中の資源/deck不変と確定時の一括変換を確認。工房はID12を5Moneyでanchor+0 ID16へ交換、双子はID1標準+2から新ID17+2を複製し、いずれもPortable不発。戦闘率はイベント7入場で10→20→30→40→50→50→50→50、通常戦闘でも保持。履歴seen7件とnative選択ログ7件、43保存checkpointが一致した。
+70操作・5遭遇・18射で最終ボス撃破、HP50/50・Money162。治癒ID14+1は通常戦でpotential11/effective8/lost3、最終ボス残敵で3/2/1を予測・実測一致、各戦闘1射で使用済み再提示なし・次戦闘で復帰。専用bossの緊急修理HP48→49も一致。共通13射/専用boss5射の全比較一致・unknown0、69ノード・842入力・通常5SHA不変、未確定操作なし。独立監査natural_standard_final_audit.json / natural_standard_event_audit.json。イベントから通常戦闘への分岐と森林はこのランでは未発生。
+
+VSプロジェクトへの新ヘッダー登録の保守判断
+最終確認で、コンパイル済みのShotEndRecoveryMetrics.hがvcxprojとfiltersのClInclude一覧に未登録と分かった。ShotRecoveryEvaluation.hと同じGameplay分類に登録し、IDE上でも追跡できるようにする。実行コードやバランスは変更しない。進行中のheavyランが終わり独立入力照合が済んだ後にのみ編集し、Buildと前後EXE SHA比較で影響を確認する。
+両独立監査の終端時842入力一致を受けて登録し、VS Build成功。EXEは2ea6bcee...のままSHA完全一致。XML構造としてproject/filterに各1件とGameplay分類を確認した。再コンパイルを要する実行コード差分はない。証拠header_registration_build.log / header_registration_verified.json。
+
+自然heavyラン（既定経路・phase/route）
+natural_heavy_20261210T184827Z_62395389はevent優先を使わない既定経路。titleのavailable_actionsに公開されたset_build_profileを実行しstandard→heavyへ変更、player_levelはintermediateを維持した。start_new_runを1回だけ実行し、同じrun_seed2026121101/phase/routeで開始した。最初の通常3遭遇のencounter_ordinal1/2/3に対し選択進行が1/3/8となり、stage_context.progressも一致し、route方式で経路進行を使うことを確認した。
+82操作・5戦・23射で最終ボス撃破、HP40/50・Money332。共通17/専用boss6の全予測・実戦比較で不一致/unknown0。治癒ID14+1を第1phaseで使用して9/8/1・HP42→50、その後第2phaseでもused=trueかつ再提示なしを観測した。再出現研磨台ではHP47→42→34→23、消費5/8/11の3回を確認。source/data/exe/842入力と通常5SHAは終端時に一致、未確定操作なし。この独立照合は前記VS登録前の状態として記録する。
