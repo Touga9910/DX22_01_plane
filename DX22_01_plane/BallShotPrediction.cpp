@@ -20,6 +20,7 @@
 #include "BossPocketRules.h"
 #include "BattleFlowRules.h"
 #include "EnemyPhaseActionRules.h"
+#include "ShotEndRecoveryMetrics.h"
 #include "TableFrame.h"
 
 #include <bit>
@@ -1072,6 +1073,22 @@ namespace
         return {false,0};
     }
 
+    // 実行時は死亡通知でFinishedになったショットではCompleteShotへ進まない。
+    // 同じ到達条件をコピー上へ適用し、接触時回復の後で一度だけ解決する。
+    void ApplyEndOfShotRelicRecovery(Result& result, bool gameOver)
+    {
+        if (!result.complete || gameOver || result.endOfShotRelicRecoveryResolved) return;
+        for (auto& ball : result.balls)
+        {
+            if (!ball.physics.player) continue;
+            if (ball.defeated || ball.hp <= 0) return;
+            result.endOfShotRelicRecoveryResolved = true;
+            result.endOfShotRelicHealing = result.shot.EmergencyRepairRecovery(ball.hp, ball.maxHp);
+            ball.hp = result.endOfShotRelicHealing.hpAfter;
+            return;
+        }
+    }
+
     // 予測ボールの識別情報・位置・速度・戦闘状態を検証用JSONに変換する。
     nlohmann::json BallJson(const Ball& ball)
     {
@@ -1256,6 +1273,7 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
 		result.shotStatus.abilities.heavyDistanceStacks
 			? result.shotStatus.eventStackGenerationBonus : 0);
 	result.heavyCollisionCount = result.heavyCollisions.stackCount;
+    ApplyEndOfShotRelicRecovery(result, world.gameOver);
     if (result.complete)
     {
         const auto completion = BossCompletion(result.balls,input);
@@ -1399,6 +1417,8 @@ void BallShotPrediction::WriteVerificationPrediction(const Input& input, const P
         {"potential_healing", result.eventBallHealingPotential},
         {"effective_healing", result.eventBallHealing},
         {"lost_healing", result.eventBallHealingLost},
+        {"end_of_shot_relic_healing", ShotEndRecoveryMetrics::Write(result)},
+        {"player_hp_scope", ShotEndRecoveryMetrics::Scope(result)},
         {"player_shield_remaining", result.playerShieldRemaining},
         {"player_shield_absorbed", result.playerShieldAbsorbed},
 		{"heavy_stacks", result.heavyCollisions.stackCount},
@@ -1415,7 +1435,7 @@ void BallShotPrediction::WriteVerificationPrediction(const Input& input, const P
 }
 
 // 検証が有効なとき、ショット後の実際のボール状態と結果を記録する。
-void BallShotPrediction::WriteVerificationActual(const Input& input)
+void BallShotPrediction::WriteVerificationActual(const Input& input, bool shotEndEffectsApplied)
 {
     if (!VerificationEnabled()) return;
     nlohmann::json balls = nlohmann::json::array();
@@ -1424,6 +1444,8 @@ void BallShotPrediction::WriteVerificationActual(const Input& input)
     const auto completion = BossCompletion(captured,input);
     const auto supply = BossAdvanceSupply(captured);
     const nlohmann::json data = {{"balls", balls},
+        {"shot_end_effects_applied",shotEndEffectsApplied},
+        {"player_hp_scope",shotEndEffectsApplied ? ShotEndRecoveryMetrics::HpScope : ShotEndRecoveryMetrics::PhysicalStopHpScope},
         {"boss_encounter_cleared",completion.battleCleared},
         {"boss_core_defeated",completion.coreDefeated},
         {"boss_recovery_strong_attack_announced",BossRecoveryAnnouncement(captured)},

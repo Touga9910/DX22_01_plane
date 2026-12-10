@@ -13,7 +13,7 @@ MCPツールとして実行します。ゲームとMCPサーバーは
 プレイヤーレベル別の操作誤差は従来の `fire_shot` 経路で適用します。
 候補の生成と評価は球・HP・デッキ・使用済み状態を書き換えません。古い盤面の候補は発射時に拒否します。
 
-候補の `metrics.potential_healing` はHP上限適用前の回復量、`effective_healing`
+候補の `metrics.potential_healing` は球の有効接触によるHP上限適用前の回復量、`effective_healing`
 （`healing` / `capped_healing`）は実際にHPへ加算された量、`lost_healing` は上限により失う量です。
 通常MCPの `damage`（計測schema 3）は通常入球による残HP消滅を除くHPダメージです。
 `pocket_removed_hp` が通常入球で消える残HP、`total_hp_reduction` が両者を含むHP減少です。
@@ -21,7 +21,13 @@ MCPツールとして実行します。ゲームとMCPサーバーは
 実ログの内訳は直近接触の文脈を使うため、複雑な範囲攻撃の分類まで同一とは限りません。
 候補の評価合計は従来のHP減少寄与をダメージと入球分に分けて維持しています。
 `phase_cleared` は現在の敵の全滅、`encounter_cleared` は残りフェーズもない場合です。
-`player_hp_after` はショット終了直後のHPで、
+通常・ボスとも `end_of_shot_relic_healing` は緊急修理キットの終了時回復を独立して返します。
+`source` / `resolved` / `triggered` と、HP上限の前後を区別する `potential_healing` / `effective_healing` / `lost_healing` を持ちます。
+球の接触回復を表す既存3値へレリックの回復は加算しません。
+`player_hp_before` / `player_hp_after` と正のHP差 `net_healing` は、
+`player_hp_scope=after_shot_end_effects_before_enemy_turn` なら終了時効果まで反映した敵ターン前のHPです。
+死亡・未解決では `physical_stop_before_shot_end_effects` / `resolved=false` とし、修理による復活を予測しません。
+`net_healing` は被害との相殺後の差であり、個別の回復量とは区別します。
 敵ターンの被害見積り `expected_enemy_turn_damage` は別項目です。
 治癒球は回復を主目的に、吸血球は回復とダメージを評価します。ポケットと物理の既存ルールは共通予測を使います。
 探索は球候補ごと最大128軌道で、将来の出現敵や次ショットは計算しません。
@@ -722,6 +728,8 @@ SDKの応答期限切れ（McpError 408）は操作が適用済みか不明な�
 `get_game_state.run_map`はラン開始時に固定生成したマップです。`nodes`の`node_id`、`destination`、`next_node_ids`、`visited`、`active`、`reachable`で通った道と今後の経路を確認できます。`selectable=true`は今すぐ入れるノードだけです。操作には現在の`route_options`の`node_id`と照合した`route_index`を使用します。同じ通常戦闘でも接続先が違うため、別ノードへ置き換えません。
 
 通常15エリア → ボス前休憩（自動入場）→ 最終ボス。4・8・12エリアの中央休憩所には直前のどのレーンからも進めます。MCPの明示経路はそのまま実行し、省略時の自動報酬選択は従来どおりです。戦闘の敵配置はノード入場時に従来のステージ選択処理で決まります。旧形式セーブは再開地点以降のマップを生成します。
+
+保存の`run_map.version`が明示的に1の旧ランは、1～4球のデッキも補充せずそのまま読み込み・再保存できます。個体ID・性能・強化段階・乱数・生成済みマップと進行を維持し、獲得処理や携帯研磨台は発動しません。球の保存形式の版は現在版へ更新します。空デッキ、不正/重複ID、不正な次個体IDは拒否し、v2以降や生成版の欠落は従来の最低5球を要求します。イベントの売却・削除・鍛造に関する最低5球の制約は引き続き適用します。
 
 ### 2026-09-04 Armorボス戦の共通評価
 

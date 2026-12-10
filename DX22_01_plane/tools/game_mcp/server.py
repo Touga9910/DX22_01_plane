@@ -1180,10 +1180,12 @@ def create_server(
 
     @mcp.tool(
         title="通常戦闘の回復量とダメージを比較",
-        description=("停止中の戦闘を共通CCD/TOI予測で比較します。候補ごとのmetrics.effective_healing（上限適用後）、"
+        description=("停止中の戦闘を共通CCD/TOI予測で比較します。候補ごとのmetrics.effective_healing（球の接触回復・上限適用後）、"
                      "potential_healing（上限前）、lost_healing（HP上限で失う量）、damage、"
                      "通常入球の残HP消滅pocket_removed_hp、HP減少合計total_hp_reduction、"
-                     "player_hp_after、expected_enemy_turn_damageを返します。治癒球は回復を主に、"
+                     "終了時の緊急修理回復はend_of_shot_relic_healingへ独立して返します。"
+                     "player_hp_afterはplayer_hp_scopeで示す終了時効果反映後・敵ターン前のHP、"
+                     "expected_enemy_turn_damageは別の見積りです。治癒球は回復を主に、"
                      "吸血球は回復とダメージを評価します。ゲーム状態は変更しません。"
                      "candidate_idとstate_keyをfire_planned_shotへ渡せます。"),
         annotations=read_only, structured_output=True,

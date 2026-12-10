@@ -9,6 +9,15 @@
 /// 回数と追加値は通常0以上で使い、整数の加算は int の範囲に収めること。
 struct ShotRelicRules
 {
+    static constexpr int EmergencyRepairContactThreshold = 3;
+    static constexpr int EmergencyRepairHealAmount = 1;
+
+    struct Recovery
+    {
+        int potential = 0, effective = 0, lost = 0;
+        int hpBefore = 0, hpAfter = 0;
+    };
+
     std::array<bool, static_cast<std::size_t>(RelicType::Count)> relics{}/**< @brief レリック種別を添字とする所持フラグのコピー。所有する固定長配列で、全要素falseから始まる。 */;	    // 現在所持しているレリックの有無
     std::string ballId;/**< @brief このショットに使う球の定義ID。各効果の対象球判定に使う所有文字列。 */														    // このショットで使用しているボール定義ID
     int collisionBonus = 0/**< @brief CollisionAttackUp 所持時の Contact() 通知ごとに蓄積する追加攻撃値。 */, playerEnemyContacts = 0/**< @brief Contact(true) の通知回数。幾何学的な接触の自動検出値ではない。 */, enemyEnemyContacts = 0/**< @brief Contact(false) の通知回数。分類の正しさは呼び出し側が担う。 */;	// 衝突系レリックの加算値と接触回数
@@ -22,6 +31,22 @@ struct ShotRelicRules
     /// @pre type の整数表現が0以上 RelicType::Count 未満であること。範囲検査は行わない。
     /// @note 状態は変更しない。
     bool Has(RelicType type) const { return relics[static_cast<std::size_t>(type)]; }	// 指定したレリックを所持していればtrueを返す
+
+    // 呼出し側が正常なショット終了へ到達した時だけ適用する。
+    // HPや所持値・接触回数は変更せず、満HPで失われる回復も分けて返す。
+    Recovery EmergencyRepairRecovery(int hp, int maxHp) const
+    {
+        Recovery result;
+        result.hpBefore = result.hpAfter = hp;
+        if (!Has(RelicType::EmergencyRepairKit) ||
+            playerEnemyContacts + enemyEnemyContacts < EmergencyRepairContactThreshold)
+            return result;
+        result.potential = EmergencyRepairHealAmount;
+        result.effective = (std::max)(0, (std::min)(maxHp, hp + result.potential) - hp);
+        result.lost = result.potential - result.effective;
+        result.hpAfter += result.effective;
+        return result;
+    }
 
     /// @brief 壁接触の通知を1回数え、バウンド蓄積とバンク待機状態を更新する。
     /// @details wallContacts は常に1増やす。BounceBallSpring を所持し ballId が player_bounce なら bounceBonus を1増やして上限3に収める。

@@ -3,6 +3,7 @@
 #include "../BallShotPrediction.cpp"
 #include "../ShotRecoveryEvaluation.h"
 #include "../OrdinaryShotDamageMetrics.h"
+#include "../ShotEndRecoveryMetrics.h"
 
 #include <cassert>
 #include <iostream>
@@ -476,11 +477,134 @@ namespace
         input.deckCategories = {};
         input.deckCategories.reflection = true;
         assert(WorldKey(input) != ordinary);
+        input.deckCategories = {};
+        input.shot.relics[static_cast<std::size_t>(RelicType::EmergencyRepairKit)] = true;
+        assert(WorldKey(input) != ordinary);
+        input.shot.relics[static_cast<std::size_t>(RelicType::EmergencyRepairKit)] = false;
+        assert(WorldKey(input) == ordinary);
     }
 }
 
 namespace
 {
+    void CheckEndOfShotRecovery(const char* ballId, int hp, int contacts, bool owned = true)
+    {
+        const auto sourcePlayer = MakePlayer();
+        Result result;
+        result.balls = {sourcePlayer,MakeEnemy(2,{4,0,0},20),
+            MakeEnemy(3,{4,0,0},20),MakeEnemy(4,{4,0,0},20)};
+        result.balls[0].hp = hp;
+        result.shot.ballId = ballId;
+        result.shotStatus.attack = 2;
+        result.shotStatus.impactAttack = 1;
+        result.shot.relics[static_cast<std::size_t>(RelicType::EmergencyRepairKit)] = owned;
+        World world{result};
+        world.playerId = 1;
+        world.order = {0,1,2,3};
+        world.starts.resize(4);
+        for (int contact=0;contact<contacts;++contact)
+        {
+            result.balls[0].physics.position = Vector3::Zero;
+            result.balls[0].physics.velocity = Vector3(2,0,0);
+            world.ResolvePair(0,contact+1);
+        }
+        assert(result.shot.playerEnemyContacts == contacts);
+        const auto before = result;
+        const auto oldMetrics = OrdinaryShotDamageMetrics::Write(result,result.damage);
+        const int expectedPotential = owned && contacts >= 3 ? 1 : 0;
+        const int expectedEffective = (std::min)(20-result.balls[0].hp,expectedPotential);
+        const int orbEffective = result.eventBallHealing;
+        const int orbPotential = result.eventBallHealingPotential;
+        const int orbLost = result.eventBallHealingLost;
+        // 未完了の予測では終点回復を先取りしない。
+        ApplyEndOfShotRelicRecovery(result,false);
+        assert(!result.endOfShotRelicRecoveryResolved && result.balls[0].hp == before.balls[0].hp);
+        result.complete = true;
+        ApplyEndOfShotRelicRecovery(result,false);
+        assert(result.endOfShotRelicRecoveryResolved);
+        assert(result.endOfShotRelicHealing.potential == expectedPotential);
+        assert(result.endOfShotRelicHealing.effective == expectedEffective);
+        assert(result.endOfShotRelicHealing.lost == expectedPotential-expectedEffective);
+        assert(result.balls[0].hp == before.balls[0].hp+expectedEffective);
+        assert(result.eventBallHealing == orbEffective && result.eventBallHealingPotential == orbPotential && result.eventBallHealingLost == orbLost);
+        assert(result.damage == before.damage && result.shot.playerEnemyContacts == before.shot.playerEnemyContacts);
+        assert(OrdinaryShotDamageMetrics::Write(result,result.damage) == oldMetrics);
+        for (std::size_t index=1;index<result.balls.size();++index)
+            assert(BallJson(result.balls[index]) == BallJson(before.balls[index]));
+        assert(result.balls[0].physics.position == before.balls[0].physics.position);
+        assert(result.balls[0].physics.velocity == before.balls[0].physics.velocity);
+        if (!owned)
+            for (std::size_t index=0;index<result.balls.size();++index)
+                assert(BallJson(result.balls[index]) == BallJson(before.balls[index]));
+        // 同じ予測結果へ終了通知を重ねても一度だけ。
+        ApplyEndOfShotRelicRecovery(result,false);
+        assert(result.balls[0].hp == before.balls[0].hp+expectedEffective);
+        assert(sourcePlayer.hp == 20);
+        auto ordinary = oldMetrics;
+        ShotEndRecoveryMetrics::Append(ordinary,result,hp,result.balls[0].hp);
+        nlohmann::json boss = {{"direct_damage",before.playerEnemyHpDamage},{"fixed_damage",0},{"player_hp_loss",0}};
+        ShotEndRecoveryMetrics::Append(boss,result,hp,result.balls[0].hp);
+        for (const auto* value : {&ordinary,&boss})
+        {
+            assert((*value)["player_hp_scope"] == "after_shot_end_effects_before_enemy_turn");
+            assert((*value)["player_hp_before"] == hp && (*value)["player_hp_after"] == result.balls[0].hp);
+            assert((*value)["end_of_shot_relic_healing"]["potential_healing"] == expectedPotential);
+            assert((*value)["end_of_shot_relic_healing"]["effective_healing"] == expectedEffective);
+            assert((*value)["end_of_shot_relic_healing"]["lost_healing"] == expectedPotential-expectedEffective);
+            assert((*value)["end_of_shot_relic_healing"]["source"] == "emergency_repair_kit");
+            assert((*value)["end_of_shot_relic_healing"]["triggered"] == (expectedEffective>0));
+        }
+        if (std::string_view(ballId)=="player_healing" && contacts==3)
+            assert(orbPotential == 6);
+        if (std::string_view(ballId)=="player_vampire" && contacts==3)
+            assert(orbPotential == 3);
+    }
+
+    void CheckNoEndOfShotRecoveryAfterDeathOrInvalidContacts()
+    {
+        Result result;
+        result.balls = {MakePlayer(),MakeEnemy(2,{4,0,0},0)};
+        result.balls[0].hp = 10;
+        result.balls[1].defeated = true;
+        result.balls[1].physics.enemy = false;
+        result.shot.relics[static_cast<std::size_t>(RelicType::EmergencyRepairKit)] = true;
+        result.shot.playerEnemyContacts = 2;
+        World world{result};
+        world.playerId = 1;
+        world.order = {0,1};
+        world.starts.resize(2);
+        world.ResolvePair(0,1); // 死体への物理接触は閾値へ足さない。
+        for (int contact=0;contact<4;++contact) result.shot.Wall();
+        assert(result.shot.playerEnemyContacts == 2 && result.shot.enemyEnemyContacts == 0);
+        result.complete = true;
+        ApplyEndOfShotRelicRecovery(result,false);
+        assert(result.balls[0].hp == 10 && result.endOfShotRelicHealing.potential == 0);
+
+        Result death;
+        death.balls = {MakePlayer()};
+        death.balls[0].hp = 2;
+        death.shot = result.shot;
+        death.shot.playerEnemyContacts = 3;
+        World pocket{death};
+        pocket.playerId = 1;
+        pocket.playerPocketDamage = 2;
+        pocket.pockets = {{Vector3::Zero,6.0f}};
+        assert(pocket.CheckPocket(death.balls[0],Vector3::Zero));
+        assert(pocket.gameOver && death.balls[0].defeated && death.balls[0].hp == 0);
+        death.complete = true;
+        ApplyEndOfShotRelicRecovery(death,pocket.gameOver);
+        assert(!death.endOfShotRelicRecoveryResolved && death.endOfShotRelicHealing.potential == 0);
+        assert(death.balls[0].hp == 0 && death.balls[0].defeated);
+        ApplyEndOfShotRelicRecovery(death,false); // 不整合入力でも死亡フラグは復活させない。
+        assert(death.balls[0].hp == 0 && death.balls[0].defeated);
+        nlohmann::json deathMetrics;
+        ShotEndRecoveryMetrics::Append(deathMetrics,death,2,0);
+        assert(deathMetrics["player_hp_after"] == 0 && deathMetrics["net_healing"] == 0);
+        assert(deathMetrics["player_hp_scope"] == "physical_stop_before_shot_end_effects");
+        assert(deathMetrics["end_of_shot_relic_healing"]["resolved"] == false);
+        assert(deathMetrics["end_of_shot_relic_healing"]["effective_healing"] == 0);
+    }
+
     void CheckEventHealingPrediction(const char* ballId, bool direct, int hp, bool defeatedTarget = false,
         int attack = 3, int impact = 2)
     {
@@ -639,6 +763,17 @@ namespace
 
 int main()
 {
+    CheckEndOfShotRecovery("player_standard",10,2);
+    CheckEndOfShotRecovery("player_standard",10,3);
+    CheckEndOfShotRecovery("player_standard",20,3);
+    CheckEndOfShotRecovery("player_healing",13,3);
+    CheckEndOfShotRecovery("player_healing",14,3);
+    CheckEndOfShotRecovery("player_vampire",16,3);
+    CheckEndOfShotRecovery("player_vampire",17,3);
+    CheckEndOfShotRecovery("player_standard",10,3,false);
+    CheckEndOfShotRecovery("player_healing",13,3,false);
+    CheckEndOfShotRecovery("player_vampire",16,3,false);
+    CheckNoEndOfShotRecoveryAfterDeathOrInvalidContacts();
     CheckOrdinaryDamageMeasurement();
     {
         BallStatus unspecified;

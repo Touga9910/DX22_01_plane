@@ -17,6 +17,7 @@
 #include "TableFrame.h"
 #include "ShotRecoveryEvaluation.h"
 #include "OrdinaryShotDamageMetrics.h"
+#include "ShotEndRecoveryMetrics.h"
 #include <chrono>
 #include <cmath>
 #include <set>
@@ -156,6 +157,7 @@ namespace
                     {"player_hp_after",endPlayer->hp},{"player_hp_loss",hpLoss},{"expected_enemy_turn_damage",incoming},
                     {"enemy_kills",kills},{"enemy_chain_contacts",prediction.shot.enemyEnemyContacts},
                     {"player_enemy_contacts",prediction.shot.playerEnemyContacts},{"wall_contacts",prediction.shot.wallContacts}});
+                ShotEndRecoveryMetrics::Append(metrics, prediction, player.GetHP(), endPlayer->hp);
                 const int hpDamage = metrics["damage"].get<int>();
                 // 既存の順位と合計点を保ち、従来のHP減少価値をダメージと入球へ内訳化する。
                 json breakdown = {{"damage",hpDamage*ShotRecoveryEvaluation::DamageWeight(offer->definitionId)},
@@ -343,6 +345,7 @@ json BossShotPlanner::Evaluate(Game& game, bool includeOrdinary)
                 {"advance_supply_attempted_if_turn_continues",prediction.bossAdvanceSupplyAttemptedIfTurnContinues},
                 {"advance_supply_requested_if_turn_continues",prediction.bossAdvanceSupplyRequestedIfTurnContinues},
                 {"minions_retired_after_shot",prediction.bossMinionsRetiredAfterShot}};
+            ShotEndRecoveryMetrics::Append(metrics, prediction, player->GetHP(), endPlayer->hp);
             json breakdown = {
                 {"direct_damage",direct*(boss->GetBossState().IsBroken() ? 1.25f : 1.0f)},
                 {"fixed_damage",prediction.bossFixedDamage*1.0f},{"armor",armor*3.0f},

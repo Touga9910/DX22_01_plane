@@ -69,7 +69,8 @@ namespace BallShotPrediction
     };
 
     /// @brief 軌跡、コピー上の球・資源の終点と、終了後の見積りを持つ予測結果。
-    /// @details ballsは物理計算の終点を保持する。complete時に求めるボス終了・敵攻撃・補給等の見積りは、それらを実行してballsを書き換えた結果ではない。
+    /// @details ballsは物理計算の終点を保持し、正常完了時のプレイヤーHPだけは終了時レリック回復も反映する。
+    /// complete時に求めるボス終了・敵攻撃・補給等の見積りは、それらを実行してballsを書き換えた結果ではない。
     /// @note completeとpathTruncatedは独立する。早期終了では取得済みの値が一部入る場合があり、completeがfalseでも全値が既定値とは限らない。
     struct Result
     {
@@ -91,7 +92,7 @@ namespace BallShotPrediction
         int enemyEnemyHpDamage = 0;
         int otherEnemyHpDamage = 0;
         int normalPocketRemovedHp = 0;
-        // 物理シミュレーションの終点はそのまま保持する。以下は、
+        // 配置と敵HPの物理終点はそのまま保持する。以下は、
         // 敵の攻撃や次のプレイヤーショットの前に起きるショット終了時の遷移を表す。
         bool bossEncounterCleared = false/**< @brief complete時に物理終点から求めるボス戦クリア見積り。後続フェーズと通常敵の条件も使う。 */;
         bool bossCoreDefeated = false/**< @brief complete時に、本体または護衛が存在し、生存中のボス本体がないと判定したか。 */;
@@ -108,6 +109,8 @@ namespace BallShotPrediction
         int eventBallHealing = 0;
         int eventBallHealingPotential = 0;
         int eventBallHealingLost = 0;
+        ShotRelicRules::Recovery endOfShotRelicHealing{}; // 接触時の球回復を含まない。
+        bool endOfShotRelicRecoveryResolved = false; // 正常終了へ到達し、終了時回復を一度解決したか。
         int playerShieldAbsorbed = 0/**< @brief 予測中のポケットダメージをシールドで吸収した累計量。後続の敵攻撃見積りによる吸収は加算しない。 */;
 		BallStatus shotStatus{}/**< @brief 選択したショット球の調整値。通常は取得した性能値、offer指定時はそのstatusをコピーする。 */;
         BallCategory shotCategory = BallCategory::Standard/**< @brief offer、指定された現在カテゴリ、ショット定義IDの順で決めたカテゴリ。 */;
@@ -196,6 +199,7 @@ namespace BallShotPrediction
     /// 物理反復の限界通知、終了条件未達の1200tick、またはtick終了後の累積60000substepsを停止条件とし、適用済み結果は巻き戻さない。
     /// @note completeは、プレイヤー入球でHPが0になった場合、または非活動球も含む全コピー球の速度二乗0.03未満が11tick連続した場合の完了判定。
     /// 上限による停止と保存点上限を区別する。ループ後の返却経路では未完了でも重量のEndShot集計を行い、complete時だけ終了後のボス・敵ターン見積りを付ける。
+    /// 正常完了時だけ接触時回復の後に終了時レリック回復をコピーHPへ適用し、死亡・未完了時は適用しない。
     /// @note 初速度の早期検査はX/Zの非有限値または長さ二乗0.0001以下を除くもので、全入力の有限性検査ではない。
     /// 早期に戻る場合、無効な速度なら全既定値、ショット球なし・非活動なら一部取得済みの値を返し、millisecondsは0のまま。
     /// @note 実行時と共有するルールを使うが、実際の全ゲームイベント・敵ターンを実行する関数ではない。
@@ -224,10 +228,11 @@ namespace BallShotPrediction
         const DirectX::SimpleMath::Vector3& velocity, bool skipFirstPlayerFriction);
     /// @brief 検証を明示的に有効化した場合に、呼び出し時点の実球と終了後見積りをJSONへ書き出す。
     /// @param[in] input 実球を取得する一覧と、比較に使うゲーム側の値。
+    /// @param[in] shotEndEffectsApplied trueなら終了効果後、falseなら物理停止時の観測として出力する。
     /// @pre 有効時には借用する実体と必要なコンポーネントを有効に保持すること。
     /// @details _DEBUGかつ環境変数DX22_TEST_PREDICTIONが文字列1のときだけ取得する。
     /// 現在の作業ディレクトリーを基準にruntimeを作り、runtime/shot_prediction_actual.jsonを上書きする。
     /// @note シミュレーションや実球の変更は行わず、呼び出し時点を自動でショット終端へ合わせることもしない。
     /// 出力成功を戻り値で通知せず、ファイルシステム例外は捕捉しない。
-    void WriteVerificationActual(const Input& input);
+    void WriteVerificationActual(const Input& input, bool shotEndEffectsApplied = false);
 }

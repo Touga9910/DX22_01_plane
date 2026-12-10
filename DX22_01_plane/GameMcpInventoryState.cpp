@@ -5,6 +5,7 @@
 #include "json/json.hpp"
 #include "PlayerBallData.h"
 #include "BallAcquisitionResultJson.h"
+#include "ShotRelicRules.h"
 
 using namespace GameMcpJson;
 
@@ -90,11 +91,11 @@ void AppendRelics(Game& game, const GameMcpReadSnapshot& snapshot, nlohmann::jso
 		},
 		{
 			"emergency_repair_contact_threshold",
-			game.HasRelic(RelicType::EmergencyRepairKit) ? 3 : 0
+			game.HasRelic(RelicType::EmergencyRepairKit) ? ShotRelicRules::EmergencyRepairContactThreshold : 0
 		},
 		{
 			"emergency_repair_heal_amount",
-			game.HasRelic(RelicType::EmergencyRepairKit) ? 1 : 0
+			game.HasRelic(RelicType::EmergencyRepairKit) ? ShotRelicRules::EmergencyRepairHealAmount : 0
 		},
 		{
 			"applies_to_collision_pairs",

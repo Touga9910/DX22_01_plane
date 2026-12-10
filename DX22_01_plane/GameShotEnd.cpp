@@ -16,12 +16,6 @@
 
 #include <algorithm>
 
-namespace
-{
-    constexpr int kEmergencyRepairContactThreshold = 3;
-    constexpr int kEmergencyRepairHealAmount = 1;
-}
-
 /// <summary>
 /// ショット終了時に貫通ミニオンを片付け、スタックの生成や次のショットへの効果、条件付きの回復を処理する。
 /// </summary>
@@ -104,38 +98,30 @@ void Game::ApplyEndOfShotRelicEffects(PlayerBall* player)
 		m_BattleState->presentationAbilityConsumed,
 		m_BattleState->presentationMinionsLaunched,
 	});
-	// 最初の検証スナップショットは物理停止時に取得する。ショット終了時の
-	// リソース生成後に上書きし、デバッグ比較で予測器と同じ
-	// 最終的な重量状態を扱えるようにする。
-	GameShotPrediction::WriteVerificationActual();
-
-	if (player == nullptr ||
-		!HasRelic(RelicType::EmergencyRepairKit) ||
-		GetCurrentShotBallCollisionCount() <
-			kEmergencyRepairContactThreshold)
+	if (player != nullptr)
 	{
-		return;
-	}
-
-	const int hpBefore = player->GetHP();
-	const int hpAfter = (std::min)(
-		player->GetMaxHP(),
-		hpBefore + kEmergencyRepairHealAmount);
-	if (hpAfter <= hpBefore)
-	{
-		return;
-	}
-
-	player->SetHP(hpAfter);
-	CapturePlayerStatusFrom(player);
-	InvalidateDebugCombatForecast("プレイヤーHP回復");
-	RecordBalanceEvent(
-		"emergency_repair_triggered",
+		auto rules = m_BattleState->controller.GetShotRelicRules();
+		// 実行時は従来どおり現在の所持条件を使う。接触回数は同じショット値。
+		rules.relics[static_cast<std::size_t>(RelicType::EmergencyRepairKit)] =
+			HasRelic(RelicType::EmergencyRepairKit);
+		const auto recovery = rules.EmergencyRepairRecovery(player->GetHP(), player->GetMaxHP());
+		if (recovery.effective > 0)
 		{
-			{ "ball_collision_count", GetCurrentShotBallCollisionCount() },
-			{ "heal_amount", hpAfter - hpBefore },
-			{ "hp_before", hpBefore },
-			{ "hp_after", hpAfter },
-		});
+			player->SetHP(recovery.hpAfter);
+			CapturePlayerStatusFrom(player);
+			InvalidateDebugCombatForecast("プレイヤーHP回復");
+			RecordBalanceEvent(
+				"emergency_repair_triggered",
+				{
+					{ "ball_collision_count", GetCurrentShotBallCollisionCount() },
+					{ "heal_amount", recovery.effective },
+					{ "hp_before", recovery.hpBefore },
+					{ "hp_after", recovery.hpAfter },
+				});
+		}
+	}
+	// 物理停止時の初回取得を、資源生成と終了時回復が終わった状態で上書きする。
+	// 効果の実行順序は変えず、検証用の観測位置だけを揃える。
+	GameShotPrediction::WriteVerificationActual(true);
 }
 

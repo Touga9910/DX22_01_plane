@@ -37,7 +37,7 @@ public:
         const PlayerBall& player,
         const DirectX::SimpleMath::Vector3& velocity,
         bool skipFirstPlayerFriction);
-    static void WriteVerificationActual();
+    static void WriteVerificationActual(bool shotEndEffectsApplied = false);
 
     /// <summary>
     /// 静的なショット予測インターフェースのインスタンス化を禁止する。

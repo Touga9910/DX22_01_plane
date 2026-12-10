@@ -64,6 +64,53 @@ class RecoveryMcpContractTests(unittest.TestCase):
         self.assertEqual(self.store.commands, [("fire_planned_shot", {
             "candidate_id": "1:vampire", "state_key": "ordinary-key"})])
 
+    def test_end_of_shot_relic_recovery_stays_separate_and_is_preserved_by_mcp(self):
+        metrics = self.store.candidates[0]["metrics"]
+        metrics.update(player_hp_before=20, player_hp_after=27, net_healing=7,
+                       player_hp_scope="after_shot_end_effects_before_enemy_turn",
+                       end_of_shot_relic_healing={
+                           "source": "emergency_repair_kit", "resolved": True,
+                           "triggered": True, "potential_healing": 1,
+                           "effective_healing": 1, "lost_healing": 0})
+        original = copy.deepcopy(self.store.candidates)
+
+        async def run():
+            _, evaluated = await self.server.call_tool("evaluate_shots", {})
+            return evaluated["result"]
+
+        published = asyncio.run(run())["choices"][0]["metrics"]
+        self.assertEqual(published, metrics)
+        self.assertEqual(published["healing"], 6)
+        self.assertEqual(published["end_of_shot_relic_healing"]["effective_healing"], 1)
+        self.assertEqual(self.store.candidates, original)
+
+    def test_dedicated_boss_keeps_native_final_hp_and_relic_recovery_scope(self):
+        planned = candidate("0:boss", "bank")
+        planned["metrics"] = {
+            "direct_damage": 9, "fixed_damage": 4, "player_hp_loss": 0,
+            "player_hp_before": 37, "player_hp_after": 38, "net_healing": 1,
+            "player_hp_scope": "after_shot_end_effects_before_enemy_turn",
+            "event_ball_healing": 0, "potential_healing": 0,
+            "effective_healing": 0, "lost_healing": 0,
+            "end_of_shot_relic_healing": {
+                "source": "emergency_repair_kit", "resolved": True,
+                "triggered": True, "potential_healing": 1,
+                "effective_healing": 1, "lost_healing": 0}}
+        store = BossStore([planned])
+        before = copy.deepcopy(store.candidates)
+        profiles = load_player_profiles(Path(__file__).parent / "player_profiles.json")
+        server = create_server(store, "127.0.0.1", 8765, profiles, "intermediate")
+
+        async def run():
+            _, result = await server.call_tool("evaluate_boss_shots", {})
+            return result["result"]
+
+        published = asyncio.run(run())["choices"][0]["metrics"]
+        self.assertEqual(published, planned["metrics"])
+        self.assertEqual(published["effective_healing"], 0)
+        self.assertEqual(published["end_of_shot_relic_healing"]["effective_healing"], 1)
+        self.assertEqual(store.candidates, before)
+
     def test_moving_battle_cannot_evaluate(self):
         self.store.state["available_actions"] = []
 

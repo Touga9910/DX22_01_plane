@@ -1,6 +1,7 @@
 #include "../GameSaveManager.h"
 #include "../GameRunSaveState.h"
 #include "../GamePersistenceRuntime.h"
+#include "../PlayerBallSaveData.h"
 #include "../json/json.hpp"
 #include <cstdint>
 #include <filesystem>
@@ -115,6 +116,129 @@ int main(int argc, char** argv)
     document["schema_version"] = 999;
     Write(document.dump());
     assert(!GameSaveManager::Load(rules, restored, message));
+    Write(original);
+    assert(GameSaveManager::Load(rules, restored, message));
+
+    // 生成v1の実ユーザー保存には1球のデッキがある。補充や削除をせず、
+    // 明示されたv1の非空デッキだけを保存し直しても同じ内容で再開できる。
+    for (int version = 1; version <= 6; ++version)
+    {
+        for (int count = 1; count < PlayerDeck::MinimumDeckSize; ++count)
+        {
+            auto smallDeck = snapshot;
+            smallDeck.progress.map.Generate(20261120, 0, 15, version);
+            smallDeck.deck.drawPile.resize(count);
+            const std::string previous = Read();
+            const bool saved = GameSaveManager::Save(smallDeck, SceneType::Select, false, false, message);
+            assert(saved == (version == 1));
+            if (saved)
+            {
+                const auto firstSave = json::parse(Read());
+                assert(GameSaveManager::Load(rules, restored, message));
+                assert(restored.snapshot.deck.drawPile.size() == count);
+                assert(restored.snapshot.progress.map.Version() == 1);
+                assert(restored.snapshot.progress.map.Save() == smallDeck.progress.map.Save());
+                assert(restored.snapshot.deck.randomEngine == smallDeck.deck.randomEngine);
+                assert(restored.snapshot.pocketRandomEngine == smallDeck.pocketRandomEngine);
+                assert(restored.snapshot.relicRandomEngine == smallDeck.relicRandomEngine);
+                assert(restored.snapshot.status.currentHp == smallDeck.status.currentHp);
+                assert(restored.snapshot.status.maxHp == smallDeck.status.maxHp);
+                assert(restored.snapshot.status.money == smallDeck.status.money);
+                PlayerDeck legacyLiveDeck;
+                assert(legacyLiveDeck.RestoreSnapshot(restored.snapshot.deck));
+                assert(!legacyLiveDeck.RemoveRewardTarget(0));
+                assert(legacyLiveDeck.GetRewardTargetCount() == count);
+                assert(GameSaveManager::Save(restored.snapshot, restored.resumeScene, false, false, message));
+                assert(json::parse(Read())["payload"]["deck"] == firstSave["payload"]["deck"]);
+                assert(GameSaveManager::Load(rules, restored, message));
+                assert(restored.snapshot.deck.drawPile.size() == count);
+                assert(restored.snapshot.progress.map.Version() == 1);
+            }
+            else assert(Read() == previous);
+
+            // チェックサムが正しい小デッキでもv2以降は受け付けない。
+            auto smallDocument = json::parse(original);
+            smallDocument["payload"]["run_map"] = smallDeck.progress.map.Save();
+            smallDocument["payload"]["deck"]["draw_pile"].erase(
+                smallDocument["payload"]["deck"]["draw_pile"].begin() + count,
+                smallDocument["payload"]["deck"]["draw_pile"].end());
+            WriteWithChecksum(smallDocument);
+            assert(GameSaveManager::Load(rules, restored, message) == (version == 1));
+        }
+    }
+
+    auto legacySmall = snapshot;
+    legacySmall.progress.map.Generate(20261120, 0, 15, 1);
+    legacySmall.deck.drawPile.resize(1);
+    assert(GameSaveManager::Save(legacySmall, SceneType::Select, false, false, message));
+    const auto legacySmallDocument = json::parse(Read());
+    // 未登録の旧球は現カタログで置き換えず、実効性能を保つ。
+    // assetsが無い隔離テストのfallback定義とも一致しないIDを使用する。
+    // 保存形式の版やstopShieldAmountの旧名は現形式へ正規化してよい。
+    auto oldBallDocument = legacySmallDocument;
+    auto& oldBall = oldBallDocument["payload"]["deck"]["draw_pile"][0];
+    oldBall["definition_id"] = "player_legacy_unlisted_fixture";
+    oldBall["upgrade_model_version"] = 4;
+    oldBall["upgrade_level"] = 1;
+    oldBall["status"]["attack"] = 17;
+    oldBall["upgrade_table"][0]["attack"] = 23;
+    oldBall["upgrade_table"][1]["attack"] = 29;
+    for (json* status : {&oldBall["status"], &oldBall["upgrade_table"][0], &oldBall["upgrade_table"][1]})
+    {
+        status->erase("impactAttack"); status->erase("shotShield"); status->erase("enemyCollisionShield");
+        status->erase("stopShieldPerStack"); (*status)["stopShieldAmount"] = 3;
+        (*status)["pierceStackConsumeLimit"] = 0;
+    }
+    WriteWithChecksum(oldBallDocument);
+    assert(GameSaveManager::Load(rules, restored, message));
+    const auto canonicalLegacyBall = PlayerBallSaveData::BallToJson(restored.snapshot.deck.drawPile[0]);
+    assert(canonicalLegacyBall["definition_id"] == "player_legacy_unlisted_fixture");
+    assert(canonicalLegacyBall["instance_id"] == 1 && canonicalLegacyBall["upgrade_level"] == 1);
+    assert(canonicalLegacyBall["status"]["attack"] == 17 && canonicalLegacyBall["status"]["stopShieldPerStack"] == 3);
+    assert(canonicalLegacyBall["upgrade_table"][0]["attack"] == 23 && canonicalLegacyBall["upgrade_table"][1]["attack"] == 29);
+    assert(GameSaveManager::Save(restored.snapshot, restored.resumeScene, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(PlayerBallSaveData::BallToJson(restored.snapshot.deck.drawPile[0]) == canonicalLegacyBall);
+    assert(restored.snapshot.deck.nextInstanceId == legacySmall.deck.nextInstanceId);
+    assert(restored.snapshot.deck.randomEngine == legacySmall.deck.randomEngine);
+
+    // 版が無い保存のマップ移行や、0/不正な型の正規化では互換例外に入れない。
+    for (const json version : {json(0), json(1.0), json("1"), json(nullptr)})
+    {
+        auto invalid = legacySmallDocument;
+        invalid["payload"]["run_map"]["version"] = version;
+        WriteWithChecksum(invalid);
+        assert(!GameSaveManager::Load(rules, restored, message));
+    }
+    auto noVersion = legacySmallDocument;
+    noVersion["payload"]["run_map"].erase("version");
+    WriteWithChecksum(noVersion);
+    assert(!GameSaveManager::Load(rules, restored, message));
+    auto noMap = legacySmallDocument;
+    noMap["payload"].erase("run_map");
+    WriteWithChecksum(noMap);
+    assert(!GameSaveManager::Load(rules, restored, message));
+
+    // v1でも空、個体ID0/重複、nextID不正を保存/読込の両方で拒否する。
+    for (int invalidCase = 0; invalidCase < 4; ++invalidCase)
+    {
+        auto invalid = legacySmall;
+        auto invalidDocument = legacySmallDocument;
+        auto& deckJson = invalidDocument["payload"]["deck"];
+        if (invalidCase == 0) { invalid.deck.drawPile.clear(); deckJson["draw_pile"] = json::array(); }
+        if (invalidCase == 1) { invalid.deck.drawPile[0].instanceId = 0; deckJson["draw_pile"][0]["instance_id"] = 0; }
+        if (invalidCase == 2)
+        {
+            invalid.deck.discardPile.push_back(invalid.deck.drawPile.front());
+            deckJson["discard_pile"].push_back(deckJson["draw_pile"][0]);
+        }
+        if (invalidCase == 3) { invalid.deck.nextInstanceId = 1; deckJson["next_instance_id"] = 1; }
+        Write(original);
+        assert(!GameSaveManager::Save(invalid, SceneType::Select, false, false, message));
+        assert(Read() == original);
+        WriteWithChecksum(invalidDocument);
+        assert(!GameSaveManager::Load(rules, restored, message));
+    }
     Write(original);
     assert(GameSaveManager::Load(rules, restored, message));
 
@@ -492,5 +616,5 @@ int main(int argc, char** argv)
 
     assert(GameSaveManager::Remove());
     assert(!GameSaveManager::Inspect().exists);
-    std::cout << "PASS: save/load, battle/phase restart, deck IDs, map, RNG, event progress, shop slots and relic migration, invalid/debug saves, atomic failure and recovery\n";
+    std::cout << "PASS: save/load, explicit-v1 small decks and legacy ball roundtrip, battle/phase restart, deck IDs, map, RNG, event progress, shop slots and relic migration, invalid/debug saves, atomic failure and recovery\n";
 }

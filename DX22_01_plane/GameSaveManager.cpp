@@ -217,16 +217,25 @@ namespace
 	}
 
 	/// <summary>
-	/// デッキ内の球のインスタンスIDが有効で重複していないことを検証する。
+	/// 明示された生成版だけを互換条件に使い、版の欠落や不正値を旧版とみなさない。
 	/// </summary>
-	void ValidateUniqueInstances(const PlayerDeckSnapshot& deck)
+	bool AllowsLegacySmallDeck(const json& map)
+	{
+		return map.is_object() && map.contains("version") &&
+			map.at("version").is_number_integer() && map.at("version") == 1;
+	}
+
+	/// <summary>
+	/// デッキ内の個体IDと個数を検証する。生成v1の非空小デッキだけを維持する。
+	/// </summary>
+	void ValidateUniqueInstances(const PlayerDeckSnapshot& deck, bool allowLegacySmallDeck)
 	{
 		std::set<std::uint64_t> ids;
 		std::uint64_t maximumId = 0;
 		std::size_t count = 0;
 		auto addBall = [&](const PlayerBallData& ball)
 		{
-			if (!ids.insert(ball.instanceId).second)
+			if (ball.instanceId == 0 || !ids.insert(ball.instanceId).second)
 			{
 				throw std::runtime_error(UiText::InvalidSaveData);
 			}
@@ -238,7 +247,7 @@ namespace
 		for (const PlayerBallData& ball : deck.offeredBalls) addBall(ball);
 		if (deck.heldBall.has_value()) addBall(*deck.heldBall);
 		if (deck.currentBall.has_value()) addBall(*deck.currentBall);
-		if (count < PlayerDeck::MinimumDeckSize || count > 200 ||
+		if (count == 0 || (count < PlayerDeck::MinimumDeckSize && !allowLegacySmallDeck) || count > 200 ||
 			deck.nextInstanceId <= maximumId)
 		{
 			throw std::runtime_error(UiText::InvalidSaveData);
@@ -293,6 +302,8 @@ bool GameSaveManager::Save(
 	}
 	try
 	{
+		const json runMap = snapshot.progress.map.Save();
+		ValidateUniqueInstances(snapshot.deck, AllowsLegacySmallDeck(runMap));
 		json relics = json::array();
 		for (const bool owned : snapshot.relics)
 		{
@@ -316,7 +327,7 @@ bool GameSaveManager::Save(
 		const json payload = {
 			{ "ball_catalog_version", kBallCatalogVersion },
 			{ "relic_catalog_version", RelicSaveData::CurrentVersion },
-			{ "run_map", snapshot.progress.map.Save() },
+			{ "run_map", runMap },
 			{ "saved_at_utc", MakeUtcTimestamp() },
 			{ "resume_scene", SceneToId(resumeScene) },
 			{ "scene_state", {
@@ -626,7 +637,8 @@ bool GameSaveManager::Load(
 		{
 			throw std::runtime_error(UiText::InvalidSaveData);
 		}
-		ValidateUniqueInstances(restoredDeck);
+		ValidateUniqueInstances(restoredDeck,
+			payload.contains("run_map") && AllowsLegacySmallDeck(payload.at("run_map")));
 
 		const std::uint32_t runSeed = random.at("run_seed").get<std::uint32_t>();
 		const std::uint32_t stageSeed =

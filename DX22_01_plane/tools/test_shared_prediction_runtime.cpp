@@ -403,6 +403,30 @@ int main()
     shot.launchPower = 4.1f;
     assert(shot.ConsumePlayerEnemyRelicDamageBonus() == 0);
     {
+        ShotRelicRules repair;
+        repair.playerEnemyContacts = 2;
+        repair.enemyEnemyContacts = 1;
+        assert(repair.EmergencyRepairRecovery(10,20).potential == 0);
+        repair.relics[static_cast<std::size_t>(RelicType::EmergencyRepairKit)] = true;
+        const ShotRelicRules saved = repair;
+        const auto healed = repair.EmergencyRepairRecovery(10,20);
+        assert(healed.potential == 1 && healed.effective == 1 && healed.lost == 0);
+        assert(healed.hpBefore == 10 && healed.hpAfter == 11);
+        const auto capped = repair.EmergencyRepairRecovery(20,20);
+        assert(capped.potential == 1 && capped.effective == 0 && capped.lost == 1);
+        const auto boundary = repair.EmergencyRepairRecovery(19,20);
+        assert(boundary.hpAfter == 20 && boundary.effective == 1 && boundary.lost == 0);
+        assert(repair.EmergencyRepairRecovery(10,20).hpAfter == 11);
+        assert(repair.relics == saved.relics && repair.playerEnemyContacts == 2 && repair.enemyEnemyContacts == 1);
+        repair.enemyEnemyContacts = 0;
+        for (int contacts : {0,2,3,4})
+        {
+            repair.playerEnemyContacts = contacts;
+            const auto value = repair.EmergencyRepairRecovery(10,20);
+            assert(value.potential == (contacts >= 3 ? 1 : 0));
+        }
+    }
+    {
         ShotRelicRules ordinaryShot;
         Body firstEnemy, secondEnemy, cue;
         firstEnemy.enemy = secondEnemy.enemy = true;

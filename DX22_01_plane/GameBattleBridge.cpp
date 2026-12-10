@@ -660,10 +660,10 @@ void GameShotPrediction::WriteVerification(
 /// <summary>
 /// 実際の盤面とショット結果を予測との比較用に記録する。
 /// </summary>
-void GameShotPrediction::WriteVerificationActual()
+void GameShotPrediction::WriteVerificationActual(bool shotEndEffectsApplied)
 {
     BallShotPrediction::WriteVerificationActual(
-        MakeShotPredictionInput(0.0f));
+        MakeShotPredictionInput(0.0f), shotEndEffectsApplied);
 }
 
 /// <summary>
