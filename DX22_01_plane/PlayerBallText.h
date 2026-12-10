@@ -309,7 +309,9 @@ namespace PlayerBallText
         {
             t(u8"敵への直撃でHP+"); n(s.attack);
             t(u8"、生存敵同士の衝突でHP+"); n(s.impactAttack);
-            t(u8"。ダメージの代わりに回復。1戦闘につき1ショット。");
+            line();
+            t(u8"ダメージの代わりに回復"); line();
+            t(u8"1戦闘につき1ショット。");
         }
         else if (id == "player_vampire")
         {

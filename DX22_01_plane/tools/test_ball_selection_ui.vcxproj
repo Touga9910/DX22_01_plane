@@ -7,10 +7,11 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <PropertyGroup><OutDir>$(ProjectDir)runtime_tests\</OutDir><IntDir>$(ProjectDir)runtime_tests\ball_selection_ui_obj\</IntDir><TargetName>test_ball_selection_ui</TargetName><LinkIncremental>false</LinkIncremental></PropertyGroup>
   <ItemDefinitionGroup>
-    <ClCompile><LanguageStandard>stdcpp20</LanguageStandard><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions><RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary><AdditionalIncludeDirectories>$(ProjectDir)..;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><FunctionLevelLinking>true</FunctionLevelLinking><Optimization>MaxSpeed</Optimization><BasicRuntimeChecks>Default</BasicRuntimeChecks><PreprocessorDefinitions>_DEBUG;_CONSOLE;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions><DebugInformationFormat>OldStyle</DebugInformationFormat></ClCompile>
-    <Link><GenerateDebugInformation>false</GenerateDebugInformation><SubSystem>Console</SubSystem><OptimizeReferences>true</OptimizeReferences><EnableCOMDATFolding>true</EnableCOMDATFolding></Link>
+    <ClCompile><LanguageStandard>stdcpp20</LanguageStandard><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions><RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary><AdditionalIncludeDirectories>$(ProjectDir)..;$(ProjectDir)..\..\third_party\DirectXTK\include;$(ProjectDir)..\..\third_party\assimp\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><FunctionLevelLinking>true</FunctionLevelLinking><Optimization>MaxSpeed</Optimization><BasicRuntimeChecks>Default</BasicRuntimeChecks><PreprocessorDefinitions>_DEBUG;_CONSOLE;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions><DebugInformationFormat>OldStyle</DebugInformationFormat></ClCompile>
+    <Link><AdditionalLibraryDirectories>$(ProjectDir)..\..\third_party\DirectXTK\lib\x64\Debug;$(ProjectDir)..\..\third_party\assimp\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories><GenerateDebugInformation>false</GenerateDebugInformation><SubSystem>Console</SubSystem><OptimizeReferences>true</OptimizeReferences><EnableCOMDATFolding>true</EnableCOMDATFolding></Link>
   </ItemDefinitionGroup>
   <ItemGroup>
+    <!-- 単独ビルドでもリポジトリ同梱の依存ライブラリを参照する。 -->
     <ClCompile Include="test_ball_selection_ui.cpp" />
     <ClCompile Include="../GameBallSelection.cpp" />
     <ClCompile Include="../GameBallSelectionState.cpp" />

@@ -4,6 +4,8 @@
 
 #include <algorithm>
 #include <cassert>
+#include <crtdbg.h>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -93,11 +95,14 @@ namespace
 /// </summary>
 int main()
 {
+	_CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
+	_CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+	_set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
 	const PlayerBallDataLoadResult loaded = PlayerBallDataLoader::Load(
 		"assets/data/player_status.json",
 		{},
 		{});
-	assert(loaded.ballDefinitions.size() == 18);
+	assert(loaded.ballDefinitions.size() == 22);
 	assert(PlayerBallText::GetCardRole("player_heavy") == PlayerBallText::Utf8(u8"生成"));
 	assert(PlayerBallText::GetCardRole("player_bounce") == PlayerBallText::Utf8(u8"利用"));
 	assert(PlayerBallText::GetCardRole("player_ricochet_finisher") == PlayerBallText::Utf8(u8"決着"));

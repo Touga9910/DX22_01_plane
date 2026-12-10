@@ -2,6 +2,7 @@
 // 境界スタブとし、クリック、ポップアップ、モデル、返される意図は実物を使う.
 #include "../LoungeServicePresentation.h"
 #include "../PlayerBallData.h"
+#include "../PlayerBallDataLoader.h"
 #include "../PlayerBallText.h"
 #include "../GameTypes.h"
 #include "../RelicSymbolPresentation.h"
@@ -32,6 +33,7 @@ namespace
         const PlayerBallData* ball;
         ImVec2 position;
         ImVec2 size;
+        int attack;
     };
     std::vector<GalleryCard> galleryCards;
 }
@@ -49,9 +51,9 @@ namespace BallCardPresentation
     /// テスト画面で球アイコン描画の空のスタブを提供する。
     /// </summary>
     void DrawBallIcon(const PlayerBallData&,const ImVec2&,const ImVec2&,bool) {}
-    void DrawBallCardArtwork(const PlayerBallData& ball,int,const ImVec2& position,const ImVec2& size,bool)
+    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool)
     {
-        galleryCards.push_back({&ball,position,size});
+        galleryCards.push_back({&ball,position,size,attack});
     }
     /// <summary>
     /// テスト用の球詳細画面に固定のラベルを描画する。
@@ -231,6 +233,62 @@ namespace
             assert(fingerprints.size()==RelicCatalog.size());
         }
         std::cout<<"Relic symbols: all 12 distinct; 32/48/84/132px, muted/normal inside artwork bounds; no input IDs\n";
+    }
+
+    void CheckShopCardOffers()
+    {
+        const auto dataPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/
+            "assets/data/player_status.json";
+        assert(std::filesystem::is_regular_file(dataPath));
+        const auto loaded=PlayerBallDataLoader::Load(
+            dataPath.string(),BallStatus{},PlayerRunStatus{});
+        assert(!loaded.ballDefinitions.empty());
+        for(const char* id:{"player_healing","player_vampire","player_ultimate_standard","player_ultimate_guard"})
+            assert(std::any_of(loaded.ballDefinitions.begin(),loaded.ballDefinitions.end(),
+                [id](const auto& ball){return ball.definitionId==id;}));
+        const auto oldShop=shop;
+        const auto oldState=state;
+        const auto oldDisplay=ImGui::GetIO().DisplaySize;
+        const bool oldAtRest=atRest;
+        atRest=false;
+        int cases=0;
+        for(const ImVec2 display:{ImVec2(1280,720),ImVec2(1672,941),ImVec2(1920,1080)})
+        {
+            ImGui::GetIO().DisplaySize=display;
+            const float scale=(std::min)(display.x/1672.0f,display.y/941.0f);
+            const ImVec2 origin{(display.x-1672*scale)*.5f,(display.y-941*scale)*.5f};
+            for(const auto& definition:loaded.ballDefinitions)
+            for(int level=0;level<=PlayerBallData::MaxUpgradeLevel;++level)
+            {
+                auto offer=definition;
+                offer.upgradeLevel=level;
+                if(level>0) offer.status=offer.upgradeTable[level-1];
+                shop.balls={&offer,&offer,&offer};
+                shop.money=120;state={};
+                const auto first=Frame();const auto second=Frame();
+                assert(first.action==-1&&second.action==-1&&!state.modalOpen);
+                assert(galleryCards.size()==3);
+                for(int slot=0;slot<3;++slot)
+                {
+                    const auto& card=galleryCards[slot];
+                    assert(card.ball==&offer&&card.attack==offer.status.attack);
+                    assert(card.size.x>0&&card.size.y>0);
+                    const float left=origin.x+(146+468.0f*slot)*scale;
+                    const float top=origin.y+265*scale;
+                    assert(card.position.x>=left&&card.position.y>=top);
+                    assert(card.position.x+card.size.x<=left+440*scale+.01f);
+                    assert(card.position.y+card.size.y<=top+200*scale+.01f);
+                    assert(std::abs(card.size.x*4-card.size.y*3)<.01f);
+                    ++cases;
+                }
+            }
+        }
+        shop=oldShop;state=oldState;atRest=oldAtRest;
+        ImGui::GetIO().DisplaySize=oldDisplay;
+        Frame();Frame();
+        std::cout<<"Shop card offers: "<<loaded.ballDefinitions.size()
+            <<" definitions, all upgrade levels/3 slots/3 resolutions; "<<cases
+            <<" card bounds passed\n";
     }
 
     void CheckShopAffordabilityDisplay()
@@ -879,34 +937,8 @@ int main()
     for(auto& b:balls) shop.deck.push_back(&b);
     shop.relics={&RelicCatalog[0],&RelicCatalog[1],&RelicCatalog[2]}; shop.relicOwned={false,false,false};
     CheckRelicSymbolGeometry();
-    {
-        const auto savedOffers=shop.balls;
-        float widest=0;
-        for(const char* id:{"player_standard","player_guard","player_heavy","player_pierce","player_anchor",
-            "player_cushion_charge","player_chain_impact","player_refractive_pierce","player_stop_shield",
-            "player_pierce_finisher","player_ricochet_finisher","player_anchor_finisher","player_collision_boost",
-            "player_lightweight","player_minion_finisher","player_reflection_setup","player_origin_anchor","player_bounce"})
-        {
-            PlayerBallData offer; offer.definitionId=id;
-            offer.status.ricochetStackConsume=6; offer.status.anchorFinisherAoeThreshold=5;
-            offer.status.heavySetupStackConsume=3;
-            const auto condition=PlayerBallText::GetOfferCondition(offer);
-            assert(!condition.empty());
-            const float roleWidth=io.FontDefault->CalcTextSizeA(20,FLT_MAX,0,PlayerBallText::GetOfferRoles(id)).x;
-            const float conditionWidth=io.FontDefault->CalcTextSizeA(20,FLT_MAX,0,condition.c_str()).x;
-            widest=(std::max)({widest,roleWidth,conditionWidth});
-            assert(roleWidth<=260 && conditionWidth<=260); // 製品版ショップのプレートで、縮小しない1行表示.
-            shop.balls={&offer,&offer,&offer};
-            Frame();Frame(); // 実際の日本語グリフを使った、製品版のCanvasと当たり判定項目.
-        }
-        PlayerBallData anchor; anchor.definitionId="player_anchor_finisher"; anchor.status.anchorFinisherAoeThreshold=4;
-        assert(PlayerBallText::GetOfferCondition(anchor).find("/4+")!=std::string::npos);
-        assert(std::string(PlayerBallText::GetOfferRoles("player_heavy")).find(reinterpret_cast<const char*>(u8"生成"))!=std::string::npos);
-        assert(std::string(PlayerBallText::GetOfferRoles("player_anchor_finisher")).find(reinterpret_cast<const char*>(u8"決着"))!=std::string::npos);
-        assert(std::string(PlayerBallText::GetOfferRoles("player_stop_shield")).find(reinterpret_cast<const char*>(u8"利用"))!=std::string::npos);
-        shop.balls=savedOffers;
-        std::cout<<"Shop offer role/condition font20: all 18 definitions fit 260px; maximum="<<widest<<"\n";
-    }
+    // 商品は共通カードで表示する。旧プレート用の非表示説明文の幅は検査しない。
+    CheckShopCardOffers();
     CheckRestModalFontBounds();
     CheckRestHealingDisplay();
     CheckShopAffordabilityDisplay();

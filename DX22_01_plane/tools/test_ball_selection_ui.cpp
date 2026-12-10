@@ -82,6 +82,7 @@ void Game::ApplyPlayerStatusTo(PlayerBall*) { assert(false); }
 int Game::GetBallOfferCount() const { return m_RunController->Deck().GetOfferCount(); }
 const PlayerBallData* Game::GetBallOffer(int index) const { return m_RunController->Deck().GetOffer(index); }
 int Game::GetEffectivePlayerBallAttack(const PlayerBallData* ball) const { return ball->status.attack; }
+const BallAcquisitionResult& Game::GetLastBallAcquisition() const { return m_RunController->LastBallAcquisition(); }
 int Game::GetHeavyCollisionCount() const { return 0; }
 int Game::GetPlayerAnchorStacks() const { return 0; }
 const PierceTraceRules::State& Game::GetPierceTraceState() const { static PierceTraceRules::State state; return state; }
