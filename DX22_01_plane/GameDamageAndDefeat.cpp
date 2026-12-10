@@ -414,7 +414,8 @@ bool Game::ResolveEventBallContact(bool direct)
             player->SetHP(after);
             m_RunController->Status().currentHp = after;
             RecordBalanceEvent("event_ball_heal", {{"ball_id", ball->definitionId}, {"direct", direct},
-                {"amount", after - before}});
+                {"amount", after - before}, {"potential_healing", amount},
+                {"effective_healing", after - before}, {"lost_healing", amount - (after - before)}});
         }
     }
     return ball->definitionId == "player_healing";

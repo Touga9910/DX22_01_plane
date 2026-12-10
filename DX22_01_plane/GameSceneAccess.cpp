@@ -205,6 +205,7 @@ ShopViewSnapshot GameView::CaptureShop()
 {
     const Game& game = *Game::GetInstance();
     ShopViewSnapshot view{};
+    view.acquisition = game.GetLastBallAcquisition();
     view.playerMoney = game.GetPlayerMoney();
     view.deckBallCount = game.GetDeckBallCount();
     view.shopBallOfferCount = game.GetShopBallOfferCount();

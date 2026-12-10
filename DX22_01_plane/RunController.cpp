@@ -1,6 +1,7 @@
 ﻿#include "RunController.h"
 
 #include "PlayerDeck.h"
+#include "PlayerBallText.h"
 #include "PlayerRunStatus.h"
 #include "ProgressionProfile.h"
 #include "RunProgressController.h"
@@ -16,6 +17,7 @@ struct RunController::Impl
 {
     PlayerRunStatus status{};
     PlayerDeck deck{};
+    BallAcquisitionResult lastBallAcquisition{};
     std::array<bool, static_cast<std::size_t>(RelicType::Count)> ownedRelics{};
     RunProgressController progress{};
     StageSelector stageSelector{};
@@ -155,6 +157,7 @@ void RunController::ResetRuntimeState(
     m_Impl->status.SetSelectedStageId("");
     m_Impl->status.SetLastStageId("");
     m_Impl->deck.ResetToDefault();
+    m_Impl->lastBallAcquisition = {};
     m_Impl->ownedRelics.fill(false);
     m_Impl->shopBallOffers.clear();
     m_Impl->shopRelicOffers.clear();
@@ -308,15 +311,30 @@ bool RunController::UpgradeBall(int ballIndex)
 /// </summary>
 bool RunController::AcquireBall(const PlayerBallData& definition)
 {
+    m_Impl->lastBallAcquisition = {};
     if (!m_Impl->deck.AddBall(definition)) return false;
     auto* acquired = m_Impl->deck.LastAcquiredBall();
+    auto& result = m_Impl->lastBallAcquisition;
+    result.acquired = true;
+    result.instanceId = acquired->instanceId;
+    result.ballId = acquired->definitionId;
+    result.ballName = PlayerBallText::GetName(acquired->definitionId);
+    result.upgradeLevelBefore = acquired->upgradeLevel;
     if (HasRelic(RelicType::PortableGrindstone) && m_Impl->status.currentHp > 2 && acquired->CanUpgrade())
     {
         acquired->status = NormalizeBallStatus(acquired->upgradeTable[acquired->upgradeLevel]);
         ++acquired->upgradeLevel;
         m_Impl->status.currentHp -= 2;
+        result.autoUpgradeTriggered = true;
+        result.hpCost = 2;
     }
+    result.upgradeLevelAfter = acquired->upgradeLevel;
     return true;
+}
+
+const BallAcquisitionResult& RunController::LastBallAcquisition() const
+{
+    return m_Impl->lastBallAcquisition;
 }
 
 bool RunController::AcquireCatalogBall(int catalogIndex)

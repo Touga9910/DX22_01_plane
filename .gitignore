@@ -374,6 +374,7 @@ imgui.ini
 *.editor.bak
 
 # Isolated validation workers and generated native test executables/intermediates.
+/.validation_workers/
 /DX22_01_plane/.validation_workers/
 /DX22_01_plane/tools/runtime_tests_codex*/
 /DX22_01_plane/tools/game_mcp/.test_tmp/

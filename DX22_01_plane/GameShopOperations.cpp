@@ -3,9 +3,15 @@
 #include "PlayerRunStatus.h"
 #include "GamePersistenceRuntime.h"
 #include "RunController.h"
+#include "BallAcquisitionResultJson.h"
 #include "json/json.hpp"
 
 #include <algorithm>
+
+const BallAcquisitionResult& Game::GetLastBallAcquisition() const
+{
+    return m_RunController->LastBallAcquisition();
+}
 
 /// <summary>
 /// ショップで提示する球をカタログから重複なく抽選する。
@@ -46,14 +52,15 @@ bool Game::BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex)
 
 	const std::string ballId = catalogBall->definitionId;
 	const int moneyBefore = m_RunController->Status().money;
-	const int hpBefore = m_RunController->Status().currentHp;
 	if (!m_RunController->BuyShopBallOffer(offerIndex, cost, expectedCatalogIndex))
 	{
 		return false;
 	}
 
-	const int hpCost = hpBefore - m_RunController->Status().currentHp;
-	if (hpCost > 0) RecordBalanceEvent("portable_grindstone", {{"source", "shop"}, {"hp_cost", hpCost}});
+    const auto acquisition = WriteBallAcquisitionResult(GetLastBallAcquisition());
+    if (GetLastBallAcquisition().autoUpgradeTriggered)
+        RecordBalanceEvent("portable_grindstone", {{"source", "shop"},
+            {"hp_cost", GetLastBallAcquisition().hpCost}, {"acquisition", acquisition}});
 	PublishGameEvent(BallAcquiredEvent{ ballId });
 	RecordBalanceEvent(
 		"shop_ball_purchased",
@@ -63,6 +70,7 @@ bool Game::BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex)
 			{ "cost", cost },
 			{ "money_before", moneyBefore },
 			{ "money_after", m_RunController->Status().money },
+            { "ball_acquisition", acquisition },
 		});
 	return true;
 }

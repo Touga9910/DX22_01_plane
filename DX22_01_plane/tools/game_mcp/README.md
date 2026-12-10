@@ -4,6 +4,21 @@
 MCPツールとして実行します。ゲームとMCPサーバーは
 `runtime/game_mcp` のJSONブリッジで接続されます。
 
+## 通常戦闘の共通予測と回復球（2026年12月10日）
+
+停止中の通常戦闘では `evaluate_shots` で実ゲームと同じCCD/TOI予測の候補を取得できます。
+`get_game_state` の評価を含む応答にも `shot_choices` と推奨候補を公開します。
+`candidate_id` と `state_key` を `fire_planned_shot` に渡すと、その球を選択して発射します。
+候補の生成と評価は球・HP・デッキ・使用済み状態を書き換えません。古い盤面の候補は発射時に拒否します。
+
+候補の `metrics.potential_healing` はHP上限適用前の回復量、`effective_healing`
+（`healing` / `capped_healing`）は実際にHPへ加算された量、`lost_healing` は上限により失う量です。
+`damage` は全生存敵に与えるHPダメージ、`player_hp_after` はショット終了直後のHPで、
+敵ターンの被害見積り `expected_enemy_turn_damage` は別項目です。
+治癒球は回復を主目的に、吸血球は回復とダメージを評価します。ポケットと物理の既存ルールは共通予測を使います。
+探索は球候補ごと最大128軌道で、将来の出現敵や次ショットは計算しません。
+使用済み治癒球はMCPの `used_this_battle` と戦闘デッキ一覧の「使用済み（この戦闘）」で識別できます。
+
 実装の責務、採用理由、代替技術との比較、既知の制約、方式を変更する判断基準は
 [`ARCHITECTURE_AND_DECISIONS.md`](ARCHITECTURE_AND_DECISIONS.md) にまとめています。
 

@@ -5,6 +5,7 @@
 #include "BallCollisionComponent.h"
 #include "BallComponent.h"
 #include "BallPhysicsComponent.h"
+#include "BallRenderComponent.h"
 #include "BallPhysicsWorld.h"
 #include "EnemyBall.h"
 #include "EnemyGimmickRules.h"
@@ -35,6 +36,15 @@ using namespace BallShotPrediction;
 
 namespace
 {
+    // BallComponent::UpdateRadius() と同じく、半径0はモデルと現在のscaleで解決する。
+    // 候補の調整値だけをコピーして半径0をソルバーへ渡すと、正の半径を要するCCDが即座に終了する。
+    BallStatus OfferedPhysicsStatus(const BallStatus& status, float modelRadius, const Vector3& scale)
+    {
+        BallStatus resolved = NormalizeBallStatus(status);
+        if (resolved.radius <= 0.0f)
+            resolved.radius = modelRadius * (std::max)({scale.x,scale.y,scale.z});
+        return resolved;
+    }
     std::pair<bool,int> PreviewEnemyAttack(EnemyActionType planned, bool phasePreview,
         int timer, bool stunned, bool chargeEnabled, bool charging,
         int attack, float plannedMultiplier, float chargeMultiplier)
@@ -865,6 +875,8 @@ namespace
 					if (amount > 0 && player != result.balls.end() && !player->defeated)
 					{
 						const int after = (std::min)(player->maxHp, player->hp + amount);
+						result.eventBallHealingPotential += amount;
+						result.eventBallHealingLost += amount - (after - player->hp);
 						result.eventBallHealing += after - player->hp;
 						player->hp = after;
 					}
@@ -1126,7 +1138,10 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
         ball.physics.pierceRetention = input.pierceSpeedRetention;
         if (offer)
         {
-            ball.physics.status = offer->status;
+			const auto* component = player.GetBall();
+			const auto* render = component->GetGameObject()->GetComponent<BallRenderComponent>();
+            ball.physics.status = OfferedPhysicsStatus(offer->status,
+                render ? render->GetModelBaseRadius() : 1.0f, component->GetScale());
 			result.shotStatus = offer->status;
 			ball.defense = 0;
             ball.physics.pierceLimit = offer->status.pierceMaxUses;
@@ -1363,6 +1378,9 @@ void BallShotPrediction::WriteVerificationPrediction(const Input& input, const P
 		{"chain_impact_hits", result.chainImpactHits},
 		{"stop_shield_granted", result.stopShieldGranted},
 		{"event_ball_healing", result.eventBallHealing},
+        {"potential_healing", result.eventBallHealingPotential},
+        {"effective_healing", result.eventBallHealing},
+        {"lost_healing", result.eventBallHealingLost},
         {"player_shield_remaining", result.playerShieldRemaining},
         {"player_shield_absorbed", result.playerShieldAbsorbed},
 		{"heavy_stacks", result.heavyCollisions.stackCount},

@@ -4,6 +4,7 @@
 #include "PlayerRunStatus.h"
 #include "RunController.h"
 #include "RunMap.h"
+#include "RunProgressController.h"
 
 #include <algorithm>
 #include <array>
@@ -157,6 +158,15 @@ void RestrictTarget(Option& option, int index, const PlayerBallData& ball)
 	option.choice.targets = {{index, BallLabel(ball), BallDetail(ball), ball.instanceId}};
 }
 
+int FixedTarget(const RunMap& map, const PlayerDeck& deck, std::string_view eventId, int slot, int fallback)
+{
+	const auto& draw = map.EventDraw();
+	if (draw.eventId != eventId || slot >= static_cast<int>(draw.targets.size())) return fallback;
+	for (int i = 0; i < deck.GetRewardTargetCount(); ++i)
+		if (deck.GetRewardTarget(i)->instanceId == draw.targets[slot]) return i;
+	return -1;
+}
+
 int BridgeTarget(const PlayerDeck& deck, std::mt19937& random, int rerolls)
 {
 	const int count = deck.GetRewardTargetCount();
@@ -196,7 +206,6 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 		offer.options.push_back(MakeOption(status, Effect::Upgrade, Utf8(u8"球を磨く"),
 			Utf8(u8"選んだ球を1段階強化。次回は消費HPが3増える"), 5 + 3 * polishActions));
 		AddDeckTargets(offer.options.back(), deck);
-		if (map.Version() >= 6)
 		{
 			auto carry = MakeOption(status, Effect::GrantGrindstone, Utf8(u8"研磨台を持ち帰る"),
 				RelicCatalog[static_cast<int>(RelicType::PortableGrindstone)].description);
@@ -220,11 +229,12 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 	}
 	else if (eventId == "trade_workshop")
 	{
-		AddCatalogOptions(offer, status, deck, random, true, map.Version() >= 6 ? 1 : 2);
+		AddCatalogOptions(offer, status, deck, random, true, 1);
 		const int count = deck.GetRewardTargetCount();
-		if (map.Version() >= 6 && count > 0)
+		if (count > 0)
 		{
-			const int index = static_cast<int>(random() % count);
+			const int index = FixedTarget(map, deck, eventId, 0, static_cast<int>(random() % count));
+			if (index < 0) return offer;
 			const auto& ball = *deck.GetRewardTarget(index);
 			const int price = 10 + ball.upgradeLevel * 3;
 			auto sale = MakeOption(status, Effect::Sell, BallLabel(ball) + Utf8(u8"を売りに出す"),
@@ -248,7 +258,8 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 	}
 	else if (eventId == "crumbling_bridge" && deck.GetRewardTargetCount() > PlayerDeck::MinimumDeckSize)
 	{
-		const int index = BridgeTarget(deck, random, polishActions);
+		const int index = FixedTarget(map, deck, eventId, 0, BridgeTarget(deck, random, polishActions));
+		if (index < 0) return offer;
 		const auto& ball = *deck.GetRewardTarget(index);
 		auto remove = MakeOption(status, Effect::Remove, BallLabel(ball) + Utf8(u8"を手放して渡る"), BallDetail(ball));
 		RestrictTarget(remove, index, ball);
@@ -277,7 +288,16 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 					}
 					if (level == best) tied.push_back(target.index);
 				}
-				const int index = tied[random() % tied.size()];
+				const int slot = effect == Effect::Remove ? 0 : effect == Effect::Upgrade ? 1 : 2;
+				const int index = FixedTarget(map, deck, eventId, slot, tied[random() % tied.size()]);
+				if (index < 0 || std::none_of(option.choice.targets.begin(), option.choice.targets.end(),
+					[index](const auto& target) { return target.index == index; }))
+				{
+					option.choice.targets.clear();
+					Disable(option, Utf8(u8"対象の球がありません"));
+					offer.options.push_back(std::move(option));
+					continue;
+				}
 				const auto& ball = *deck.GetRewardTarget(index);
 				RestrictTarget(option, index, ball);
 				option.choice.label = BallLabel(ball) + Utf8(label);
@@ -314,7 +334,7 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 		if (option.choice.targets.size() < 5) Disable(option, Utf8(u8"球が5個必要です"));
 		offer.options.push_back(std::move(option));
 	}
-	else if (eventId == "ultimate_forge" && node.floor >= 2 && deck.GetRewardTargetCount() > PlayerDeck::MinimumDeckSize)
+	else if (eventId == "ultimate_forge")
 	{
 		for (bool attack : {true, false})
 		{
@@ -335,6 +355,9 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 					option.choice.targets.push_back({i, BallLabel(ball), BallDetail(ball), ball.instanceId});
 			}
 			if (option.choice.targets.size() < 2) Disable(option, Utf8(u8"同じ種類の素材球が2個必要です"));
+			if (node.floor < 2) Disable(option, Utf8(u8"エリア3以降で利用できます"));
+			if (deck.GetRewardTargetCount() <= PlayerDeck::MinimumDeckSize)
+				Disable(option, Utf8(u8"素材の変換後もデッキに最低5個の球が必要です"));
 			offer.options.push_back(std::move(option));
 		}
 	}
@@ -356,8 +379,6 @@ bool HasAction(const Offer& offer)
 
 bool EligibleEvent(const RunMap& map, const RunMapNode& node, const RunEventDefinition& definition)
 {
-	if (map.Version() < 6)
-		return !definition.oncePerRun && std::string_view(definition.id) != "forest_rest";
 	if (node.floor < 1) return false;
 	return !definition.oncePerRun ||
 		std::find(map.EventHistory().begin(), map.EventHistory().end(), definition.id) == map.EventHistory().end();
@@ -371,6 +392,78 @@ bool AnyAction(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 			HasAction(BuildRaw(map, node, status, deck, polishActions, definition.id, hasGrindstone))) return true;
 	return false;
 }
+}
+
+void PrepareTargets(RunController& run, const RunMapNode& node, int actions, std::string_view eventId)
+{
+	const auto& map = run.Progress().GetMap();
+	const bool bridge = eventId == "crumbling_bridge";
+	if (!bridge && eventId != "trade_workshop" && eventId != "kind_spirit") return;
+	if (actions < 0 || (bridge && actions > 4095)) return;
+	auto draw = map.EventDraw();
+	if (draw.eventId == eventId && (!bridge || draw.actions == actions)) return;
+	const auto& deck = run.Deck();
+	if (draw.eventId != eventId)
+	{
+		draw = {};
+		draw.eventId = eventId;
+		draw.actions = actions;
+		const auto offer = BuildRaw(map, node, run.Status(), deck, actions, eventId,
+			run.HasRelic(RelicType::PortableGrindstone));
+		if (eventId == "kind_spirit")
+		{
+			for (const auto& option : offer.options)
+				draw.targets.push_back(option.choice.targets.empty() ? 0 : option.choice.targets.front().instanceId);
+		}
+		else
+		{
+			const auto effect = bridge ? Effect::Remove : Effect::Sell;
+			for (const auto& option : offer.options)
+				if (option.effect == effect && !option.choice.targets.empty())
+					draw.targets.push_back(option.choice.targets.front().instanceId);
+		}
+		if (bridge && !draw.targets.empty())
+		{
+			// 追加項目のない旧セーブも、その時点の候補と既出候補を一度だけ補完する。
+			const int count = deck.GetRewardTargetCount();
+			for (int i = 0; i <= actions; ++i)
+			{
+				auto random = Random(map, node, 17);
+				(void)random();
+				const auto id = deck.GetRewardTarget(BridgeTarget(deck, random, i))->instanceId;
+				draw.history.push_back(id);
+				if (i % count == 0) draw.cycle.clear();
+				draw.cycle.push_back(id);
+			}
+		}
+	}
+	else if (bridge)
+	{
+		for (int step = draw.actions; step < actions; ++step)
+		{
+			std::vector<std::uint64_t> candidates;
+			for (int i = 0; i < deck.GetRewardTargetCount(); ++i)
+			{
+				const auto id = deck.GetRewardTarget(i)->instanceId;
+				if (std::find(draw.cycle.begin(), draw.cycle.end(), id) == draw.cycle.end()) candidates.push_back(id);
+			}
+			if (candidates.empty())
+			{
+				draw.cycle.clear();
+				for (int i = 0; i < deck.GetRewardTargetCount(); ++i)
+					if (deck.GetRewardTarget(i)->instanceId != draw.targets.front()) candidates.push_back(deck.GetRewardTarget(i)->instanceId);
+			}
+			if (candidates.empty()) return;
+			std::sort(candidates.begin(), candidates.end());
+			auto random = Random(map, node, 917u + static_cast<unsigned>(step));
+			const auto id = candidates[random() % candidates.size()];
+			draw.targets = {id};
+			draw.history.push_back(id);
+			draw.cycle.push_back(id);
+		}
+		draw.actions = actions;
+	}
+	if (!draw.targets.empty()) run.Progress().SetEventDraw(std::move(draw));
 }
 
 std::string SelectEventId(const RunMap& map, const RunMapNode& node,
@@ -454,6 +547,7 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 	applied.repeatable = option.effect == Effect::Upgrade && eventId == "polishing_table";
 	applied.eventId = offer.id;
 	applied.hpBefore = status.currentHp;
+	applied.maxHpBefore = status.maxHp;
 	applied.moneyBefore = status.money;
 	application = {};
 	application.effectId = option.choice.effectId;
@@ -491,6 +585,7 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 			? deck.GetCatalogBall(option.amount) : deck.FindDefinition(option.definitionId);
 		if (!definition || !run.AcquireBall(*definition)) return false;
 		acquired = deck.LastAcquiredBall();
+		applied.acquisition = run.LastBallAcquisition();
 		application.autoUpgradeHpCost = applied.hpBefore - status.currentHp;
 		applied.title = Utf8(u8"球を獲得しました");
 		applied.detail = BallLabel(*acquired) + Utf8(u8"をデッキに追加しました。\n") + BallDetail(*acquired);
@@ -510,6 +605,7 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 		break;
 	case Effect::Reroll:
 		++polishActions;
+		PrepareTargets(run, node, polishActions, eventId);
 		applied.pending = false;
 		break;
 	case Effect::MaxHp:
@@ -533,7 +629,11 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 		if (option.effect == Effect::BloodPact)
 		{
 			for (int index : selectedIndices)
+			{
 				if (!updated.ReplaceRewardTarget(index, *definition)) return false;
+				application.transformedInstances.push_back({deck.GetRewardTarget(index)->instanceId, definition->definitionId, 0,
+					updated.GetRewardTarget(index)->instanceId});
+			}
 			const int maxHp = (std::max)(1, status.maxHp / 2);
 			applied.detail = Utf8(u8"最大HP ") + std::to_string(status.maxHp) + " → " + std::to_string(maxHp) + "\n";
 			status.maxHp = maxHp;
@@ -541,9 +641,13 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 		}
 		else
 		{
+			for (int index : selectedIndices)
+				application.transformedInstances.push_back({deck.GetRewardTarget(index)->instanceId, definition->definitionId, 0});
 			std::sort(selectedIndices.rbegin(), selectedIndices.rend());
 			if (!updated.ReplaceRewardTarget(selectedIndices[0], *definition) ||
 				!updated.RemoveRewardTarget(selectedIndices[1])) return false;
+			const auto outputId = updated.GetRewardTarget(selectedIndices[0] - 1)->instanceId;
+			for (auto& transformed : application.transformedInstances) transformed.resultInstanceId = outputId;
 		}
 		applied.title = Utf8(u8"球を変換しました");
 		applied.detail += BallLabel(*definition) + "\n" + BallDetail(*definition);
@@ -590,6 +694,7 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 	if (application.moneyAward > 0) run.AddMoney(application.moneyAward);
 	if (acquired) application.acquiredBallId = acquired->definitionId;
 	applied.hpAfter = status.currentHp;
+	applied.maxHpAfter = status.maxHp;
 	applied.moneyAfter = status.money;
 	result = std::move(applied);
 	return true;

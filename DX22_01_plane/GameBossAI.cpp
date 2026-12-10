@@ -14,6 +14,8 @@
 #include "EnemyBall.h"
 #include "PlayerBall.h"
 #include "Pocket.h"
+#include "TableFrame.h"
+#include "ShotRecoveryEvaluation.h"
 #include <chrono>
 #include <cmath>
 #include <set>
@@ -55,21 +57,145 @@ namespace
         return best;
     }
     struct Aim { Vector3 velocity; std::string target, kind; };
+
+    json EvaluateOrdinaryShots(Game& game, PlayerBall& player, const std::string& stateKey)
+    {
+        const auto started = std::chrono::steady_clock::now();
+        const auto enemies = GameRuntime::World().GetComponents<EnemyBall>();
+        std::map<std::uintptr_t, int> initialHp;
+        for (auto* enemy : enemies)
+            if (enemy && enemy->CanParticipateInCombat())
+                initialHp.emplace(reinterpret_cast<std::uintptr_t>(enemy->GetGameObject()->GetComponent<BallComponent>()), enemy->GetHP());
+        if (initialHp.empty()) return {};
+        std::vector<Collision::Segment> walls;
+        for (auto* frame : GameRuntime::World().GetComponents<TableFrame>())
+            if (frame && frame->IsEnabled() && frame->GetGameObject()->IsActive())
+            {
+                const auto current = frame->GetWalls();
+                walls.insert(walls.end(), current.begin(), current.end());
+            }
+        json choices = json::array(), offerChoices = json::array();
+        std::map<std::string, json> equivalentOffers;
+        int evaluated = 0, incomplete = 0;
+        const Vector3 start = player.GetPosition();
+        for (int index = 0; index < game.GetBallOfferCount(); ++index)
+        {
+            const auto* offer = game.GetBallOffer(index);
+            if (!offer) continue;
+            const std::string signature = offer->definitionId + WritePlayerBallStatus(offer->status).dump();
+            if (equivalentOffers.contains(signature))
+            {
+                auto aliases = equivalentOffers.at(signature);
+                for (auto& choice : aliases)
+                {
+                    choice["candidate_id"] = std::to_string(index) + ":" + choice["candidate_id"].get<std::string>();
+                    choice["offer_index"] = index;
+                    choice["instance_id"] = offer->instanceId;
+                    choices.push_back(choice);
+                }
+                if (!aliases.empty()) offerChoices.push_back(aliases[0]);
+                continue;
+            }
+            std::vector<Aim> aims;
+            auto add = [&](Vector3 position, float power, const std::string& target, const char* kind)
+            {
+                if (aims.size() >= MaximumCandidatesPerOffer || Flat(position-start).LengthSquared() < 0.0001f) return;
+                const Vector3 velocity = Unit(position-start)*power;
+                for (const auto& other : aims) if ((other.velocity-velocity).LengthSquared() < 0.00001f) return;
+                aims.push_back({velocity,target,kind});
+            };
+            for (std::size_t enemyIndex = 0; enemyIndex < enemies.size(); ++enemyIndex)
+            {
+                auto* enemy = enemies[enemyIndex];
+                if (!enemy || !enemy->CanParticipateInCombat()) continue;
+                const std::string target = "enemy:" + std::to_string(enemyIndex);
+                const Vector3 center = enemy->GetPosition();
+                const Vector3 forward = Unit(center-start), side(-forward.z,0,forward.x);
+                for (float offset : {0.0f,-0.5f,0.5f})
+                    for (float power : {2.0f,4.0f,6.0f,8.0f})
+                        add(center+side*(enemy->GetRadius()*offset),power,target,"direct");
+                for (const auto& wall : walls)
+                {
+                    Vector3 mirror = center;
+                    if (std::abs(wall.start.x-wall.end.x) < 0.001f) mirror.x = 2*wall.start.x-center.x;
+                    else if (std::abs(wall.start.z-wall.end.z) < 0.001f) mirror.z = 2*wall.start.z-center.z;
+                    else continue;
+                    for (float power : {4.0f,6.0f,8.0f}) add(mirror,power,target,"bank");
+                }
+            }
+            json scored = json::array();
+            for (const auto& aim : aims)
+            {
+                ++evaluated;
+                const auto prediction = GameShotPrediction::Predict(player, aim.velocity, false, offer);
+                if (!prediction.complete) { ++incomplete; continue; }
+                const BallShotPrediction::Ball* endPlayer = nullptr;
+                int damage = 0, kills = 0;
+                for (const auto& ball : prediction.balls)
+                {
+                    if (ball.physics.player) endPlayer = &ball;
+                    const auto before = initialHp.find(ball.physics.id);
+                    if (before != initialHp.end())
+                    {
+                        damage += (std::max)(0,before->second-ball.hp);
+                        if (ball.defeated || ball.hp <= 0) ++kills;
+                    }
+                }
+                if (!endPlayer) continue;
+                const int hpLoss = (std::max)(0,player.GetHP()-endPlayer->hp);
+                const int netHealing = (std::max)(0,endPlayer->hp-player.GetHP());
+                const int incoming = prediction.expectedEnemyTurnDamage;
+                const float urgency = player.GetHP() <= 10 ? 3.0f : 1.0f;
+                const bool cleared = kills == static_cast<int>(initialHp.size());
+                json metrics = {{"damage",damage},{"direct_damage",damage},{"event_ball_healing",prediction.eventBallHealing},
+                    {"healing",prediction.eventBallHealing},{"effective_healing",prediction.eventBallHealing},
+                    {"capped_healing",prediction.eventBallHealing},{"potential_healing",prediction.eventBallHealingPotential},
+                    {"lost_healing",prediction.eventBallHealingLost},{"net_healing",netHealing},{"player_hp_before",player.GetHP()},
+                    {"player_hp_after",endPlayer->hp},{"player_hp_loss",hpLoss},{"expected_enemy_turn_damage",incoming},
+                    {"enemy_kills",kills},{"encounter_cleared",cleared},{"enemy_chain_contacts",prediction.shot.enemyEnemyContacts},
+                    {"player_enemy_contacts",prediction.shot.playerEnemyContacts},{"wall_contacts",prediction.shot.wallContacts}};
+                json breakdown = {{"damage",damage*ShotRecoveryEvaluation::DamageWeight(offer->definitionId)},
+                    {"recovery",prediction.eventBallHealing*ShotRecoveryEvaluation::RecoveryWeight(offer->definitionId,player.GetHP())},
+                    {"kills",kills*2.0f},{"clear",cleared ? 20.0f : 0.0f},
+                    {"safety",-(hpLoss*4.0f+incoming)*urgency},
+                    {"fatal",endPlayer->defeated || (!cleared && endPlayer->hp <= incoming) ? -1000.0f : 0.0f},
+                    {"power",-aim.velocity.Length()*0.05f}};
+                float score = 0; for (const auto& part : breakdown) score += part.get<float>();
+                scored.push_back({{"candidate_id",std::to_string(index)+":"+std::to_string(scored.size())},
+                    {"offer_index",index},{"instance_id",offer->instanceId},{"definition_id",offer->definitionId},
+                    {"target_id",aim.target},{"contact_kind",aim.kind},{"power",aim.velocity.Length()},
+                    {"direction",Position(Unit(aim.velocity))},{"velocity",Position(aim.velocity)},
+                    {"score",score},{"score_breakdown",breakdown},{"metrics",metrics},{"prediction_complete",true}});
+            }
+            std::stable_sort(scored.begin(),scored.end(),[](const json& a,const json& b) { return a["score"].get<float>()>b["score"].get<float>(); });
+            if (!scored.empty()) offerChoices.push_back(scored[0]);
+            json reusable = json::array();
+            for (std::size_t i = 0; i < (std::min)(scored.size(),std::size_t{12}); ++i)
+            { choices.push_back(scored[i]); reusable.push_back(scored[i]); }
+            equivalentOffers.emplace(signature,std::move(reusable));
+        }
+        std::stable_sort(choices.begin(),choices.end(),[](const json& a,const json& b) { return a["score"].get<float>()>b["score"].get<float>(); });
+        return {{"model","ordinary_shared_ccd_v1"},{"state_key",stateKey},{"deterministic",true},
+            {"recommended",choices.empty()?json(nullptr):choices[0]},{"choices",choices},{"offer_choices",offerChoices},
+            {"evaluated",evaluated},{"incomplete_rejected",incomplete},{"maximum_candidates_per_offer",MaximumCandidatesPerOffer},
+            {"milliseconds",std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-started).count()},
+            {"limitations","One shot uses shared CCD/TOI. Enemy-turn damage is an estimate; future spawns are excluded. No aim jitter."}};
+    }
 }
 
 /// <summary>
 /// 現在のボス戦で選べる球とショットを予測し、評価順の候補と推奨案を返す。
 /// </summary>
-json BossShotPlanner::Evaluate(Game& game)
+json BossShotPlanner::Evaluate(Game& game, bool includeOrdinary)
 {
     const auto players = GameRuntime::World().GetComponents<PlayerBall>();
     EnemyBall* boss = nullptr;
     for (auto* enemy : GameRuntime::World().GetComponents<EnemyBall>())
         if (enemy != nullptr && enemy->IsArmorBoss() &&
             enemy->CanParticipateInCombat()) { boss = enemy; break; }
-    if (!boss || players.empty() || !players[0]->IsIdle() || game.GetBattleState() != BattleState::AimingDirection || !game.AreAllBallsStopped()) return {};
+    if ((!boss && !includeOrdinary) || players.empty() || !players[0]->IsIdle() || game.GetBattleState() != BattleState::AimingDirection || !game.AreAllBallsStopped()) return {};
     auto* player = players[0];
-    std::string key = std::to_string(GameShotPrediction::WorldKey()) + ":" + std::to_string(game.GetTotalShotCount());
+    std::string key = std::string(boss ? "boss:" : "ordinary:") + std::to_string(GameShotPrediction::WorldKey()) + ":" + std::to_string(game.GetTotalShotCount());
     for (int i = 0; i < game.GetBallOfferCount(); ++i)
     {
         const auto* offer = game.GetBallOffer(i);
@@ -80,6 +206,12 @@ json BossShotPlanner::Evaluate(Game& game)
     for (unsigned char c : key) { hash ^= c; hash *= 1099511628211ull; }
     const std::string stateKey = std::to_string(hash);
     if (key == m_BossShotCacheKey && !m_BossShotCache.empty()) return m_BossShotCache;
+    if (!boss)
+    {
+        m_BossShotCacheKey = key;
+        m_BossShotCache = EvaluateOrdinaryShots(game, *player, stateKey);
+        return m_BossShotCache;
+    }
     const auto started = std::chrono::steady_clock::now();
     const Vector3 start = player->GetPosition(), bossPosition = boss->GetPosition();
     struct Target { Vector3 position; float radius; std::string id; };
@@ -190,6 +322,8 @@ json BossShotPlanner::Evaluate(Game& game)
                 {"armor_removed",armor},{"break_started",startedBreak},{"neutral_boss_hits",prediction.breakBallHits},{"minion_boss_hits",prediction.breakBallHits},
                 {"next_push_opportunity_estimate",opportunity},{"opportunity_improvement",opportunity-initialOpportunity},
                 {"player_hp_loss",hpLoss},{"event_ball_healing",prediction.eventBallHealing},{"expected_enemy_turn_damage",incoming},
+                {"effective_healing",prediction.eventBallHealing},{"capped_healing",prediction.eventBallHealing},
+                {"potential_healing",prediction.eventBallHealingPotential},{"lost_healing",prediction.eventBallHealingLost},
                 {"pierce_followup_contacts",status.abilities.pierce ? followup : 0},
                 {"enemy_chain_contacts",prediction.shot.enemyEnemyContacts},{"wall_contacts",prediction.shot.wallContacts},
 				{"chain_impact_hits",prediction.chainImpactHits},{"stop_shield",prediction.playerShieldRemaining},
@@ -253,9 +387,9 @@ json BossShotPlanner::Evaluate(Game& game)
 /// <summary>
 /// 現在の盤面が評価時と一致することを確認して選択候補を発射し、判断の詳細を記録する。
 /// </summary>
-bool BossShotPlanner::Fire(Game& game, const std::string& candidateId, const std::string& stateKey)
+bool BossShotPlanner::Fire(Game& game, const std::string& candidateId, const std::string& stateKey, bool includeOrdinary)
 {
-    const auto evaluation = Evaluate(game);
+    const auto evaluation = Evaluate(game, includeOrdinary);
     if (evaluation.empty() || evaluation["state_key"] != stateKey) return false;
     for (const auto& choice : evaluation["choices"])
     {
@@ -274,7 +408,7 @@ bool BossShotPlanner::Fire(Game& game, const std::string& candidateId, const std
         {
             return false;
         }
-        game.RecordBalanceEvent("boss_ai_decision", telemetry);
+        game.RecordBalanceEvent(evaluation["model"] == "ordinary_shared_ccd_v1" ? "shot_ai_decision" : "boss_ai_decision", telemetry);
         return true;
     }
     return false;
@@ -286,6 +420,16 @@ bool BossShotPlanner::Fire(Game& game, const std::string& candidateId, const std
 json Game::EvaluateBossShots()
 {
     return m_BossShotPlanner->Evaluate(*this);
+}
+
+json Game::EvaluateShots()
+{
+    return m_BossShotPlanner->Evaluate(*this, true);
+}
+
+bool Game::FirePlannedShot(const std::string& candidateId, const std::string& stateKey)
+{
+    return m_BossShotPlanner->Fire(*this, candidateId, stateKey, true);
 }
 
 /// <summary>

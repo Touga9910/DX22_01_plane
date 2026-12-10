@@ -8,6 +8,7 @@
 #include "RelicSaveData.h"
 #include "RunProgressController.h"
 #include "PlayerBallSaveData.h"
+#include "BallAcquisitionResultJson.h"
 #include "UiText.h"
 
 #include <Windows.h>
@@ -40,7 +41,9 @@ namespace
 		if (!result.pending) return nullptr;
 		return { {"event_id", result.eventId}, {"title", result.title}, {"detail", result.detail},
 			{"repeatable", result.repeatable}, {"hp_before", result.hpBefore}, {"hp_after", result.hpAfter},
-			{"money_before", result.moneyBefore}, {"money_after", result.moneyAfter}, {"starts_battle", result.startsBattle} };
+			{"money_before", result.moneyBefore}, {"money_after", result.moneyAfter}, {"starts_battle", result.startsBattle},
+			{"max_hp_before", result.maxHpBefore}, {"max_hp_after", result.maxHpAfter},
+			{"acquisition", WriteBallAcquisitionResult(result.acquisition)} };
 	}
 
 	/// <summary>
@@ -646,7 +649,7 @@ bool GameSaveManager::Load(
 		int runEventActions = 0;
 		std::string runEventId;
 		RunEventResult runEventResult;
-		bool needsLegacyEventId = false;
+		bool needsLegacyEventId = resumeScene == SceneType::Event && !payload.contains("scene_state");
 		if (payload.contains("scene_state"))
 		{
 			const json& sceneState = payload.at("scene_state");
@@ -679,16 +682,26 @@ bool GameSaveManager::Load(
 				runEventResult.hpAfter = saved.at("hp_after").get<int>();
 				runEventResult.moneyBefore = saved.at("money_before").get<int>();
 				runEventResult.moneyAfter = saved.at("money_after").get<int>();
+				runEventResult.maxHpBefore = saved.value("max_hp_before", restoredStatus.maxHp);
+				runEventResult.maxHpAfter = saved.value("max_hp_after", restoredStatus.maxHp);
+				// 旧結果は最大HPの履歴を持たない。0も旧構造体の既定値として許容する。
+				if (runEventResult.maxHpBefore == 0) runEventResult.maxHpBefore = restoredStatus.maxHp;
+				if (runEventResult.maxHpAfter == 0) runEventResult.maxHpAfter = restoredStatus.maxHp;
+				if (saved.contains("acquisition") && !ReadBallAcquisitionResult(saved.at("acquisition"), runEventResult.acquisition))
+					throw std::runtime_error(UiText::InvalidSaveData);
 				if (resumeScene != SceneType::Event || runEventId.empty() || runEventResult.eventId != runEventId ||
 					runEventResult.title.empty() || runEventResult.title.size() > 512 || runEventResult.detail.size() > 16384 ||
 					runEventResult.hpBefore <= 0 || runEventResult.hpBefore > (runEventId == "blood_pact" ? 100000 : restoredStatus.maxHp) ||
 					runEventResult.hpAfter != restoredStatus.currentHp || runEventResult.moneyBefore < 0 ||
 					runEventResult.moneyAfter != restoredStatus.money ||
+					runEventResult.maxHpBefore < 1 || runEventResult.maxHpBefore > 100000 ||
+					runEventResult.maxHpAfter != restoredStatus.maxHp ||
 					(runEventResult.repeatable && runEventId != "polishing_table") ||
 					(runEventResult.startsBattle && runEventId != "forest_rest"))
 					throw std::runtime_error(UiText::InvalidSaveData);
 			}
 			if (runEventActions < 0 || runEventActions > 1000000 ||
+				(runEventId == "crumbling_bridge" && runEventActions > 4095) ||
 				(resumeScene != SceneType::Event && runEventActions != 0))
 			{
 				throw std::runtime_error(UiText::InvalidSaveData);
@@ -820,6 +833,23 @@ bool GameSaveManager::Load(
 			std::seed_seq eventSeed{restoredMap.Seed(), static_cast<unsigned>(activeMapNode->id), 17u};
 			std::mt19937 eventRandom(eventSeed);
 			runEventId = RunEventDefinitions()[eventRandom() % 6u].id; // 旧形式の固定候補数
+		}
+		const auto& fixedDraw = restoredMap.EventDraw();
+		if (!fixedDraw.eventId.empty())
+		{
+			if (fixedDraw.eventId != runEventId || fixedDraw.actions != runEventActions)
+				throw std::runtime_error(UiText::InvalidSaveData);
+			if (!runEventResult.pending)
+				for (auto id : fixedDraw.targets)
+				{
+					if (id == 0 && fixedDraw.eventId == "kind_spirit") continue;
+					const auto hasTarget = [id](const auto& cards) {
+						return std::any_of(cards.begin(), cards.end(), [id](const auto& ball) { return ball.instanceId == id; });
+					};
+					if (!hasTarget(restoredDeck.drawPile) && !hasTarget(restoredDeck.discardPile) && !hasTarget(restoredDeck.offeredBalls) &&
+						(!restoredDeck.currentBall || restoredDeck.currentBall->instanceId != id))
+						throw std::runtime_error(UiText::InvalidSaveData);
+				}
 		}
 
 		request = {};

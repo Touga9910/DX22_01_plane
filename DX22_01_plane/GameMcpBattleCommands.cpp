@@ -32,23 +32,27 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryBattle(
 		}
 	};
 
-    if (action == "evaluate_boss_shots" || action == "fire_boss_shot")
+    if (action == "evaluate_boss_shots" || action == "fire_boss_shot" ||
+        action == "evaluate_shots" || action == "fire_planned_shot")
     {
+		const bool ordinary = action == "evaluate_shots" || action == "fire_planned_shot";
 		if (scene != "battle" ||
 			game.GetBattleState() != BattleState::AimingDirection ||
 			!game.AreAllBallsStopped())
-            return CommandResult(false, "Boss planning requires a stopped battle in aiming state.");
-        const auto choices = game.EvaluateBossShots();
-        if (choices.empty()) return CommandResult(false, "No live Armor boss or playable ball.");
-        if (action == "evaluate_boss_shots")
+            return CommandResult(false, "Shot planning requires a stopped battle in aiming state.");
+        const auto choices = ordinary ? game.EvaluateShots() : game.EvaluateBossShots();
+        if (choices.empty()) return CommandResult(false, ordinary
+            ? "No playable ball or live target." : "No live Armor boss or playable ball.");
+        if (action == "evaluate_boss_shots" || action == "evaluate_shots")
         {
             auto result = CommandResult(true, "Evaluated with shared CCD/TOI prediction; gameplay unchanged.");
             result["evaluation"] = choices;
             return result;
         }
-        const bool fired = game.FireBossPlannedShot(arguments.value("candidate_id", std::string()),
-            arguments.value("state_key", std::string()));
-        return CommandResult(fired, fired ? "Fired the selected boss plan." : "Stale or invalid plan. Evaluate again.");
+        const auto candidate = arguments.value("candidate_id", std::string());
+        const auto key = arguments.value("state_key", std::string());
+        const bool fired = ordinary ? game.FirePlannedShot(candidate, key) : game.FireBossPlannedShot(candidate, key);
+        return CommandResult(fired, fired ? "Fired the selected shot plan." : "Stale or invalid plan. Evaluate again.");
     }
 
 	if (action == "select_ball")

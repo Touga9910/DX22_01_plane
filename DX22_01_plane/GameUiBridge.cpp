@@ -180,6 +180,7 @@ void Game::DrawClearRewardUI()
 	model.selectedRewardBallIndex = m_RewardState->SelectedRewardBallIndex();
 	model.extraMoneyAmount = kClearRewardExtraMoney;
 	model.rewardMessage = m_RewardState->Message();
+    if (model.rewardBallAcquired) model.acquisition = GetLastBallAcquisition();
 	for (int index = 0; index < GetMidBossRelicOfferCount(); ++index)
 	{
 		model.relicOffers.push_back(GetMidBossRelicOffer(index));

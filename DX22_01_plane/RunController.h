@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "GameTypes.h"
+#include "BallAcquisitionResult.h"
 
 #include <array>
 #include <cstdint>
@@ -66,6 +67,7 @@ public:
     bool UpgradeBall(int ballIndex);
     bool AcquireBall(const PlayerBallData& definition);
     bool AcquireCatalogBall(int catalogIndex);
+    const BallAcquisitionResult& LastBallAcquisition() const;
     bool BuyShopBall(int catalogIndex, int cost);
     bool BuyShopBallOffer(int offerIndex, int cost, int expectedCatalogIndex = -1);
     bool RemoveShopBall(int ballIndex, int cost);

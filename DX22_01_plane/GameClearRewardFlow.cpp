@@ -3,6 +3,7 @@
 #include "GameBalanceRuntime.h"
 #include "GamePersistenceRuntime.h"
 #include "GameRewardState.h"
+#include "BallAcquisitionResultJson.h"
 #include "GameRuntime.h"
 #include "GameWorld.h"
 #include "RunController.h"
@@ -91,10 +92,15 @@ bool Game::AddClearRewardBallOffer(int offerIndex)
     {
         for (auto* player : GameRuntime::World().GetComponents<PlayerBall>())
             ApplyPlayerRunStatusTo(player);
-        RecordBalanceEvent("portable_grindstone", {{"source", "battle_reward"}, {"hp_cost", 2}});
+        RecordBalanceEvent("portable_grindstone", {
+            {"source", "battle_reward"}, {"hp_cost", GetLastBallAcquisition().hpCost},
+            {"acquisition", WriteBallAcquisitionResult(GetLastBallAcquisition())}});
     }
     m_RunController->SpendMoney(cost);
     m_RewardState->MarkBallAcquired();
+    m_RewardState->SetMessage(BallAcquisitionMessage(GetLastBallAcquisition()));
+    RecordBalanceEvent("ball_acquired", {{"source", "battle_reward"},
+        {"ball_acquisition", WriteBallAcquisitionResult(GetLastBallAcquisition())}});
     return true;
 }
 
@@ -425,9 +431,8 @@ void Game::UpdateClearReward()
 		{
 			PublishGameEvent(BallAcquiredEvent{ acquiredBallId });
 		}
-		m_RewardState->SetMessage(rewardApplied
-			? UiText::NewBallAdded
-			: UiText::NoBallAvailable);
+        if (rewardApplied) rewardDetails["ball_acquisition"] = WriteBallAcquisitionResult(GetLastBallAcquisition());
+        else m_RewardState->SetMessage(UiText::NoBallAvailable);
 		break;
 	}
 	case 1:
@@ -485,7 +490,8 @@ void Game::UpdateClearReward()
 		rewardDetails["controller"] = "human";
 		RecordBalanceEvent("clear_reward_choice", rewardDetails);
 		if (!ballOnly) m_RewardState->MarkChosen();
-		if (m_RewardState->IsReadyToContinue())
+		if (m_RewardState->IsReadyToContinue() &&
+            !(ballOnly && GetLastBallAcquisition().autoUpgradeTriggered))
 			ContinueAfterClearReward();
 		else
 			m_RewardState->ApplyPresentationSelection(

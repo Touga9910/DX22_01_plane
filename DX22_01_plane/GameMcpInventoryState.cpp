@@ -4,6 +4,7 @@
 #include "GameMcpState.h"
 #include "json/json.hpp"
 #include "PlayerBallData.h"
+#include "BallAcquisitionResultJson.h"
 
 using namespace GameMcpJson;
 
@@ -108,6 +109,7 @@ void AppendRelics(Game& game, const GameMcpReadSnapshot& snapshot, nlohmann::jso
 /// </summary>
 void AppendInventory(Game& game, const GameMcpReadSnapshot& snapshot, nlohmann::json& state)
 {
+    state["last_ball_acquisition"] = WriteBallAcquisitionResult(game.GetLastBallAcquisition());
 	state["offered_balls"] = nlohmann::json::array();
 	for (int index = 0;
 		index < game.GetBallOfferCount();

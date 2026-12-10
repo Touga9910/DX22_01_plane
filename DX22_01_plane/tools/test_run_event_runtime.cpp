@@ -4,6 +4,7 @@
 #include "PlayerRunStatus.h"
 #include "RunController.h"
 #include "RunMap.h"
+#include "RunProgressController.h"
 
 #include <algorithm>
 #include <cassert>
@@ -160,6 +161,9 @@ void CheckExpandedEvents()
 	const int forgeHp = run.Status().currentHp;
 	assert(apply("ultimate_forge", 0, -1, forgeIds));
 	assert(run.Deck().GetRewardTargetCount() == beforeForge - 1 && run.Status().currentHp == forgeHp);
+	assert(applied.transformedInstances.size() == 2);
+	for (const auto& transformed : applied.transformedInstances)
+		assert(transformed.definitionId == "player_ultimate_standard" && transformed.resultInstanceId > 0);
 
 	const auto pact = build("blood_pact");
 	std::vector<std::uint64_t> pactIds;
@@ -167,8 +171,20 @@ void CheckExpandedEvents()
 	run.Status().maxHp = 101;
 	run.Status().currentHp = 78;
 	const int beforePact = run.Deck().GetRewardTargetCount();
+	const int pactMoney = run.Status().money;
+	const auto beforeSelection = run.Deck().CaptureSnapshot();
+	assert(run.Progress().ToggleEventTarget(0, pactIds.front(), 5));
+	run.Progress().ClearEventSelection();
+	assert(run.Status().currentHp == 78 && run.Status().maxHp == 101 && run.Status().money == pactMoney);
+	assert(run.Deck().CaptureSnapshot().nextInstanceId == beforeSelection.nextInstanceId);
+	assert(!apply("blood_pact", 0, -1, std::span<const std::uint64_t>(pactIds.data(), 4)));
+	assert(run.Status().currentHp == 78 && run.Status().maxHp == 101 && run.Status().money == pactMoney);
 	assert(apply("blood_pact", 0, -1, pactIds));
 	assert(run.Status().maxHp == 50 && run.Status().currentHp == 50);
+	assert(result.maxHpBefore == 101 && result.maxHpAfter == 50 && applied.transformedInstances.size() == 5);
+	for (int i = 0; i < 5; ++i)
+		assert(applied.transformedInstances[i].instanceId == pactIds[i] &&
+			applied.transformedInstances[i].definitionId == "player_vampire" && applied.transformedInstances[i].resultInstanceId > 0);
 	assert(run.Deck().GetRewardTargetCount() == beforePact);
 	for (int i = 0; i < 5; ++i)
 	{
@@ -201,6 +217,112 @@ void CheckExpandedEvents()
 	assert(EventBallCollisionHealing("player_healing", 4, 2, false) == 2);
 	assert(EventBallCollisionHealing("player_vampire", 4, 2, true) == 2);
 	assert(EventBallCollisionHealing("player_vampire", 4, 2, false) == 0);
+}
+
+void CheckFixedEventTargets()
+{
+	for (const char* eventId : {"trade_workshop", "kind_spirit", "crumbling_bridge"})
+	{
+		RunController run;
+		Configure(run, 8);
+		run.Status().maxHp = run.Status().currentHp = 1000;
+		RunProgressState progress;
+		progress.map.Generate(771, 3, 12, 5);
+		assert(progress.map.SetDebugEventEntry() && progress.map.Choose(0));
+		progress.areaProgress = 3;
+		run.Progress().Restore(std::move(progress));
+		const auto node = *run.Progress().GetMap().Node(0);
+		int actions = 0;
+		RunEvents::PrepareTargets(run, node, actions, eventId);
+		const auto originalTargets = run.Progress().GetMap().EventDraw().targets;
+		assert(originalTargets.size() == (std::string_view(eventId) == "kind_spirit" ? 3 : 1));
+		auto deck = run.Deck().CaptureSnapshot();
+		std::reverse(deck.drawPile.begin(), deck.drawPile.end());
+		assert(run.Deck().RestoreSnapshot(std::move(deck)));
+		auto reload = run.Progress().Capture();
+		reload.map = RunMap::Restore(reload.map.Save());
+		run.Progress().Restore(std::move(reload));
+		RunEvents::PrepareTargets(run, node, actions, eventId);
+		assert(run.Progress().GetMap().EventDraw().targets == originalTargets);
+		const auto offer = RunEvents::Build(run.Progress().GetMap(), node, run.Status(), run.Deck(), actions, eventId);
+		std::vector<std::uint64_t> actual;
+		for (const auto& option : offer.options)
+			if (!option.choice.targets.empty() && (std::string_view(eventId) != "trade_workshop" || option.effect == RunEvents::Effect::Sell))
+				actual.push_back(option.choice.targets.front().instanceId);
+		assert(actual == originalTargets);
+		if (std::string_view(eventId) != "crumbling_bridge") continue;
+		std::vector<std::uint64_t> seen;
+		for (int step = 0; step <= 9; ++step)
+		{
+			const auto& map = run.Progress().GetMap();
+			const auto current = RunEvents::Build(map, node, run.Status(), run.Deck(), actions, eventId);
+			const auto id = current.options[0].choice.targets.front().instanceId;
+			if (step < 8) assert(std::find(seen.begin(), seen.end(), id) == seen.end());
+			if (!seen.empty()) assert(seen.back() != id);
+			seen.push_back(id);
+			RunEventResult result;
+			RunEvents::Application application;
+			assert(RunEvents::Apply(map, node, eventId, run, actions, result, 1, -1, application));
+			auto saved = run.Progress().Capture();
+			saved.map = RunMap::Restore(saved.map.Save());
+			run.Progress().Restore(std::move(saved));
+			assert(run.Progress().GetMap().EventDraw().history.size() == static_cast<std::size_t>(actions + 1));
+		}
+	}
+	// 追加項目がない旧マップも生成結果と経路を維持して新しいイベントを抽選できる。
+	bool expanded = false;
+	RunController run;
+	Configure(run, 8);
+	for (unsigned seed = 0; seed < 100; ++seed)
+	{
+		RunMap map;
+		map.Generate(seed, 3, 12, 5);
+		const auto snapshot = map.Snapshot().at("nodes");
+		const auto id = RunEvents::SelectEventId(map, *map.Node(0), run.Status(), run.Deck());
+		expanded |= FindRunEventDefinition(id)->oncePerRun || id == "forest_rest";
+		assert(map.Snapshot().at("nodes") == snapshot && map.Version() == 5);
+	}
+	assert(expanded);
+	// デバッグで鍛造炉を直接指定した場合も、利用不能の理由を提示する。
+	Configure(run, 5);
+	run.Deck().SetEventDefinitions({Ball("player_ultimate_standard"), Ball("player_ultimate_guard")});
+	RunMap forgeMap;
+	forgeMap.Generate(912, 3, 12, 5);
+	auto forgeNode = *forgeMap.Node(0);
+	const auto blockedForge = RunEvents::Build(forgeMap, forgeNode, run.Status(), run.Deck(), 0, "ultimate_forge");
+	assert(blockedForge.options.size() == 3);
+	assert(blockedForge.options[0].choice.targets.size() >= 2 && !blockedForge.options[0].choice.enabled);
+	assert(blockedForge.options[0].choice.detail.find(PlayerBallText::Utf8(u8"最低5個")) != std::string::npos);
+	assert(!blockedForge.options[1].choice.enabled &&
+		blockedForge.options[1].choice.detail.find(PlayerBallText::Utf8(u8"素材球が2個")) != std::string::npos);
+	RunEventResult blockedResult;
+	RunEvents::Application blockedApplication;
+	int blockedActions = 0;
+	const auto& material = blockedForge.options[0].choice.targets;
+	const std::array materialIds{material[0].instanceId, material[1].instanceId};
+	assert(!RunEvents::Apply(forgeMap, forgeNode, "ultimate_forge", run, blockedActions,
+		blockedResult, 0, -1, blockedApplication, materialIds));
+	assert(run.Deck().GetRewardTargetCount() == 5 && run.Status().currentHp == 40 && run.Status().money == 100);
+	Configure(run, 6);
+	forgeNode.floor = 1;
+	const auto earlyForge = RunEvents::Build(forgeMap, forgeNode, run.Status(), run.Deck(), 0, "ultimate_forge");
+	assert(!earlyForge.options[0].choice.enabled &&
+		earlyForge.options[0].choice.detail.find(PlayerBallText::Utf8(u8"エリア3以降")) != std::string::npos);
+	// 精霊は用途ごとに強化段階を優先し、治癒球を複製しない。
+	Configure(run, 8);
+	auto spiritDeck = run.Deck().CaptureSnapshot();
+	spiritDeck.drawPile[0].upgradeLevel = 2;
+	spiritDeck.drawPile[1].upgradeLevel = 1;
+	spiritDeck.drawPile[7].definitionId = "player_healing";
+	spiritDeck.drawPile[7].upgradeLevel = 2;
+	assert(run.Deck().RestoreSnapshot(std::move(spiritDeck)));
+	RunMap spiritMap;
+	spiritMap.Generate(333, 3, 12, 5);
+	const auto spirit = RunEvents::Build(spiritMap, *spiritMap.Node(0), run.Status(), run.Deck(), 0, "kind_spirit");
+	assert(run.Deck().GetRewardTarget(spirit.options[0].choice.targets.front().index)->upgradeLevel == 0);
+	assert(run.Deck().GetRewardTarget(spirit.options[1].choice.targets.front().index)->upgradeLevel == 1);
+	const auto* duplicate = run.Deck().GetRewardTarget(spirit.options[2].choice.targets.front().index);
+	assert(duplicate->upgradeLevel == 2 && duplicate->definitionId != "player_healing");
 }
 
 constexpr int ShopBallCost = 20;
@@ -291,6 +413,7 @@ void CheckShopStock()
 int main()
 {
 	CheckExpandedEvents();
+	CheckFixedEventTargets();
 	if (!VerifyRestHealRounding()) return 1;
 	RunMap map;
 	map.Generate(1125);
@@ -354,22 +477,27 @@ int main()
 	// 比較と、以前の強化を失う警告を含める.
 	Configure(run);
 	auto trade = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, "trade_workshop");
-	int standardOffer = -1, pierceOffer = -1;
-	for (int i = 0; i < static_cast<int>(trade.options.size()); ++i)
-	{
-		if (trade.options[i].choice.catalogIndex == 0) standardOffer = i;
-		if (trade.options[i].choice.catalogIndex == 1) pierceOffer = i;
-	}
-	assert(standardOffer >= 0 && pierceOffer >= 0);
+	RunMap tradeMap;
+	int standardOffer = 0, pierceOffer = 0;
+	unsigned tradeSeed = 0;
+	do {
+		tradeMap.Generate(tradeSeed++);
+		trade = RunEvents::Build(tradeMap, node, run.Status(), run.Deck(), 0, "trade_workshop");
+	} while (trade.options[0].choice.catalogIndex != 0);
 	assert(!trade.options[standardOffer].choice.enabled && trade.options[standardOffer].choice.targets.empty());
 	assert(trade.options[pierceOffer].choice.requiresConfirmation);
-	assert(!RunEvents::Apply(map, node, "trade_workshop", run, actions, result, standardOffer, 0, applied));
+	assert(!RunEvents::Apply(tradeMap, node, "trade_workshop", run, actions, result, standardOffer, 0, applied));
 	assert(run.Status().money == 100);
 	assert(run.UpgradeBall(0));
-	trade = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, "trade_workshop");
+	trade = RunEvents::Build(tradeMap, node, run.Status(), run.Deck(), 0, "trade_workshop");
 	assert(trade.options[standardOffer].choice.targets.size() == 1);
 	assert(trade.options[standardOffer].choice.targets[0].detail.find(PlayerBallText::Utf8(u8"強化は引き継がれません")) != std::string::npos);
-	assert(RunEvents::Apply(map, node, "trade_workshop", run, actions, result, pierceOffer, 0, applied));
+	do {
+		tradeMap.Generate(tradeSeed++);
+		trade = RunEvents::Build(tradeMap, node, run.Status(), run.Deck(), 0, "trade_workshop");
+	} while (trade.options[0].choice.catalogIndex != 1);
+	assert(trade.options[pierceOffer].choice.requiresConfirmation);
+	assert(RunEvents::Apply(tradeMap, node, "trade_workshop", run, actions, result, pierceOffer, 0, applied));
 	assert(run.Deck().GetRewardTargetCount() == 5 && run.Status().money == 95);
 	assert(run.Deck().GetRewardTarget(0)->definitionId == "player_pierce" && run.Deck().GetRewardTarget(0)->upgradeLevel == 0);
 	assert(result.detail.find("+1") != std::string::npos && result.detail.find("+0") != std::string::npos);

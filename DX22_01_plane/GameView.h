@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include "RunEventView.h"
+#include "BallAcquisitionResult.h"
 #include "SceneTransitionTiming.h"
 
 struct PlayerBallData;
@@ -27,6 +28,7 @@ struct RestSiteViewSnapshot
 
 struct ShopViewSnapshot
 {
+    BallAcquisitionResult acquisition;
     int playerMoney = 0;
     int deckBallCount = 0;
     int shopBallOfferCount = 0;

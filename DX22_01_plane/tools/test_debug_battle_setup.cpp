@@ -56,6 +56,15 @@ int main()
         }
     }
     RunController economy;
+    for (const auto& event : RunEventDefinitions())
+    {
+        DebugRunSetup eventSetup;
+        eventSetup.destination = DebugRunDestination::Event;
+        eventSetup.eventId = event.id;
+        const auto state = eventSetup.BuildProgress(910);
+        assert(state.map.Version() == 6 && state.map.Node(0)->type == StageRouteType::Event);
+        if (eventSetup.eventId == "ultimate_forge") assert(state.map.Node(0)->floor >= 2);
+    }
     economy.Status().money = 10;
     assert(!economy.SpendMoney(20));
     economy.SetDebugInfiniteMoney(true);
@@ -342,6 +351,7 @@ int main()
     legacyJson["version"] = 1;
     legacyJson.erase("relic_catalog_version");
     auto& oldRelics = legacyJson["relics"];
+    oldRelics.erase(static_cast<std::size_t>(RelicType::PortableGrindstone));
     oldRelics.erase(merchant);
     const auto expanded = static_cast<std::size_t>(RelicType::ExpandedBallOffer);
     oldRelics[expanded] = true;

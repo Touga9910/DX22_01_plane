@@ -140,7 +140,7 @@ void ShopScene::Update()
 		const int catalogIndex = std::exchange(m_PendingBallCatalogIndex, -1);
 		if (catalogIndex >= 0 && GameSceneCommands::BuyShopBallOffer(m_SelectedBuyBall, kBallPrice, catalogIndex))
 		{
-			m_Message = UiText::BallPurchased;
+			m_Message = BallAcquisitionMessage(GameView::CaptureShop().acquisition);
 		}
 		else
 		{

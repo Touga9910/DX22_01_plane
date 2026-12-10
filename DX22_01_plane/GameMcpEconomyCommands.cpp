@@ -4,6 +4,7 @@
 #include "Game.h"
 #include "GameTypes.h"
 #include "PlayerBallData.h"
+#include "BallAcquisitionResultJson.h"
 
 #include <cstdint>
 #include <string>
@@ -122,7 +123,9 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryEconomy(
 				"The offered ball could not be purchased. Check the offer and Money.");
 		}
 		recordBuildDecision();
-		return CommandResult(true, "Purchased the requested shop ball.");
+        auto response = CommandResult(true, "Purchased the requested shop ball.");
+        response["ball_acquisition"] = WriteBallAcquisitionResult(game.GetLastBallAcquisition());
+        return response;
 	}
 
 	if (action == "buy_relic")
@@ -316,12 +319,16 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryEconomy(
 			rewardDetails["offer_index"] = selectedOfferIndex;
 			rewardDetails["catalog_index"] = selectedCatalogIndex;
 			rewardDetails["ball_id"] = selectedBallId;
+            rewardDetails["ball_acquisition"] = WriteBallAcquisitionResult(game.GetLastBallAcquisition());
 		}
 		game.RecordBalanceEvent(
 			"clear_reward_choice",
 			rewardDetails);
 		recordBuildDecision();
-		return CommandResult(true, "Applied the requested clear reward.");
+        auto response = CommandResult(true, "Applied the requested clear reward.");
+        if (reward == "new_ball")
+            response["ball_acquisition"] = WriteBallAcquisitionResult(game.GetLastBallAcquisition());
+        return response;
 	}
 
 	return std::nullopt;

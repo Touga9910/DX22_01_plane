@@ -198,6 +198,9 @@
     <ClInclude Include="BalanceValidationController.h" />
     <ClInclude Include="NormalPlayBalance.h" />
     <ClInclude Include="BossShotPlanner.h" />
+    <ClInclude Include="ShotRecoveryEvaluation.h" />
+    <ClInclude Include="BallAcquisitionResult.h" />
+    <ClInclude Include="BallAcquisitionResultJson.h" />
     <ClInclude Include="DynamicBalanceController.h" />
     <ClInclude Include="GameDebugController.h" />
     <ClInclude Include="DebugRunPreset.h" />

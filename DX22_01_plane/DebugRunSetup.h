@@ -26,11 +26,13 @@ struct DebugRunSetup
     RunProgressState BuildProgress(std::uint32_t routeSeed) const
     {
         const bool endRoute = UsesFinalBossRoute();
+        const int requestedArea = destination == DebugRunDestination::Event && eventId == "ultimate_forge"
+            ? (std::max)(2, completedAreas) : completedAreas;
         const int area = endRoute ? kNormalRouteAreaGoal :
-            std::clamp(completedAreas, 0, kNormalRouteAreaGoal - 1);
+            std::clamp(requestedArea, 0, kNormalRouteAreaGoal - 1);
         RunProgressState state;
         state.areaProgress = area;
-        state.map.Generate(routeSeed, area, kNormalRouteAreaGoal - area);
+        state.map.Generate(routeSeed, area, kNormalRouteAreaGoal - area, 6);
         if (endRoute)
         {
             state.map.Choose(0);

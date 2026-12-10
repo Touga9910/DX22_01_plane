@@ -7,6 +7,7 @@
 #include "RunController.h"
 #include "RunEventRuntime.h"
 #include "RunProgressController.h"
+#include "BallAcquisitionResultJson.h"
 #include "json/json.hpp"
 
 #include <utility>
@@ -22,10 +23,15 @@ const RunMapNode* ActiveEvent(const RunMap& map)
 
 void Game::PrepareRunEvent()
 {
-    if (!m_RunEventId.empty()) return;
     const auto& map = GetRunMap();
     const auto* node = ActiveEvent(map);
     if (!node) return;
+    if (!m_RunEventId.empty())
+    {
+        if (node->type == StageRouteType::Event && !m_RunEventResult.pending)
+            RunEvents::PrepareTargets(*m_RunController, *node, m_RunEventActions, m_RunEventId);
+        return;
+    }
     if (node->type == StageRouteType::Treasure)
     {
         std::vector<int> eligible;
@@ -46,9 +52,11 @@ void Game::PrepareRunEvent()
         : RunEvents::SelectEventId(map, *node, m_RunController->Status(), m_RunController->Deck(),
             HasRelic(RelicType::PortableGrindstone));
     m_RunController->Progress().RecordEvent(m_RunEventId);
+    RunEvents::PrepareTargets(*m_RunController, *node, m_RunEventActions, m_RunEventId);
     RecordBalanceEvent("run_event_enter", {
         { "event", m_RunEventId }, { "node_id", node->id },
-        { "hp", m_RunController->Status().currentHp }, { "money", m_RunController->Status().money },
+        { "hp", m_RunController->Status().currentHp }, { "max_hp", m_RunController->Status().maxHp },
+        { "money", m_RunController->Status().money },
     });
 }
 
@@ -101,6 +109,7 @@ bool Game::ChooseRunEvent(int choiceIndex, int targetIndex)
         m_RunEventResult = {true, false, m_RunEventId, relic ? relic->name : "宝箱",
             relic ? relic->description : "獲得できるレリックはありません。",
             status.currentHp, status.currentHp, status.money, status.money};
+        m_RunEventResult.maxHpBefore = m_RunEventResult.maxHpAfter = status.maxHp;
         SaveRunCheckpoint(SceneType::Event, false, false);
         return true;
     }
@@ -136,12 +145,24 @@ bool Game::ChooseRunEvent(int choiceIndex, int targetIndex)
         RemoveBalanceAutoPendingBall(application.targetInstanceId);
     if (!application.acquiredBallId.empty()) NotifyBallAcquired(application.acquiredBallId);
     if (application.autoUpgradeHpCost > 0)
-        RecordBalanceEvent("portable_grindstone", {{"source", m_RunEventId}, {"hp_cost", application.autoUpgradeHpCost}});
+        RecordBalanceEvent("portable_grindstone", {{"source", m_RunEventId},
+            {"hp_cost", application.autoUpgradeHpCost},
+            {"ball_acquisition", WriteBallAcquisitionResult(m_RunEventResult.acquisition)}});
+    nlohmann::json transformed = nlohmann::json::array();
+    for (const auto& ball : application.transformedInstances)
+    {
+        RemoveBalanceAutoPendingBall(ball.instanceId);
+        transformed.push_back({{"instance_id", ball.instanceId}, {"definition_id", ball.definitionId},
+            {"upgrade_level", ball.upgradeLevel}, {"result_instance_id", ball.resultInstanceId}});
+    }
     RecordBalanceEvent("run_event_choice", {
         { "event", m_RunEventId }, { "node_id", node->id }, { "choice_index", choiceIndex },
         { "effect", application.effectId }, { "target_instance_id", application.targetInstanceId },
         { "acquired_ball_id", application.acquiredBallId },
         { "hp_before", m_RunEventResult.hpBefore }, { "hp_after", m_RunEventResult.hpAfter },
+        { "max_hp_before", m_RunEventResult.maxHpBefore }, { "max_hp_after", m_RunEventResult.maxHpAfter },
+        { "transformed_instances", std::move(transformed) },
+        { "ball_acquisition", WriteBallAcquisitionResult(m_RunEventResult.acquisition) },
         { "money_before", m_RunEventResult.moneyBefore }, { "money_after", m_RunEventResult.moneyAfter },
         { "money_award", application.moneyAward }, { "grindstone_hp_cost", application.autoUpgradeHpCost }, { "polish_actions", m_RunEventActions },
     });

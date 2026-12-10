@@ -103,7 +103,8 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     const bool purchased = model.rewardBallAcquired && !relics;
     const bool keyboardConfirm = !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
         (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false));
-    const std::string status = relics ? "レリックを1つ選んでください。" : chosen && !purchased
+    const std::string status = purchased && model.acquisition.acquired
+        ? BallAcquisitionMessage(model.acquisition) : relics ? "レリックを1つ選んでください。" : chosen && !purchased
         ? "追加報酬は受取済み。ボールを購入するか、スキップで見送れます。" : purchased
         ? "ボール購入済み。強化かゴールドを選ぶとマップへ戻ります。"
         : "ボール購入と追加報酬は、どちらを先に選んでも受け取れます。";
@@ -247,7 +248,8 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     const ImVec2 inner[] = {atButton(525, 5), atButton(923, 5), atButton(942, 25), atButton(942, 87),
         atButton(923, 107), atButton(525, 107), atButton(506, 87), atButton(506, 25)};
     draw->AddConvexPolyFilled(inner, 8, IM_COL32(139, 29, 48, 255));
-    ui.Text(relics ? "受け取る" : "スキップ", 526, buttonY+(relics ? 13 : 8), 396, relics ? 81 : 80, 36);
+    ui.Text(relics ? "受け取る" : chosen && purchased ? "次へ進む" : "スキップ",
+        526, buttonY+(relics ? 13 : 8), 396, relics ? 81 : 80, 36);
     if (ui.Hit("skip_reward", 500, buttonY, 448, buttonHeight))
     {
         if (relics) intent.confirm = true;

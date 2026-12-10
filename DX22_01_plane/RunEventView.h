@@ -1,6 +1,7 @@
 ﻿#pragma once
 
 #include "PlayerBallData.h"
+#include "BallAcquisitionResult.h"
 
 #include <array>
 #include <charconv>
@@ -99,6 +100,9 @@ struct RunEventResult
 	int moneyBefore = 0;
 	int moneyAfter = 0;
 	bool startsBattle = false;
+	int maxHpBefore = 0;
+	int maxHpAfter = 0;
+	BallAcquisitionResult acquisition;
 };
 
 struct RunEventViewSnapshot

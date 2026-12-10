@@ -52,6 +52,7 @@ class GamePauseState;
 class GameStageOverrideState;
 class ProgressionProfile;
 struct PlayerBallData;
+struct BallAcquisitionResult;
 struct RunEventViewSnapshot;
 struct StageData;
 enum class StageType;
@@ -354,6 +355,7 @@ public:
 	int GetBallShotCount(const std::string& definitionId) const;
 	bool GrantBalanceAutoMoney(int amount);
 	void NotifyBallAcquired(const std::string& definitionId);
+    const BallAcquisitionResult& GetLastBallAcquisition() const;
 	void ApplyBalanceAutoBallSelection(int offerIndex);
 	void MarkBalanceAutoRewardChosen(
 		int rewardIndex,
@@ -396,6 +398,8 @@ public:
 	// ===== ボスショットAI =====
 	// 現在盤面の候補ショットを評価し、指定された計画を検証済み状態で実行
     nlohmann::json EvaluateBossShots();
+    nlohmann::json EvaluateShots();
+    bool FirePlannedShot(const std::string& candidateId, const std::string& stateKey);
     bool FireBossPlannedShot(const std::string& candidateId, const std::string& stateKey);
 	int GetBallOfferCount() const;
 	const PlayerBallData* GetBallOffer(int offerIndex) const;

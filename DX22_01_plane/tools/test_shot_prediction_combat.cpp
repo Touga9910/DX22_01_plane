@@ -1,6 +1,7 @@
 ﻿// 専用の値のみのワールドを含め、製品版の予測用接触アダプターを検証する。
 // 以下の即時失敗するアダプターは、これらのテストから使用されない。
 #include "../BallShotPrediction.cpp"
+#include "../ShotRecoveryEvaluation.h"
 
 #include <cassert>
 #include <iostream>
@@ -468,8 +469,90 @@ namespace
     }
 }
 
+namespace
+{
+    void CheckEventHealingPrediction(const char* ballId, bool direct, int hp, bool defeatedTarget = false,
+        int attack = 3, int impact = 2)
+    {
+        const Ball sourcePlayer = MakePlayer();
+        const Ball sourceEnemy = MakeEnemy(2,Vector3(4.0f,0,0),20);
+        Result result;
+        result.balls = {sourcePlayer,sourceEnemy};
+        result.balls[0].hp = hp;
+        result.shot.ballId = ballId;
+        result.shotStatus.attack = attack;
+        result.shotStatus.impactAttack = impact;
+        result.balls[0].attack = 100; // レリック/オーラの攻撃補正は回復量に加えない。
+        if (!direct)
+        {
+            result.balls.push_back(MakeEnemy(3,Vector3(8.0f,0,0),20));
+            result.balls[1].physics.velocity = Vector3(2,0,0);
+            result.balls[1].physics.shotMomentum.playerDriven = true;
+        }
+        if (defeatedTarget)
+        {
+            result.balls[1].defeated = true;
+            result.balls[1].physics.enemy = false;
+            result.balls[1].hp = 0;
+        }
+        World world{result};
+        world.playerId = 1;
+        world.order = direct ? std::vector<std::size_t>{0,1} : std::vector<std::size_t>{0,1,2};
+        world.starts.resize(result.balls.size());
+        world.ResolvePair(direct ? 0 : 1,direct ? 1 : 2);
+        const bool healing = std::string_view(ballId) == "player_healing";
+        const int potential = defeatedTarget ? 0 : (healing ? (direct ? attack : impact) : (direct ? (attack >= 4 ? 2 : 1) : 0));
+        const int expected = (std::min)(20-hp,potential);
+        assert(result.eventBallHealing == expected);
+        assert(result.eventBallHealingPotential == potential);
+        assert(result.eventBallHealingLost == potential-expected);
+        assert(result.balls[0].hp == hp+expected);
+        if (!defeatedTarget && healing)
+            for (std::size_t i=1; i<result.balls.size(); ++i) assert(result.balls[i].hp == 20);
+        if (!defeatedTarget && !healing && direct) assert(result.balls[1].hp < 20);
+        const int once = result.eventBallHealing;
+        const int potentialOnce = result.eventBallHealingPotential;
+        const int lostOnce = result.eventBallHealingLost;
+        world.ResolvePair(direct ? 0 : 1,direct ? 1 : 2);
+        assert(result.eventBallHealing == once); // 同じ有効接触は重複計上しない。
+        assert(result.eventBallHealingPotential == potentialOnce && result.eventBallHealingLost == lostOnce);
+        assert(sourcePlayer.hp == 20 && sourceEnemy.hp == 20); // コピーの更新は入力を変更しない。
+    }
+}
+
 int main()
 {
+    {
+        BallStatus unspecified;
+        unspecified.radius = 0;
+        const auto resolved = OfferedPhysicsStatus(unspecified,1.0f,Vector3(2.4f,2.4f,2.4f));
+        assert(resolved.radius == 2.4f);
+        BallPhysicsRules::Body body;
+        body.status = resolved;
+        assert(ContinuousBallStepper::Valid(body));
+        unspecified.radius = 3.0f;
+        assert(OfferedPhysicsStatus(unspecified,2.0f,Vector3(2.4f,2.4f,2.4f)).radius == 3.0f);
+        unspecified.radius = 0;
+        assert(OfferedPhysicsStatus(unspecified,2.0f,Vector3(1.0f,2.0f,1.0f)).radius == 4.0f);
+        assert(unspecified.radius == 0); // 保存済みの調整値自体は変更しない。
+    }
+    CheckEventHealingPrediction("player_healing",true,10);
+    CheckEventHealingPrediction("player_healing",false,10);
+    CheckEventHealingPrediction("player_healing",true,19);
+    CheckEventHealingPrediction("player_healing",true,20);
+    CheckEventHealingPrediction("player_healing",true,10,true);
+    CheckEventHealingPrediction("player_vampire",true,10);
+    CheckEventHealingPrediction("player_vampire",false,10);
+    for (int level=0; level<3; ++level)
+    {
+        CheckEventHealingPrediction("player_healing",true,10,false,2+level,level==2?2:1);
+        CheckEventHealingPrediction("player_healing",false,10,false,2+level,level==2?2:1);
+        CheckEventHealingPrediction("player_vampire",true,10,false,2+level,level==2?2:1);
+        CheckEventHealingPrediction("player_vampire",false,10,false,2+level,level==2?2:1);
+    }
+    assert(ShotRecoveryEvaluation::RecoveryWeight("player_healing",20) > ShotRecoveryEvaluation::DamageWeight("player_healing"));
+    assert(ShotRecoveryEvaluation::RecoveryWeight("player_vampire",20) > 0);
+    assert(ShotRecoveryEvaluation::DamageWeight("player_vampire") > 0);
     {
         auto core = MakeEnemy(2,Vector3::Zero,0);
         core.physics.boss = true;

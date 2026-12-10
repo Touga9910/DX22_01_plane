@@ -577,6 +577,15 @@
     <ClInclude Include="BossShotPlanner.h">
       <Filter>ヘッダー ファイル\02_Gameplay</Filter>
     </ClInclude>
+    <ClInclude Include="ShotRecoveryEvaluation.h">
+      <Filter>ヘッダー ファイル\02_Gameplay</Filter>
+    </ClInclude>
+    <ClInclude Include="BallAcquisitionResult.h">
+      <Filter>ヘッダー ファイル\02_Gameplay</Filter>
+    </ClInclude>
+    <ClInclude Include="BallAcquisitionResultJson.h">
+      <Filter>ヘッダー ファイル\02_Gameplay</Filter>
+    </ClInclude>
     <ClInclude Include="DynamicBalanceController.h">
       <Filter>ヘッダー ファイル\02_Gameplay</Filter>
     </ClInclude>

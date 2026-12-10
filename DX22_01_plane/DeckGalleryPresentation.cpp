@@ -208,6 +208,16 @@ namespace
                 {
                     BallCardPresentation::DrawBallCardArtwork(*entry.ball, entry.ball->status.attack,
                         cardPosition, cardSize, hovered || index == state.focusedIndex || index == state.selectedIndex);
+                    if (entry.usedThisBattle)
+                    {
+                        auto* draw = ImGui::GetWindowDrawList();
+                        draw->AddRectFilled(cardPosition, Offset(cardPosition, cardWidth, cardHeight),
+                            IM_COL32(8, 17, 18, 108), 7 * scale);
+                        const ImVec2 label = Offset(cardPosition, 0, cardHeight * 0.44f);
+                        draw->AddRectFilled(label, Offset(label, cardWidth, 30 * scale), IM_COL32(24, 30, 32, 240));
+                        CenteredText(draw, Offset(label, cardWidth * 0.5f, 15 * scale), 17 * scale,
+                            "使用済み（この戦闘）", Gold);
+                    }
                     if (mode != Mode::Inspect && !CanConfirm(entry, mode, money))
                         ImGui::GetWindowDrawList()->AddRectFilled(cardPosition,
                             Offset(cardPosition, cardWidth, cardHeight), IM_COL32(8, 17, 18, 102), 7 * scale);

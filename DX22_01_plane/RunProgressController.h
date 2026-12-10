@@ -50,6 +50,7 @@ public:
 		{ return m_Map.ToggleEventTarget(choice, instance, required); }
 	void ClearEventSelection() { m_Map.ClearEventSelection(); }
 	void RecordEvent(std::string_view id) { m_Map.RecordEvent(id); }
+	void SetEventDraw(RunEventDrawState state) { m_Map.SetEventDraw(std::move(state)); }
 	bool ResolveActiveEvent() { return m_Map.ResolveActiveEvent(); }
 
 	// 進行中のマップノード選択を取り消す。

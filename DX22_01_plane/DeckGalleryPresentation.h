@@ -14,6 +14,7 @@ namespace DeckGalleryPresentation
         const PlayerBallData* ball = nullptr;
         bool available = true;
         int cost = -1;
+        bool usedThisBattle = false;
     };
 
     struct State

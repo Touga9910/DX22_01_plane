@@ -10,11 +10,11 @@ class Game;
 class BossShotPlanner final
 {
 public:
-	nlohmann::json Evaluate(Game& game);
+	nlohmann::json Evaluate(Game& game, bool includeOrdinary = false);
 	bool Fire(
 		Game& game,
 		const std::string& candidateId,
-		const std::string& stateKey);
+		const std::string& stateKey, bool includeOrdinary = false);
 	/// <summary>
 	/// ボスのショット候補のキャッシュと識別キーを消去する。
 	/// </summary>

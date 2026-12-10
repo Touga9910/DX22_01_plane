@@ -256,6 +256,18 @@ int main(int argc, char** argv)
     assert(restored.snapshot.runEventResult.pending && restored.snapshot.runEventResult.repeatable);
     assert(restored.snapshot.runEventResult.detail == eventRun.runEventResult.detail);
     assert(restored.snapshot.runEventResult.hpBefore == 26 && restored.snapshot.runEventResult.hpAfter == 18);
+    auto oldEvent = json::parse(Read());
+    oldEvent["payload"]["run_map"].erase("event_draw");
+    auto& oldResult = oldEvent["payload"]["scene_state"]["run_event_result"];
+    oldResult.erase("max_hp_before");
+    oldResult.erase("max_hp_after");
+    oldResult.erase("acquisition");
+    WriteWithChecksum(oldEvent);
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.snapshot.runEventId == "polishing_table" && restored.snapshot.runEventActions == 2);
+    assert(restored.snapshot.runEventResult.pending && restored.snapshot.status.currentHp == 18);
+    assert(restored.snapshot.deck.drawPile.front().upgradeLevel == 2);
+    assert(restored.snapshot.progress.map.Version() == 5 && restored.snapshot.progress.map.Path() == map.Path());
     // 適用済みの保存状態を表していない結果は拒否する.
     auto inconsistentEvent = eventRun;
     inconsistentEvent.runEventResult.hpAfter = 19;
@@ -332,6 +344,66 @@ int main(int argc, char** argv)
     assert(restoredSelection.EventHistory().front() == "blood_pact");
     assert(restored.snapshot.deck.healingBallUsed);
     assert(restored.snapshot.deck.drawPile.front().definitionId == "player_healing");
+    if (argc == 2 && std::string_view(argv[1]) == "--write-event-fixtures")
+    {
+        fs::copy_file(path, "blood_pact_selection_fixture.json", fs::copy_options::overwrite_existing);
+        selectingMap.ClearEventSelection();
+        for (std::uint64_t id = 1; id <= 5; ++id) assert(selectingMap.ToggleEventTarget(0, id, 5));
+        assert(GameSaveManager::Save(selecting, SceneType::Event, false, false, message));
+        fs::copy_file(path, "blood_pact_confirmation_fixture.json", fs::copy_options::overwrite_existing);
+    }
+
+    for (const char* eventId : {"trade_workshop", "kind_spirit", "crumbling_bridge"})
+    {
+        auto fixed = snapshot;
+        fixed.progress.map.Generate(912, 3, 12, 5);
+        assert(fixed.progress.map.SetDebugEventEntry() && fixed.progress.map.Choose(0));
+        fixed.progress.areaProgress = 3;
+        fixed.runEventId = eventId;
+        RunEventDrawState draw;
+        draw.eventId = eventId;
+        draw.targets = std::string_view(eventId) == "kind_spirit" ? std::vector<std::uint64_t>{2, 3, 4} : std::vector<std::uint64_t>{3};
+        if (std::string_view(eventId) == "crumbling_bridge")
+        {
+            fixed.runEventActions = draw.actions = 2;
+            draw.history = draw.cycle = {1, 4, 3};
+        }
+        fixed.progress.map.SetEventDraw(draw);
+        assert(GameSaveManager::Save(fixed, SceneType::Event, false, false, message));
+        assert(GameSaveManager::Load(rules, restored, message));
+        const auto& savedDraw = restored.snapshot.progress.map.EventDraw();
+        assert(savedDraw.targets == draw.targets && savedDraw.history == draw.history && savedDraw.cycle == draw.cycle);
+        auto noDraw = json::parse(Read());
+        noDraw["payload"]["run_map"].erase("event_draw");
+        WriteWithChecksum(noDraw);
+        assert(GameSaveManager::Load(rules, restored, message));
+        assert(restored.snapshot.progress.map.EventDraw().eventId.empty());
+        assert(restored.snapshot.runEventId == eventId && restored.snapshot.runEventActions == fixed.runEventActions);
+    }
+    auto forest = snapshot;
+    forest.progress.map.Generate(912, 3, 12, 5);
+    assert(forest.progress.map.SetDebugEventEntry() && forest.progress.map.Choose(0));
+    forest.progress.areaProgress = 3;
+    if (argc == 2 && std::string_view(argv[1]) == "--write-event-fixtures")
+    {
+        auto forestChoice = forest;
+        forestChoice.runEventId = "forest_rest";
+        assert(GameSaveManager::Save(forestChoice, SceneType::Event, false, false, message));
+        fs::copy_file(path, "forest_rest_choice_fixture.json", fs::copy_options::overwrite_existing);
+        forestChoice.status.currentHp = (std::min)(forestChoice.status.maxHp, forestChoice.status.currentHp + 15);
+        forestChoice.runEventResult = {true, false, "forest_rest", "戦闘へ進みます", "HPを回復しました。",
+            forest.status.currentHp, forestChoice.status.currentHp, forest.status.money, forest.status.money, true};
+        assert(GameSaveManager::Save(forestChoice, SceneType::Event, false, false, message));
+        fs::copy_file(path, "forest_rest_result_fixture.json", fs::copy_options::overwrite_existing);
+    }
+    forest.progress.map.BeginForestBattle();
+    forest.status.SetSelectedStageId("normal_forest_fixture");
+    assert(GameSaveManager::Save(forest, SceneType::Battle, false, false, message));
+    assert(GameSaveManager::Load(rules, restored, message));
+    assert(restored.snapshot.progress.map.Version() == 5 && restored.snapshot.progress.map.ActiveForestBattle());
+    assert(restored.snapshot.status.currentHp == forest.status.currentHp);
+    if (argc == 2 && std::string_view(argv[1]) == "--write-event-fixtures")
+        fs::copy_file(path, "forest_rest_battle_fixture.json", fs::copy_options::overwrite_existing);
 
     // 売り切れ枠は位置を維持し、所有データは、廃止された防御レリックを.
     // 含む旧配置と区別できるようにする.

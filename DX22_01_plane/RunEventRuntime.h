@@ -39,12 +39,22 @@ struct Offer
 
 struct Application
 {
+	struct TransformedBall
+	{
+		std::uint64_t instanceId = 0;
+		std::string definitionId;
+		int upgradeLevel = 0;
+		std::uint64_t resultInstanceId = 0;
+	};
 	std::uint64_t targetInstanceId = 0;
 	std::string acquiredBallId;
 	std::string effectId;
 	int moneyAward = 0;
 	int autoUpgradeHpCost = 0;
+	std::vector<TransformedBall> transformedInstances;
 };
+
+void PrepareTargets(RunController& run, const RunMapNode& node, int actions, std::string_view eventId);
 
 std::string SelectEventId(const RunMap& map, const RunMapNode& node,
 	const PlayerRunStatus& status, const PlayerDeck& deck, bool hasGrindstone = false);

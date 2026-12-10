@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "DeckGalleryPresentation.h"
 #include "RewardFieldLayout.h"
+#include "BallAcquisitionResult.h"
 #include <string>
 #include <vector>
 
@@ -29,6 +30,7 @@ struct ClearRewardPresentationModel
 	int selectedRewardBallIndex = 0;
 	int extraMoneyAmount = 0;
 	std::string rewardMessage;
+    BallAcquisitionResult acquisition;
 	std::vector<const RelicDefinition*> relicOffers;
 	std::vector<const PlayerBallData*> newBallOffers;
 	std::vector<ClearRewardBallView> upgradeTargets;

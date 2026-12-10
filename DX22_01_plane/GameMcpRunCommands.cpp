@@ -5,6 +5,7 @@
 #include "GameTypes.h"
 #include "RestSiteScene.h"
 #include "RunEventView.h"
+#include "BallAcquisitionResultJson.h"
 #include "StageSelectScene.h"
 
 #include <cstdint>
@@ -233,7 +234,9 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 		{
 			return CommandResult(false, "The event choice or target is unavailable.");
 		}
-		return CommandResult(true, "Applied the event choice.");
+		auto response = CommandResult(true, "Applied the event choice.");
+		response["ball_acquisition"] = WriteBallAcquisitionResult(game.CaptureRunEvent().result.acquisition);
+		return response;
 	}
 
 	if (action == "continue_run_event")

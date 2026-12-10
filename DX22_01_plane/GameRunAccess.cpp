@@ -266,7 +266,7 @@ bool Game::ChooseMapNode(int nodeId)
 	if (!m_RunController->Progress().ChooseNode(nodeId)) return false;
 	const auto& map = GetRunMap();
 	const auto* node = map.Node(nodeId);
-	if (node && node->type == StageRouteType::Event && !IsDebugRunMode() && map.Version() >= 6)
+	if (node && node->type == StageRouteType::Event && !IsDebugRunMode())
 	{
 		const int before = map.EventBattleChance();
 		const bool battle = m_RunController->Progress().ResolveActiveEvent();

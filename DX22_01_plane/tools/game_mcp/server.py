@@ -1098,6 +1098,11 @@ def create_server(
             }
             state["build_shot_choices"] = dict(evaluation, choices=evaluation["offer_choices"]) if evaluation else {
                 "model": "boss_shared_ccd_v1", "recommended": None, "choices": []}
+        elif "evaluate_shots" in state.get("available_actions", []):
+            evaluation = evaluate_shared_shots(state)
+            state["shot_choices"] = evaluation
+            state["shot_tactics"] = {"model": evaluation["model"], "use_tool": "fire_planned_shot"}
+            state["build_shot_choices"] = dict(evaluation, choices=evaluation["offer_choices"])
         else:
             state["shot_tactics"] = cached_tactical(state, profile)
             state["build_shot_choices"] = cached_joint(state, profile)
@@ -1118,10 +1123,10 @@ def create_server(
                 "recommended": dict(geometric["recommended"], index=geometric["recommended"]["offer_index"]),
                 "choices": [dict(c, index=c["offer_index"]) for c in geometric["choices"]],
             }
-        if state.get("boss_state"):
+        if state.get("boss_state") or state.get("shot_choices"):
             boss_plan = geometric.get("recommended")
             state["recommended_action"] = (
-                {"action": "fire_boss_shot", "candidate_id": boss_plan["candidate_id"],
+                {"action": "fire_boss_shot" if state.get("boss_state") else "fire_planned_shot", "candidate_id": boss_plan["candidate_id"],
                  "state_key": geometric["state_key"]}
                 if boss_plan and state["shot_tactics"]["use_tool"] else None
             )
@@ -1149,6 +1154,40 @@ def create_server(
             state["stage_choice"].get("recommended_wanted_rewards", []),
         )
         return GameToolResult(result=state)
+
+    def evaluate_shared_shots(state):
+        if "evaluate_shots" not in state.get("available_actions", []):
+            raise GameBridgeError("停止中の戦闘で評価してください。")
+        result = store.submit_command("evaluate_shots", {})
+        if not result.get("ok") or not isinstance(result.get("evaluation"), dict):
+            raise GameBridgeError(result.get("message", "共通ショット予測に失敗しました。"))
+        return result["evaluation"]
+
+    @mcp.tool(
+        title="通常戦闘の回復量とダメージを比較",
+        description=("停止中の戦闘を共通CCD/TOI予測で比較します。候補ごとのmetrics.effective_healing（上限適用後）、"
+                     "potential_healing（上限前）、lost_healing（HP上限で失う量）、damage、"
+                     "player_hp_after、expected_enemy_turn_damageを返します。治癒球は回復を主に、"
+                     "吸血球は回復とダメージを評価します。ゲーム状態は変更しません。"
+                     "candidate_idとstate_keyをfire_planned_shotへ渡せます。"),
+        annotations=read_only, structured_output=True,
+    )
+    def evaluate_shots() -> GameToolResult:
+        return GameToolResult(result=evaluate_shared_shots(read_control_state()))
+
+    @mcp.tool(
+        title="共通予測で評価したショットを実行",
+        description="evaluate_shotsのcandidate_idとstate_keyで球を選択して発射します。古い盤面の候補は拒否します。",
+        annotations=local_write, structured_output=True,
+    )
+    def fire_planned_shot(candidate_id: str, state_key: str) -> GameToolResult:
+        state = read_control_state()
+        if "fire_planned_shot" not in state.get("available_actions", []):
+            raise GameBridgeError("停止中の戦闘で実行してください。")
+        if not candidate_id or not state_key:
+            raise GameBridgeError("candidate_idとstate_keyを指定してください。")
+        return GameToolResult(result=store.submit_command("fire_planned_shot", {
+            "candidate_id": candidate_id, "state_key": state_key}))
 
     @mcp.tool(
         title="最終ボスのショット候補を評価",

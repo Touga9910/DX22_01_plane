@@ -209,6 +209,70 @@ namespace
         ImGui::PopStyleColor();
         ImGui::PopStyleVar();
     }
+
+    void DrawTransformationPreview(const Canvas& ui, const RunEventViewSnapshot& view,
+        const RunEventChoice& choice)
+    {
+        const auto count = std::to_string(view.selectedInstances.size()) + " / " +
+            std::to_string(choice.requiredTargets);
+        std::string summary = "選択済み " + count + "球　／　必要数 " +
+            std::to_string(choice.requiredTargets) + "球";
+        if (choice.effectId == "blood_pact")
+        {
+            const int maxHp = (std::max)(1, view.maxHp / 2);
+            summary += "　最大HP " + std::to_string(view.maxHp) + " → " + std::to_string(maxHp) +
+                "　HP " + std::to_string(view.hp) + " → " + std::to_string((std::min)(view.hp, maxHp));
+        }
+        ui.Text(summary.c_str(), 320, 278, 1024, 38, 24, Cream, false);
+        ui.Text("選んだ素材球（強化段階は引き継がれません）", 320, 324, 610, 32, 23, Gold, false);
+        ui.Text(choice.effectId == "blood_pact" ? "変換後：各素材を吸血球 +0 に" : "生成後：1球 +0",
+            962, 324, 382, 32, 23, Gold, false);
+
+        ImGui::SetCursorScreenPos(ui.At(320, 366));
+        if (ImGui::BeginChild("event_conversion_materials", ui.Size(610, 370)))
+        {
+            int column = 0;
+            for (const auto& target : choice.targets)
+            {
+                if (std::find(view.selectedInstances.begin(), view.selectedInstances.end(), target.instanceId) ==
+                    view.selectedInstances.end()) continue;
+                const auto* ball = GameView::DeckBall(target.index);
+                if (!ball || ball->instanceId != target.instanceId) continue;
+                if (column % 3 != 0) ImGui::SameLine(0, 16 * ui.scale);
+                ImGui::BeginGroup();
+                const auto cardSize = ui.Size(174, 232);
+                BallCardPresentation::DrawBallCardArtwork(*ball, ball->status.attack,
+                    ImGui::GetCursorScreenPos(), cardSize, true);
+                ImGui::Dummy(cardSize);
+                ImGui::PushFont(nullptr, 20 * ui.scale);
+                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + cardSize.x);
+                ImGui::TextWrapped("%s", PlayerBallText::GetDisplayName(*ball).c_str());
+                ImGui::Text("強化 +%d", ball->upgradeLevel);
+                ImGui::TextWrapped("%s", PlayerBallText::GetStats(*ball, ball->status).c_str());
+                ImGui::PopTextWrapPos();
+                ImGui::PopFont();
+                ImGui::EndGroup();
+                ++column;
+            }
+        }
+        ImGui::EndChild();
+
+        ImGui::SetCursorScreenPos(ui.At(962, 366));
+        if (ImGui::BeginChild("event_conversion_output", ui.Size(382, 370)))
+        {
+            const auto& ball = *choice.ballPreview;
+            const auto cardSize = ui.Size(174, 232);
+            BallCardPresentation::DrawBallCardArtwork(ball, ball.status.attack,
+                ImGui::GetCursorScreenPos(), cardSize);
+            ImGui::Dummy(cardSize);
+            ImGui::PushFont(nullptr, 21 * ui.scale);
+            ImGui::TextWrapped("%s　強化 +0", PlayerBallText::GetName(ball.definitionId));
+            ImGui::TextWrapped("%s", PlayerBallText::GetStats(ball, ball.status).c_str());
+            ImGui::TextWrapped("%s", PlayerBallText::GetDescription(ball.definitionId));
+            ImGui::PopFont();
+        }
+        ImGui::EndChild();
+    }
 }
 
 std::unique_ptr<Scene> RunEventScene::Create()
@@ -477,9 +541,12 @@ void RunEventScene::DrawUI()
     if (view.result.pending)
     {
         ui.Text(view.result.title.c_str(), 320, 222, 1024, 48, 34, Gold, false);
-        const auto changes = "HP  " + std::to_string(view.result.hpBefore) + " → " +
+        auto changes = "HP  " + std::to_string(view.result.hpBefore) + " → " +
             std::to_string(view.result.hpAfter) + "    /    Money  " +
             std::to_string(view.result.moneyBefore) + " → " + std::to_string(view.result.moneyAfter);
+        if (view.result.maxHpBefore != view.result.maxHpAfter)
+            changes += "    /    最大HP " + std::to_string(view.result.maxHpBefore) + " → " +
+                std::to_string(view.result.maxHpAfter);
         ui.Text(changes.c_str(), 336, 294, 990, 50, 30, Cream, false);
         DrawTextPanel(ui, "event_result_detail", view.result.detail, 364, 372);
         const int resultCount = view.result.repeatable ? 2 : 1;
@@ -511,7 +578,10 @@ void RunEventScene::DrawUI()
                 if (choice.requiredTargets == 0) break;
             }
         }
-        DrawTextPanel(ui, "event_confirmation_detail", detail, 282, 454);
+        if (choice.requiredTargets > 0 && choice.ballPreview)
+            DrawTransformationPreview(ui, view, choice);
+        else
+            DrawTextPanel(ui, "event_confirmation_detail", detail, 282, 454);
         if (DrawButton(ui, "event_confirm_execute", "実行する", 1004, 340,
             m_Confirmation.GetIndex() == 0, m_ConfirmationInputReady)) m_Confirmation.Confirm(0, 2);
         if (DrawButton(ui, "event_confirm_back", "戻る", 320, 220,

@@ -10,6 +10,7 @@
 #include "PlayerBallData.h"
 #include "RunMap.h"
 #include "RunEventView.h"
+#include "BallAcquisitionResultJson.h"
 
 #include <utility>
 
@@ -192,6 +193,8 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 				{ "starts_battle", event.result.startsBattle },
 				{ "title", event.result.title }, { "detail", event.result.detail },
 				{ "hp_before", event.result.hpBefore }, { "hp_after", event.result.hpAfter },
+				{ "max_hp_before", event.result.maxHpBefore }, { "max_hp_after", event.result.maxHpAfter },
+				{ "ball_acquisition", WriteBallAcquisitionResult(event.result.acquisition) },
 				{ "money_before", event.result.moneyBefore }, { "money_after", event.result.moneyAfter },
 			} },
 			{ "choices", std::move(choices) },
@@ -220,6 +223,8 @@ void AppendAvailableActions(Game& game, const GameMcpReadSnapshot& snapshot, con
 			"select_ball");
 		state["available_actions"].push_back(
 			"fire_shot");
+        state["available_actions"].push_back("evaluate_shots");
+        state["available_actions"].push_back("fire_planned_shot");
         if (!state["boss_state"].is_null())
         {
             state["available_actions"].push_back("evaluate_boss_shots");
@@ -278,7 +283,8 @@ void RestrictDebugActions(Game& game, const GameMcpReadSnapshot& snapshot, nlohm
 	{
 		auto allowed = nlohmann::json::array();
 		for (const auto& action : state["available_actions"])
-			if (action == "select_ball" || action == "fire_shot" || action == "evaluate_boss_shots" || action == "fire_boss_shot")
+			if (action == "select_ball" || action == "fire_shot" || action == "evaluate_boss_shots" || action == "fire_boss_shot" ||
+                action == "evaluate_shots" || action == "fire_planned_shot")
 				allowed.push_back(action);
 		state["available_actions"] = std::move(allowed);
 	}

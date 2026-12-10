@@ -101,6 +101,8 @@ namespace BallShotPrediction
         int stopShieldGranted = 0/**< @brief 発射時の付与量と、予測中のシールド加算・上限制限による残量差分の累計。 */;
         int playerShieldRemaining = 0/**< @brief 発射時のshotShieldから始め、予測内の獲得・吸収を反映した残シールド量。実行中の全シールド状態のコピーではない。 */;
         int eventBallHealing = 0;
+        int eventBallHealingPotential = 0;
+        int eventBallHealingLost = 0;
         int playerShieldAbsorbed = 0/**< @brief 予測中のポケットダメージをシールドで吸収した累計量。後続の敵攻撃見積りによる吸収は加算しない。 */;
 		BallStatus shotStatus{}/**< @brief 選択したショット球の調整値。通常は取得した性能値、offer指定時はそのstatusをコピーする。 */;
         BallCategory shotCategory = BallCategory::Standard/**< @brief offer、指定された現在カテゴリ、ショット定義IDの順で決めたカテゴリ。 */;

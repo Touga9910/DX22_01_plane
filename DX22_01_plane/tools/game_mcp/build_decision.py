@@ -68,6 +68,10 @@ BALL_METADATA: dict[str, dict[str, Any]] = {
 BALL_ROLES: dict[str, dict[str, tuple[str, ...]]] = {
     "player_standard": {"roles": ("Support",), "supports": ("standard",)},
     "player_guard": {"roles": ("Support",), "supports": ()},
+    "player_healing": {"roles": ("Support",), "supports": ()},
+    "player_vampire": {"roles": ("Support",), "supports": ()},
+    "player_ultimate_standard": {"roles": ("Support",), "supports": ("standard",)},
+    "player_ultimate_guard": {"roles": ("Support",), "supports": ()},
     "player_heavy": {"roles": ("Generator",), "generates": ("heavy",)},
     "player_chain_impact": {"roles": ("Finisher",), "generates": ("heavy",), "consumes": ("heavy",)},
     "player_collision_boost": {

@@ -462,7 +462,9 @@ void GamePresentation::DrawDeckList(Game& game)
 	entries.reserve(count);
 	for (int index = 0; index < count; ++index)
 	{
-		entries.push_back({ballAt(index)});
+		const auto* ball = ballAt(index);
+		const bool used = ball && ball->definitionId == "player_healing" && game.HealingBallUsed();
+		entries.push_back({ball, true, -1, used});
 	}
 	const char* tabs[] = {"すべて", "残り札", "捨て札"};
 	ImGui::BeginDisabled(game.IsPaused() || game.IsDebugEditorOpen());

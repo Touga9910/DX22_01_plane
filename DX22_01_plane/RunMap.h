@@ -43,6 +43,16 @@ struct RunMapNode
     std::vector<int> next;
 };
 
+// 抽選対象はデッキ内の並び順ではなく、球の個体IDで保持する。
+struct RunEventDrawState
+{
+    std::string eventId;
+    int actions = 0;
+    std::vector<std::uint64_t> targets;
+    std::vector<std::uint64_t> history;
+    std::vector<std::uint64_t> cycle;
+};
+
 // バージョン1のマップ生成規則は固定されている。
 // 乱数エンジンの出力に剰余演算を行うことで、STLの分布実装に依存せず、
 // 同じSeedから同じマップを再生成できる。
@@ -60,6 +70,7 @@ class RunMap
     std::vector<std::string> m_EventHistory;
     int m_EventSelectionChoice = -1;
     std::vector<std::uint64_t> m_EventSelectedInstances;
+    RunEventDrawState m_EventDraw;
     int m_EventBattleChance = 10;
     int m_ActiveEventRollChance = 0;
     bool m_ActiveEventBattle = false;
@@ -502,6 +513,7 @@ public:
         m_Seed = seed; m_StartArea = startArea; m_AreaCount = areaCount;
         m_EntryOverride = -1; m_Nodes.clear(); m_Path.clear(); m_Active = -1;
         m_EventHistory.clear();
+        m_EventDraw = {};
         ClearEventSelection();
         m_EventBattleChance = 10;
         m_ActiveEventRollChance = 0;
@@ -669,6 +681,7 @@ public:
     /// </summary>
     void CancelActive()
     {
+        m_EventDraw = {};
         ClearEventSelection();
         if (m_ActiveEventRollChance != 0) m_EventBattleChance = m_ActiveEventRollChance;
         m_Active = -1;
@@ -691,6 +704,8 @@ public:
     }
 
     int EventSelectionChoice() const { return m_EventSelectionChoice; }
+    const RunEventDrawState& EventDraw() const { return m_EventDraw; }
+    void SetEventDraw(RunEventDrawState state) { m_EventDraw = std::move(state); }
     const std::vector<std::uint64_t>& EventSelectedInstances() const { return m_EventSelectedInstances; }
 
     void ClearEventSelection()
@@ -741,6 +756,7 @@ public:
     bool CompleteActive()
     {
         if (m_Active < 0) return false;
+        m_EventDraw = {};
         ClearEventSelection();
         m_Path.push_back(m_Active);
         m_Active = -1;
@@ -822,7 +838,11 @@ public:
             {"legacy_entry_type", m_EntryOverride}, {"event_battle_chance", m_EventBattleChance},
             {"active_event_roll_chance", m_ActiveEventRollChance}, {"active_event_battle", m_ActiveEventBattle}, {"active_forest_battle", m_ActiveForestBattle},
             {"event_history", m_EventHistory}, {"event_selection_choice", m_EventSelectionChoice},
-            {"event_selected_instances", m_EventSelectedInstances} };
+            {"event_selected_instances", m_EventSelectedInstances},
+            {"event_draw", m_EventDraw.eventId.empty() ? nlohmann::json(nullptr) : nlohmann::json{
+                {"event_id", m_EventDraw.eventId}, {"actions", m_EventDraw.actions},
+                {"target_instances", m_EventDraw.targets}, {"history_instances", m_EventDraw.history},
+                {"cycle_instances", m_EventDraw.cycle}}} };
     }
     
     // JSONのSeedからマップを再生成し、完了経路と進行中ノードを検証しながら復元
@@ -882,6 +902,31 @@ public:
             result.m_EventSelectedInstances.push_back(instance);
         }
         result.m_EventSelectionChoice = choice;
+        if (data.contains("event_draw") && !data.at("event_draw").is_null())
+        {
+            const auto& saved = data.at("event_draw");
+            RunEventDrawState draw{saved.at("event_id").get<std::string>(), saved.at("actions").get<int>(),
+                saved.at("target_instances").get<std::vector<std::uint64_t>>(),
+                saved.value("history_instances", std::vector<std::uint64_t>{}),
+                saved.value("cycle_instances", std::vector<std::uint64_t>{})};
+            const bool bridge = draw.eventId == "crumbling_bridge";
+            const int slots = draw.eventId == "kind_spirit" ? 3 : 1;
+            if (active < 0 || result.Node(active)->type != StageRouteType::Event || eventBattle ||
+                (!bridge && draw.eventId != "trade_workshop" && draw.eventId != "kind_spirit") ||
+                draw.actions < 0 || draw.actions > 1000000 || draw.targets.size() != slots ||
+                draw.history.size() > 4096 || draw.cycle.size() > 4096 ||
+                (!bridge && (!draw.history.empty() || !draw.cycle.empty())) ||
+                (bridge && (draw.history.empty() || draw.cycle.empty() ||
+                    draw.history.back() != draw.targets.front() || draw.cycle.back() != draw.targets.front())))
+                throw std::runtime_error("Invalid fixed event targets");
+            for (const auto id : draw.history) if (id == 0) throw std::runtime_error("Invalid event target history");
+            for (std::size_t i = 0; i < draw.cycle.size(); ++i)
+                if (draw.cycle[i] == 0 || std::find(draw.cycle.begin(), draw.cycle.begin() + i, draw.cycle[i]) != draw.cycle.begin() + i)
+                    throw std::runtime_error("Invalid event target cycle");
+            if (draw.eventId != "kind_spirit" && draw.targets.front() == 0)
+                throw std::runtime_error("Invalid event target instance");
+            result.m_EventDraw = std::move(draw);
+        }
         const auto history = data.value("event_history", std::vector<std::string>{});
         if (history.size() > 32) throw std::runtime_error("Invalid event history");
         for (const auto& id : history)

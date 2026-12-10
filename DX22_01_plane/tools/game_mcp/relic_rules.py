@@ -15,6 +15,7 @@ class Relic(IntEnum):
     BountyList = 9
     ExpandedBallOffer = 10
     BallMerchant = 11
+    PortableGrindstone = 12
 
 
 # 取得判断とショット評価で、現行カタログの識別子を共有する。通常球向けの
@@ -32,6 +33,7 @@ RELIC_DEFINITIONS = {
     Relic.BountyList: ("Bounty List", "賞金首リスト", None, "first_enemy_defeat_each_battle_money_plus_5"),
     Relic.ExpandedBallOffer: ("Expanded Ball Rack", "拡張ボールラック", None, "shot_offers_increase_from_5_to_7"),
     Relic.BallMerchant: ("Ball Merchant", "販売人", None, "purchased_shop_ball_slot_refilled_with_distinct_definition"),
+    Relic.PortableGrindstone: ("Portable Grindstone", "携帯研磨台", None, "newly_acquired_ball_upgraded_once_for_2_hp_if_hp_above_2"),
 }
 
 RELIC_NAME_ALIASES = {

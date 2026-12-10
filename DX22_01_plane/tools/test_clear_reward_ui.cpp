@@ -485,7 +485,7 @@ int main()
     checkFieldBounds=false; model.clearRewardChosen=false;
     const auto statusPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/"assets/data/player_status.json";
     const auto definitions=PlayerBallDataLoader::Load(statusPath.string(),{},{}).ballDefinitions;
-    assert(definitions.size()==18);
+    assert(definitions.size()==22);
     int ordinaryCardCases=0;
     for(const auto screen:{ImVec2(1280,720),ImVec2(1600,900),ImVec2(1920,1080),ImVec2(3840,2160)})
     for(const bool oblique:{false,true})
@@ -507,7 +507,7 @@ int main()
         }
         std::cout<<"Shared reward card: "<<screen.x<<'x'<<screen.y<<" oblique="<<oblique<<'\n';
     }
-    assert(ordinaryCardCases==432);
+    assert(ordinaryCardCases==528);
     std::cout<<"Shared reward card real-data cases="<<ordinaryCardCases<<"; matching data/attack, aspect, font budget and separate price\n";
     model.newBallOffers={&balls[0],&balls[1],&balls[2]};
     model.midBossRelicSelectionActive=true;
@@ -574,6 +574,21 @@ int main()
         std::cout<<"Midboss relic symbols: all12 inside unchanged artwork areas at "
             <<screen.x<<"x"<<screen.y<<", oblique="<<oblique<<", body font="<<22.25f*s<<"\n";
     }
+    // 携帯研磨台の取得結果を、購入済み・ボーナス受領済みでも画面内に残す。
+    io.DisplaySize={1280,720};
+    model.midBossRelicSelectionActive=false;
+    model.clearRewardChosen=true;
+    model.rewardBallAcquired=true;
+    model.acquisition={true,true,2,123,"player_standard",PlayerBallText::GetName("player_standard"),0,1};
+    model.fieldBounds=FieldBounds(io.DisplaySize,true,RewardFieldLayout::CanvasHeight);
+    Frame(); Frame();
+    CheckPanelInCloth(io.DisplaySize,true);
+    assert(BallAcquisitionMessage(model.acquisition).find("HP -2")!=std::string::npos);
+    const float resultScale=(std::min)(model.fieldBounds.width/RewardFieldLayout::CanvasWidth,
+        model.fieldBounds.height/RewardFieldLayout::CanvasHeight);
+    const auto acknowledged=Click(model.fieldBounds.left+720*resultScale,
+        model.fieldBounds.top+734*resultScale);
+    assert(acknowledged.skip && !acknowledged.confirm);
     ImGui::DestroyContext();
     std::cout << "Reward order, card gallery, upgrade confirmation, purchase, bonus and skip passed\n";
 }
