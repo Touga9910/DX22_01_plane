@@ -384,7 +384,8 @@ public:
 		std::optional<RunCombatMode> forcedRunCombatMode = std::nullopt,
 		std::optional<PhaseRunProgressionMode> forcedPhaseProgressionMode =
 			std::nullopt,
-		const std::string& mcpShotPolicy = std::string());
+		const std::string& mcpShotPolicy = std::string(),
+		std::optional<int> forcedAscension = std::nullopt);
 	bool HasValidRunSave() const;
 	std::string GetRunSaveSummary() const;
 	// 直近のセーブ・ロード結果メッセージを返す。

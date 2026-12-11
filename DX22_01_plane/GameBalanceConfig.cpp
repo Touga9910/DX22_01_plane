@@ -10,6 +10,7 @@
 #include "PlayerDeck.h"
 #include "PlayerRunStatus.h"
 #include "RunController.h"
+#include "RunAscensionRules.h"
 #include "RunProgressConstants.h"
 #include "StageSelector.h"
 
@@ -296,8 +297,16 @@ void Game::StartNewRun(
 	const std::string& forcedValidationVariant,
 	std::optional<RunCombatMode> forcedRunCombatMode,
 	std::optional<PhaseRunProgressionMode> forcedPhaseProgressionMode,
-	const std::string& mcpShotPolicy)
+	const std::string& mcpShotPolicy,
+	std::optional<int> forcedAscension)
 {
+	if (forcedAscension.has_value())
+	{
+		const auto error = RunAscensionRules::Validate(forcedAscension.value(),
+			m_PersistenceRuntime->Profile().highestUnlockedAscension);
+		if (error != RunAscensionRules::Error::None)
+			throw std::invalid_argument(RunAscensionRules::ErrorMessage(error));
+	}
 	m_DebugRunEventId.clear();
 	m_RunEventActions = 0;
 	m_RunEventId.clear();
@@ -322,12 +331,9 @@ void Game::StartNewRun(
 		runCombatMode == RunCombatMode::Legacy &&
 		!m_BalanceRuntime->autoPlayer.IsEnabled() &&
 		!m_BalanceRuntime->validation.IsEnabled();
-	m_PersistenceRuntime->ActiveAscension() = (effectiveControllerType == "human" &&
-		!IsDebugMode() &&
-		runCombatMode == RunCombatMode::Legacy &&
-		!m_BalanceRuntime->autoPlayer.IsEnabled() &&
-		!m_BalanceRuntime->validation.IsEnabled())
-		? m_PersistenceRuntime->Profile().selectedAscension : 0;
+	m_PersistenceRuntime->ActiveAscension() = RunAscensionRules::Resolve(
+		m_PersistenceRuntime->PersistentProgressEligible(),
+		m_PersistenceRuntime->Profile().selectedAscension, forcedAscension);
 	auto& status = m_RunController->Status();
 	status.currentHp = ProgressionProfile::StartingHp(
 		status.maxHp, m_PersistenceRuntime->ActiveAscension());

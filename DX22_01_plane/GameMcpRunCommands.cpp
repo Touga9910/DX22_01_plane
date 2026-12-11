@@ -8,6 +8,7 @@
 #include "RunEventMcpJson.h"
 #include "BallAcquisitionResultJson.h"
 #include "StageSelectScene.h"
+#include "RunAscensionRules.h"
 
 #include <cstdint>
 #include <limits>
@@ -33,7 +34,12 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 				false,
 				"A new run can only start from the title or result scene.");
 		}
-		GameMcpCommands::DisableAutoPlayForExternalControl(game);
+		const auto ascension = RunAscensionRules::ParseMcpRequest(arguments,
+			game.GetProgressionProfile().highestUnlockedAscension);
+		if (ascension.error != RunAscensionRules::Error::None)
+		{
+			return CommandResult(false, RunAscensionRules::ErrorMessage(ascension.error));
+		}
 		std::optional<std::uint32_t> forcedRandomSeed;
 		if (arguments.contains("run_seed"))
 		{
@@ -136,6 +142,7 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 				false,
 				"mcp_shot_policy must be standard or tactical.");
 		}
+		GameMcpCommands::DisableAutoPlayForExternalControl(game);
 		game.StartNewRun(
 			"mcp",
 			arguments.value(
@@ -151,7 +158,8 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 			forcedValidationVariant,
 			runCombatMode,
 			phaseProgressionMode,
-			mcpShotPolicy);
+			mcpShotPolicy,
+			ascension.value);
 		const RunCombatMode appliedRunMode = game.GetRunCombatMode();
 		if (appliedRunMode != runCombatMode)
 		{
@@ -168,6 +176,9 @@ std::optional<nlohmann::json> GameMcpCommandHandlers::TryRun(
 			McpRunCombatModeId(appliedRunMode);
 		result["phase_progression_mode"] = phaseProgressionId;
 		result["mcp_shot_policy"] = mcpShotPolicy;
+		result["requested_ascension"] = ascension.value.has_value()
+			? nlohmann::json(ascension.value.value()) : nlohmann::json(nullptr);
+		result["applied_ascension"] = game.GetActiveAscension();
 		result["run_seed"] = forcedRandomSeed.has_value()
 			? nlohmann::json(forcedRandomSeed.value())
 			: nlohmann::json(nullptr);

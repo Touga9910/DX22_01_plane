@@ -570,6 +570,9 @@
     <ClInclude Include="RunController.h">
       <Filter>ヘッダー ファイル\00_Application</Filter>
     </ClInclude>
+    <ClInclude Include="RunAscensionRules.h">
+      <Filter>ヘッダー ファイル\00_Application</Filter>
+    </ClInclude>
     <ClInclude Include="BalanceValidationController.h">
       <Filter>ヘッダー ファイル\02_Gameplay</Filter>
     </ClInclude>

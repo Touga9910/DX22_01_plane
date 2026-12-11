@@ -6,11 +6,11 @@ import math
 import os
 import random
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from bridge_store import GameBridgeError, GameBridgeStore
 from ball_aim_guidance import attach_ball_aim_guidance
@@ -1477,6 +1477,8 @@ def create_server(
             "mcp_shot_policyはstandardで旧来選択、tacticalで物理予測と"
             "特殊効果の合計スコアをそのまま比較します。"
             "validation_variantは独立したバランス検証条件です。"
+            "ascensionは0から10までの解放済み難易度を明示指定でき、省略時は従来どおりA0です。"
+            "MCPランは難易度を指定しても恒久報酬の対象外です。"
             "現在の進行を置き換えるため、ユーザーが明示した場合だけ使用します。"
         ),
         annotations=destructive_write,
@@ -1488,12 +1490,15 @@ def create_server(
         combat_mode: Literal["legacy", "phase"] = "legacy",
         phase_progression_mode: Literal["encounter", "route"] = "encounter",
         mcp_shot_policy: Literal["standard", "tactical"] = "standard",
+        ascension: Annotated[StrictInt, Field(ge=0, le=10)] | None = None,
     ) -> GameToolResult:
         nonlocal deterministic_shot_random, current_shot_policy
         if run_seed is not None and not 0 <= run_seed <= 0xFFFFFFFF:
             raise GameBridgeError(
                 "run_seedは0以上4294967295以下で指定してください。"
             )
+        if ascension is not None and (type(ascension) is not int or not 0 <= ascension <= 10):
+            raise GameBridgeError("ascensionは0以上10以下の整数で指定してください。")
         build_profile = build_profile_controller.snapshot()
         arguments: dict[str, Any] = {
             "controller_profile": profile_controller.level,
@@ -1509,6 +1514,8 @@ def create_server(
             arguments["run_seed"] = run_seed
         if validation_variant:
             arguments["validation_variant"] = validation_variant
+        if ascension is not None:
+            arguments["ascension"] = ascension
         result = store.submit_command("start_new_run", arguments)
         if result.get("ok", False):
             current_shot_policy = mcp_shot_policy

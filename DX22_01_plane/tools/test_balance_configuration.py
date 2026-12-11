@@ -288,8 +288,18 @@ class BalanceConfigurationTests(unittest.TestCase):
     def test_mcp_balance_runs_do_not_inherit_selected_ascension(self) -> None:
         source = (ROOT / "GameBalanceConfig.cpp").read_text(encoding="utf-8")
         self.assertIn(
-            'm_PersistenceRuntime->ActiveAscension() = (effectiveControllerType == "human" &&',
+            'm_PersistenceRuntime->PersistentProgressEligible() =\n'
+            '\t\teffectiveControllerType == "human" &&',
             source,
+        )
+        self.assertIn(
+            'm_PersistenceRuntime->ActiveAscension() = RunAscensionRules::Resolve(',
+            source,
+        )
+        rules = (ROOT / "RunAscensionRules.h").read_text(encoding="utf-8")
+        # Explicit requests may opt in; omitted MCP requests still resolve to A0.
+        self.assertIn(
+            'requested.value_or(useSelectedAscension ? selectedAscension : 0)', rules
         )
 
     def test_late_progression_and_validation_run_cap(self) -> None:
