@@ -372,6 +372,7 @@
     <ClCompile Include="Texture2DFactory.cpp" />
     <ClCompile Include="TitleTable.cpp" />
     <ClCompile Include="TitleScene.cpp" />
+    <ClCompile Include="TitleTrial.cpp" />
     <ClCompile Include="utility.cpp" />
   </ItemGroup>
   <ItemGroup>
@@ -525,6 +526,7 @@
     <ClInclude Include="TitleSequence.h" />
     <ClInclude Include="RenderViewOverride.h" />
     <ClInclude Include="TitleScene.h" />
+    <ClInclude Include="TitleTrial.h" />
     <ClInclude Include="UiText.h" />
     <ClInclude Include="TransformComponent.h" />
     <ClInclude Include="utility.h" />

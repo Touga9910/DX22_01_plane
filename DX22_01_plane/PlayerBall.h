@@ -440,6 +440,4 @@ private:
 
 	DirectX::XMFLOAT2 m_PowerDragStartMousePos{};
 
-	const float m_PixelsForMaxShotPower = 300.0f;
-	const float m_PowerPreviewStep = 0.1f;
 };

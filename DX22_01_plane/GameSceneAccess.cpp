@@ -228,6 +228,12 @@ TitleViewSnapshot GameView::CaptureTitle()
     return view;
 }
 
+bool GameView::IsTitleInputBlocked()
+{
+    const auto& game = *Game::GetInstance();
+    return game.IsPaused() || game.IsDebugEditorOpen();
+}
+
 /// <summary>
 /// 結果画面で表示する現在のアセンション段階を取得する。
 /// </summary>
