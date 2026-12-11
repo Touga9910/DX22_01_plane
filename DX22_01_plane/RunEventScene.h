@@ -30,6 +30,9 @@ private:
     MenuSelection m_Confirmation;
     DeckGalleryPresentation::State m_DeckGallery;
     std::optional<RemovalTarget> m_ConfirmedRemoval;
+    std::optional<RemovalTarget> m_ToggledMaterial;
+    bool m_MaterialConfirmRequested = false;
+    bool m_MaterialCancelRequested = false;
     int m_RemovalChoice = -1;
     int m_ActiveChoice = -1;
     int m_ConfirmChoice = -1;
@@ -44,4 +47,6 @@ private:
 
     void SelectChoice(int choiceIndex, int targetIndex, bool requiresConfirmation);
     void DrawRemovalGallery(const RunEventViewSnapshot& view, const RunEventChoice& choice);
+    void OpenMaterialGallery();
+    void DrawMaterialGallery(const RunEventViewSnapshot& view, const RunEventChoice& choice);
 };

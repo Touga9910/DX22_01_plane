@@ -45,6 +45,12 @@ namespace
         return choice != nullptr && choice->effectId == "remove" ? choice : nullptr;
     }
 
+    const RunEventChoice* MaterialChoice(const RunEventViewSnapshot& view, int index)
+    {
+        const auto* choice = ActiveChoice(view, index);
+        return choice != nullptr && choice->requiredTargets > 0 ? choice : nullptr;
+    }
+
     bool ConfirmHeld()
     {
         return Input::GetKeyPress(VK_RETURN) || Input::GetKeyPress(VK_SPACE) ||
@@ -324,6 +330,51 @@ void RunEventScene::DrawRemovalGallery(const RunEventViewSnapshot& view, const R
     }
 }
 
+void RunEventScene::OpenMaterialGallery()
+{
+    m_DeckGallery = {};
+    m_DeckGallery.open = true;
+}
+
+void RunEventScene::DrawMaterialGallery(const RunEventViewSnapshot& view, const RunEventChoice& choice)
+{
+    std::vector<DeckGalleryPresentation::Entry> entries;
+    entries.reserve(view.deck.size());
+    for (const auto& item : view.deck)
+    {
+        const auto* ball = GameView::DeckBall(item.index);
+        if (!ball || ball->instanceId != item.instanceId) continue;
+        const bool eligible = std::any_of(choice.targets.begin(), choice.targets.end(),
+            [&item](const auto& target) { return target.instanceId == item.instanceId; });
+        const bool selected = view.selectionChoice == m_ActiveChoice &&
+            std::find(view.selectedInstances.begin(), view.selectedInstances.end(), item.instanceId) !=
+                view.selectedInstances.end();
+        entries.push_back({ball, eligible, -1, false, selected, !eligible});
+    }
+    if (choice.effectId == "forge")
+        std::stable_sort(entries.begin(), entries.end(),
+            [](const auto& left, const auto& right) { return left.available > right.available; });
+
+    std::string detail = choice.effectId == "blood_pact"
+        ? "選んだ5球を吸血球 +0 に変換。最大HP " + std::to_string(view.maxHp) + " → " +
+            std::to_string((std::max)(1, view.maxHp / 2))
+        : "同じ種類の素材を2球選びます。対象外の球は選択できません。";
+    if (m_SelectionRejected) detail = "その球は現在選択できません。 " + detail;
+    const DeckGalleryPresentation::SelectionOptions options{
+        choice.effectId == "blood_pact" ? "血の契約の素材を選ぶ" : "極致の鍛造炉の素材を選ぶ",
+        detail.c_str(), choice.requiredTargets};
+    const auto intent = DeckGalleryPresentation::DrawSelection("event_materials", entries, m_DeckGallery, options);
+    if (intent.toggledIndex >= 0 && intent.toggledIndex < static_cast<int>(entries.size()))
+    {
+        const auto* ball = entries[intent.toggledIndex].ball;
+        const auto target = std::find_if(choice.targets.begin(), choice.targets.end(),
+            [ball](const auto& item) { return item.instanceId == ball->instanceId; });
+        if (target != choice.targets.end()) m_ToggledMaterial = RemovalTarget{target->index, target->instanceId};
+    }
+    if (intent.confirmSelection) m_MaterialConfirmRequested = true;
+    else if (intent.closed) m_MaterialCancelRequested = true;
+}
+
 void RunEventScene::Update()
 {
     const auto view = GameView::CaptureRunEvent();
@@ -342,6 +393,8 @@ void RunEventScene::Update()
             m_ConfirmChoice = -1;
             m_DeckGallery = {};
             m_ConfirmedRemoval.reset();
+            m_ToggledMaterial.reset();
+            m_MaterialConfirmRequested = m_MaterialCancelRequested = false;
             m_RemovalChoice = -1;
             m_HoveredOffer = -1;
             m_OfferPreviewByKeyboard = false;
@@ -380,12 +433,45 @@ void RunEventScene::Update()
             std::any_of(choice->targets.begin(), choice->targets.end(),
                 [&removal](const auto& target) { return target.index == removal->index; }))
         {
-            // 図鑑側ですでに最終確認を表示している。
+            // 一覧で選ばれた個体を追加確認せず、一度だけ削除する。
             SelectChoice(choiceIndex, removal->index, false);
         }
         else
         {
             m_SelectionRejected = true;
+        }
+        return;
+    }
+    if (const auto material = std::exchange(m_ToggledMaterial, std::nullopt))
+    {
+        const auto* choice = MaterialChoice(view, m_ActiveChoice);
+        const auto* ball = GameView::DeckBall(material->index);
+        const bool valid = choice && ball && ball->instanceId == material->instanceId &&
+            std::any_of(choice->targets.begin(), choice->targets.end(),
+                [&material](const auto& target) {
+                    return target.index == material->index && target.instanceId == material->instanceId;
+                });
+        m_SelectionRejected = !valid || !GameSceneCommands::ChooseRunEvent(m_ActiveChoice, material->index);
+        return;
+    }
+    if (std::exchange(m_MaterialCancelRequested, false))
+    {
+        if (view.selectionChoice == m_ActiveChoice)
+            m_SelectionRejected = !GameSceneCommands::ChooseRunEvent(m_ActiveChoice, -2);
+        m_ActiveChoice = -1;
+        m_DeckGallery = {};
+        return;
+    }
+    if (std::exchange(m_MaterialConfirmRequested, false))
+    {
+        const auto* choice = MaterialChoice(view, m_ActiveChoice);
+        if (choice && view.selectionChoice == m_ActiveChoice &&
+            view.selectedInstances.size() == static_cast<std::size_t>(choice->requiredTargets))
+            SelectChoice(m_ActiveChoice, -1, true);
+        else
+        {
+            m_SelectionRejected = true;
+            OpenMaterialGallery();
         }
         return;
     }
@@ -415,6 +501,7 @@ void RunEventScene::Update()
         if (BackTriggered())
         {
             m_ConfirmChoice = -1;
+            if (MaterialChoice(view, m_ActiveChoice)) OpenMaterialGallery();
             return;
         }
         if (!m_Confirmation.UpdateVertical(2)) return;
@@ -425,6 +512,13 @@ void RunEventScene::Update()
             m_ActiveChoice = -1;
             m_SelectionRejected = !GameSceneCommands::ChooseRunEvent(choiceIndex, m_ConfirmTarget);
         }
+        else if (MaterialChoice(view, m_ActiveChoice)) OpenMaterialGallery();
+        return;
+    }
+
+    if (MaterialChoice(view, m_ActiveChoice))
+    {
+        OpenMaterialGallery();
         return;
     }
 
@@ -491,15 +585,22 @@ void RunEventScene::Update()
     {
         if (choice.effectId == "remove")
         {
+            if (choice.targets.size() == 1)
+            {
+                SelectChoice(index, choice.targets.front().index, false);
+                return;
+            }
             m_RemovalChoice = index;
             m_DeckGallery = {};
             m_DeckGallery.open = true;
+            m_DeckGallery.immediateSelection = true;
         }
         else
         {
             m_ActiveChoice = index;
             m_Targets = {};
             m_ScrollToFocus = true;
+            if (choice.requiredTargets > 0) OpenMaterialGallery();
         }
         return;
     }
@@ -514,6 +615,11 @@ void RunEventScene::DrawUI()
         if (const auto* choice = RemovalChoice(view, m_RemovalChoice))
         {
             DrawRemovalGallery(view, *choice);
+            return;
+        }
+        if (const auto* choice = MaterialChoice(view, m_ActiveChoice))
+        {
+            DrawMaterialGallery(view, *choice);
             return;
         }
         if (m_RemovalChoice < 0)

@@ -222,6 +222,10 @@ namespace BallCardPresentation
             assert(position.x>=200&&position.y>=150&&position.x+size.x<=1100.01f&&position.y+size.y<=825.01f);
         ImGui::GetWindowDrawList()->AddRectFilled(position,ImVec2(position.x+size.x,position.y+size.y),IM_COL32(30,40,50,255));
     }
+    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool selected,bool)
+    {
+        DrawBallCardArtwork(ball,attack,position,size,selected);
+    }
     /// <summary>
     /// 球の詳細画面のテスト表示を描画し、説明項目を操作できる位置を記録する。
     /// </summary>

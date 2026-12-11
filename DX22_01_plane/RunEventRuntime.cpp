@@ -82,7 +82,7 @@ Option MakeOption(const PlayerRunStatus& status, Effect effect,
 	}
 	if (moneyCost > 0) detail = "Money -" + std::to_string(moneyCost) + " / " + detail;
 	Option option{ { std::move(label), std::move(detail), true, {} }, effect, hpCost, moneyCost, amount };
-	option.choice.requiresConfirmation = effect == Effect::Remove || effect == Effect::Trade || effect == Effect::Sell;
+	option.choice.requiresConfirmation = effect == Effect::Trade || effect == Effect::Sell;
 	option.choice.effectId = EffectId(effect);
 	option.choice.hpCost = hpCost;
 	option.choice.moneyCost = moneyCost;

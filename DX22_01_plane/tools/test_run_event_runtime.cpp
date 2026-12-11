@@ -277,6 +277,100 @@ nlohmann::json PreviewJson(const RunEventViewSnapshot& view, const RunController
 		[](const PlayerBallData& ball, int index) { return PreviewBallJson(ball, index); });
 }
 
+void CheckImmediateRemovalContract()
+{
+	struct Case { const char* eventId; int choiceIndex; int hpCost; int moneyCost; };
+	for (const auto& test : {Case{"crumbling_bridge", 0, 0, 0}, {"kind_spirit", 0, 0, 0},
+		{"ball_recycler", 0, 0, 10}, {"ball_recycler", 1, 7, 0}})
+	{
+		RunController run;
+		Configure(run, 6);
+		RunProgressState progress;
+		progress.map.Generate(771, 3, 12, 6);
+		run.Progress().Restore(std::move(progress));
+		const auto node = *run.Progress().GetMap().Node(0);
+		RunEvents::PrepareTargets(run, node, 0, test.eventId);
+		const auto fixedIds = run.Progress().GetMap().EventDraw().targets;
+		// The saved individual remains the target even when its deck position changes.
+		auto reordered = run.Deck().CaptureSnapshot();
+		std::reverse(reordered.drawPile.begin(), reordered.drawPile.end());
+		assert(run.Deck().RestoreSnapshot(std::move(reordered)));
+		const auto& map = run.Progress().GetMap();
+		const auto before = FreezeEventState(run);
+		const auto offer = RunEvents::Build(map, node, run.Status(), run.Deck(), 0, test.eventId);
+		const auto& option = offer.options[test.choiceIndex];
+		assert(option.effect == RunEvents::Effect::Remove && option.choice.enabled &&
+			!option.choice.requiresConfirmation && option.choice.requiredTargets == 0);
+		const auto target = option.choice.targets.back();
+		if (!fixedIds.empty()) assert(target.instanceId == fixedIds.front());
+		const auto preview = RunEvents::Preview(map, node, run, 0, test.eventId, test.choiceIndex);
+		assert(preview.available && preview.deckCountAfter == 5 &&
+			preview.hpAfter == 40 - test.hpCost && preview.moneyAfter == 100 - test.moneyCost);
+		assert(FreezeEventState(run) == before);
+
+		int actions = 0;
+		RunEventResult result;
+		RunEvents::Application application;
+		assert(!RunEvents::Apply(map, node, test.eventId, run, actions, result, test.choiceIndex, -1, application));
+		assert(FreezeEventState(run) == before);
+		assert(RunEvents::Apply(map, node, test.eventId, run, actions, result,
+			test.choiceIndex, target.index, application));
+		assert(result.pending && !result.repeatable && application.targetInstanceId == target.instanceId);
+		assert(run.Status().currentHp == 40 - test.hpCost && run.Status().maxHp == 40 &&
+			run.Status().money == 100 - test.moneyCost && run.Deck().GetRewardTargetCount() == 5);
+		assert(result.hpBefore == 40 && result.hpAfter == 40 - test.hpCost &&
+			result.moneyBefore == 100 && result.moneyAfter == 100 - test.moneyCost);
+		const auto remaining = RunEvents::CaptureDeck(run.Deck());
+		assert(std::none_of(remaining.begin(), remaining.end(), [&](const auto& ball) {
+			return ball.instanceId == target.instanceId;
+		}));
+		assert(run.Deck().CaptureSnapshot().nextInstanceId == before["next_instance"].get<std::uint64_t>() &&
+			map.Save() == before["map"]);
+		const auto applied = FreezeEventState(run);
+		assert(!RunEvents::Apply(map, node, test.eventId, run, actions, result,
+			test.choiceIndex, target.index, application));
+		assert(FreezeEventState(run) == applied);
+		// Even a stale second press after clearing the result cannot reduce the deck below five.
+		result = {};
+		assert(FindEffect(RunEvents::Build(map, node, run.Status(), run.Deck(), actions, test.eventId), "remove") < 0);
+		assert(!RunEvents::Apply(map, node, test.eventId, run, actions, result,
+			test.choiceIndex, target.index, application));
+		assert(FreezeEventState(run) == applied);
+	}
+
+	RunController run;
+	Configure(run, 6);
+	run.Deck().SetEventDefinitions({Ball("player_vampire"), Ball("player_ultimate_standard"), Ball("player_ultimate_guard")});
+	RunProgressState progress;
+	progress.map.Generate(771, 3, 12, 6);
+	run.Progress().Restore(std::move(progress));
+	auto node = *run.Progress().GetMap().Node(0);
+	node.floor = 3;
+	const auto workshop = RunEvents::Build(run.Progress().GetMap(), node, run.Status(), run.Deck(), 0, "trade_workshop");
+	for (const char* effect : {"trade", "sell"})
+	{
+		const int index = FindEffect(workshop, effect);
+		assert(index >= 0 && workshop.options[index].choice.requiresConfirmation);
+	}
+	// Material selection remains a pure staged operation until the separate final confirmation.
+	for (const char* eventId : {"blood_pact", "ultimate_forge"})
+	{
+		const auto before = FreezeEventState(run);
+		const auto offer = RunEvents::Build(run.Progress().GetMap(), node, run.Status(), run.Deck(), 0, eventId);
+		const auto& choice = offer.options.front().choice;
+		assert(choice.requiredTargets == (std::string_view(eventId) == "blood_pact" ? 5 : 2));
+		for (int index = 0; index < choice.requiredTargets; ++index)
+		{
+			assert(run.Progress().ToggleEventTarget(0, choice.targets[index].instanceId, choice.requiredTargets));
+			auto staged = FreezeEventState(run);
+			staged["map"] = before["map"];
+			assert(staged == before);
+		}
+		run.Progress().ClearEventSelection();
+		assert(FreezeEventState(run) == before);
+	}
+}
+
 void CheckMcpEventPreviews()
 {
 	RunMap map;
@@ -682,6 +776,7 @@ void CheckShopStock()
 int main()
 {
 	CheckExpandedEvents();
+	CheckImmediateRemovalContract();
 	CheckMcpEventPreviews();
 	CheckUnavailableBridge();
 	CheckFixedEventTargets();

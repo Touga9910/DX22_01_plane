@@ -16,6 +16,8 @@ namespace
     using DeckGalleryPresentation::Entry;
     using DeckGalleryPresentation::Mode;
     using DeckGalleryPresentation::State;
+    using DeckGalleryPresentation::Intent;
+    using DeckGalleryPresentation::Filters;
     using IllustratedUi::Cream;
     using IllustratedUi::Gold;
 
@@ -146,7 +148,8 @@ namespace
 
     int DrawGrid(ImVec2 position, ImVec2 size, float scale, Mode mode,
         const std::vector<Entry>& entries, const std::vector<int>& visible, State& state,
-        int money, bool inspector, bool covered, bool keyboard, bool enabled, bool resetScroll)
+        int money, bool inspector, bool covered, bool keyboard, bool enabled, bool resetScroll,
+        bool selectionHasRoom)
     {
         ImGui::SetCursorScreenPos(position);
         if (resetScroll) ImGui::SetNextWindowScroll(ImVec2(0, 0));
@@ -173,8 +176,9 @@ namespace
             const float cellWidth = (width + gap) / columns;
             const float cardWidth = (std::min)(cellWidth - gap, 192 * scale);
             const float cardHeight = cardWidth * 4 / 3;
-            const bool showPrices = mode != Mode::Inspect && money >= 0;
-            const float rowHeight = cardHeight + (showPrices ? 28 * scale : 0) + gap;
+            const bool materials = mode == Mode::SelectMaterials;
+            const bool showPrices = mode != Mode::Inspect && !materials && money >= 0;
+            const float rowHeight = cardHeight + (materials ? 26 * scale : showPrices ? 28 * scale : 0) + gap;
             const ImVec2 origin = ImGui::GetCursorScreenPos();
 
             const auto focused = std::find(visible.cbegin(), visible.cend(), state.focusedIndex);
@@ -183,7 +187,12 @@ namespace
             if (movement != 0)
                 slot = std::clamp(slot + movement, 0, static_cast<int>(visible.size()) - 1);
             state.focusedIndex = visible[slot];
-            if (keyboard && !covered && ActivatePressed()) clicked = state.focusedIndex;
+            if (keyboard && !covered && ActivatePressed())
+            {
+                const auto& focusedEntry = entries[state.focusedIndex];
+                if (!materials || (focusedEntry.available && (selectionHasRoom || focusedEntry.selected)))
+                    clicked = state.focusedIndex;
+            }
 
             for (int i = 0; i < static_cast<int>(visible.size()); ++i)
             {
@@ -195,9 +204,13 @@ namespace
                 const ImVec2 cardSize(cardWidth, cardHeight);
                 ImGui::SetCursorScreenPos(cardPosition);
                 ImGui::PushID(index);
+                const bool selectable = !materials || (entry.available && (selectionHasRoom || entry.selected));
+                ImGui::BeginDisabled(!selectable);
                 if (ImGui::InvisibleButton("##ball", cardSize)) clicked = index;
-                const bool hovered = ImGui::IsItemHovered();
-                if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                const bool hovered = ImGui::IsItemHovered(materials
+                    ? ImGuiHoveredFlags_AllowWhenDisabled : ImGuiHoveredFlags_None);
+                if (hovered && selectable) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+                ImGui::EndDisabled();
                 if (state.showCardHoverPreview && !covered && hovered && ImGui::IsItemVisible())
                 {
                     hoverPreview = entry.ball;
@@ -206,8 +219,18 @@ namespace
                 }
                 if (ImGui::IsItemVisible())
                 {
-                    BallCardPresentation::DrawBallCardArtwork(*entry.ball, entry.ball->status.attack,
-                        cardPosition, cardSize, hovered || index == state.focusedIndex || index == state.selectedIndex);
+                    const bool selected = entry.selected ||
+                        (selectable && (hovered || index == state.focusedIndex || index == state.selectedIndex));
+                    if (entry.grayscale)
+                        BallCardPresentation::DrawBallCardArtwork(*entry.ball, entry.ball->status.attack,
+                            cardPosition, cardSize, selected, true);
+                    else
+                        BallCardPresentation::DrawBallCardArtwork(*entry.ball, entry.ball->status.attack,
+                            cardPosition, cardSize, selected);
+                    if (materials && entry.selected)
+                        ImGui::GetWindowDrawList()->AddRect(Offset(cardPosition, -2 * scale, -2 * scale),
+                            Offset(cardPosition, cardWidth + 2 * scale, cardHeight + 2 * scale),
+                            Gold, 8 * scale, 0, 4 * scale);
                     if (entry.usedThisBattle)
                     {
                         auto* draw = ImGui::GetWindowDrawList();
@@ -218,12 +241,21 @@ namespace
                         CenteredText(draw, Offset(label, cardWidth * 0.5f, 15 * scale), 17 * scale,
                             "使用済み（この戦闘）", Gold);
                     }
-                    if (mode != Mode::Inspect && !CanConfirm(entry, mode, money))
+                    if ((materials && !selectable) || (mode != Mode::Inspect && !CanConfirm(entry, mode, money)))
                         ImGui::GetWindowDrawList()->AddRectFilled(cardPosition,
-                            Offset(cardPosition, cardWidth, cardHeight), IM_COL32(8, 17, 18, 102), 7 * scale);
+                            Offset(cardPosition, cardWidth, cardHeight),
+                            entry.grayscale ? IM_COL32(12, 12, 12, 102) : IM_COL32(8, 17, 18, 102), 7 * scale);
                     if (showPrices && entry.cost >= 0)
                         LabelCost(ImGui::GetWindowDrawList(),
                             Offset(cardPosition, cardWidth * 0.5f, cardHeight + 14 * scale), entry.cost, scale);
+                    if (materials)
+                    {
+                        const char* label = entry.selected ? "選択済み" : !entry.available ? "対象外" :
+                            !selectable ? "選択数の上限" : "素材候補";
+                        CenteredText(ImGui::GetWindowDrawList(),
+                            Offset(cardPosition, cardWidth * 0.5f, cardHeight + 13 * scale), 18 * scale,
+                            label, entry.selected ? Gold : entry.available ? Muted : IM_COL32(160, 160, 160, 255));
+                    }
                 }
                 if (movement != 0 && i == slot && (cardPosition.y < position.y ||
                     cardPosition.y + rowHeight - gap > position.y + size.y))
@@ -445,11 +477,20 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
     return Draw(id, mode, entries, state, money, filters, nullptr);
 }
 
-DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mode mode,
-    const std::vector<Entry>& entries, State& state, int money, Filters filters, const char* costText)
+static DeckGalleryPresentation::Intent DrawGallery(const char* id, DeckGalleryPresentation::Mode mode,
+    const std::vector<DeckGalleryPresentation::Entry>& entries, DeckGalleryPresentation::State& state,
+    int money, DeckGalleryPresentation::Filters filters, const char* costText,
+    const DeckGalleryPresentation::SelectionOptions* selection)
 {
     Intent intent;
     if (!state.open) return intent;
+    const bool materials = mode == Mode::SelectMaterials;
+    const bool immediateRemove = mode == Mode::Remove && state.immediateSelection;
+    const bool inlineCost = immediateRemove && costText && *costText;
+    const int selectedCount = static_cast<int>(std::count_if(entries.begin(), entries.end(),
+        [](const auto& entry) { return entry.ball && entry.selected; }));
+    const bool selectionComplete = selection && selection->requiredCount > 0 &&
+        selectedCount == selection->requiredCount;
 
     const auto* viewport = ImGui::GetMainViewport();
     if (viewport->WorkSize.x < 64 || viewport->WorkSize.y < 64) return intent;
@@ -494,11 +535,18 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
         const float height = viewport->WorkSize.y;
         const float padding = 35 * scale;
         const ImVec2 origin = viewport->WorkPos;
-        const char* title = mode == Mode::Inspect ? "デッキ詳細" :
+        const char* title = selection ? selection->title : mode == Mode::Inspect ? "デッキ詳細" :
             mode == Mode::Remove ? "削除する球を選ぶ" : "強化する球を選ぶ";
         Text(draw, Offset(origin, padding, 30 * scale), 34 * scale, title);
-        const auto count = std::to_string(visible.size()) + "球";
-        Text(draw, Offset(origin, padding, 72 * scale), 18 * scale, count.c_str(), Muted);
+        const auto count = materials ? "選択済み " + std::to_string(selectedCount) + " / " +
+            std::to_string(selection->requiredCount) + "球　　デッキ " + std::to_string(visible.size()) + "球"
+            : std::to_string(visible.size()) + "球";
+        Text(draw, Offset(origin, padding, 72 * scale), 18 * scale, count.c_str(), materials ? Gold : Muted);
+        if (materials && selection->detail && *selection->detail)
+            draw->AddText(ImGui::GetFont(), 18 * scale, Offset(origin, padding, 99 * scale), Muted,
+                selection->detail, nullptr, width - 2 * padding);
+        if (inlineCost)
+            Text(draw, Offset(origin, padding, 99 * scale), 18 * scale, costText, Gold);
         if (money >= 0)
         {
             const float goldWidth = GoldUi::Width(money, 27 * scale, 20 * scale);
@@ -506,7 +554,7 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
                 money, 27 * scale, 20 * scale);
         }
 
-        const bool covered = mode != Mode::Inspect && state.selectedIndex >= 0;
+        const bool covered = mode != Mode::Inspect && !materials && state.selectedIndex >= 0;
         ImGui::BeginDisabled(covered || firstFrame);
         const bool exit = Button("##exit_gallery", "戻る", Offset(origin, width - padding - 103 * scale, 30 * scale),
             ImVec2(103 * scale, 35 * scale), scale);
@@ -554,15 +602,29 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
             }
         }
 
-        const float top = (hasFilters ? 113 : 105) * scale;
+        bool review = false;
+        if (materials)
+        {
+            ImGui::BeginDisabled(!enabled || firstFrame || !inputReady || !selectionComplete);
+            review = Button("##confirm_selection", "選んだ球を確認 [C / Y]",
+                Offset(origin, width - padding - 390 * scale, 30 * scale),
+                ImVec2(270 * scale, 35 * scale), scale, selectionComplete);
+            ImGui::EndDisabled();
+            review |= keyboard && !back && selectionComplete &&
+                (ImGui::IsKeyPressed(ImGuiKey_C, false) || ImGui::IsKeyPressed(ImGuiKey_GamepadFaceUp, false));
+        }
+
+        const float top = (materials || inlineCost ? 139 : hasFilters ? 113 : 105) * scale;
         const float contentWidth = width - 2 * padding;
-        const float contentHeight = (std::max)(1.0f, height - top - padding);
+        const float contentHeight = (std::max)(1.0f, height - top - padding -
+            (materials || immediateRemove ? 38 * scale : 0));
         const bool inspector = mode == Mode::Inspect && state.selectedIndex >= 0;
         const float inspectorWidth = inspector ? (std::min)(contentWidth * 0.36f, 348 * scale) : 0;
         const float gridWidth = (std::max)(1.0f, contentWidth - inspectorWidth - (inspector ? 16 * scale : 0));
         const int clicked = DrawGrid(Offset(origin, padding, top), ImVec2(gridWidth, contentHeight), scale,
             mode, entries, visible, state, money, inspector, covered, keyboard && !back,
-            enabled && !firstFrame && !exit, firstFrame);
+            enabled && !firstFrame && !exit && !review, firstFrame,
+            !selection || selectedCount < selection->requiredCount);
 
         if (inspector)
         {
@@ -572,13 +634,44 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
             ImGui::PopID();
             if (close) ClearSelection(state);
         }
-        if (clicked >= 0)
+        if (materials)
+        {
+            Text(draw, Offset(origin, padding, height - padding - 20 * scale), 17 * scale,
+                "クリック・ENTER・SPACE・A：選択/解除    C・Y：比較して確認    戻る：選択を取消", Muted);
+            if (clicked >= 0 && !intent.closed)
+            {
+                intent.toggledIndex = clicked;
+                state.focusedIndex = clicked;
+            }
+            if (review && !intent.closed)
+            {
+                intent.confirmSelection = true;
+                intent.closed = true;
+                keyboardExit = keyboard;
+            }
+        }
+        else if (clicked >= 0)
         {
             state.selectedIndex = clicked;
             state.focusedIndex = clicked;
             state.selectedInstanceId = entries[clicked].ball->instanceId;
         }
-        if (mode != Mode::Inspect && state.selectedIndex >= 0)
+        if (immediateRemove)
+        {
+            Text(draw, Offset(origin, padding, height - padding - 20 * scale), 17 * scale,
+                "球を選ぶと削除します。    戻る：取消", Muted);
+            if (clicked >= 0 && !intent.closed)
+            {
+                if (CanConfirm(entries[clicked], mode, money))
+                {
+                    intent.confirmedIndex = clicked;
+                    intent.closed = true;
+                    keyboardExit = keyboard && ActivatePressed();
+                }
+                else ClearSelection(state);
+            }
+        }
+        else if (!materials && mode != Mode::Inspect && state.selectedIndex >= 0)
         {
             const auto result = DrawConfirmation(entries[state.selectedIndex], mode, money, costText, *viewport,
                 scale, keyboard && !back, clicked >= 0);
@@ -615,4 +708,16 @@ DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mo
         }
     }
     return intent;
+}
+
+DeckGalleryPresentation::Intent DeckGalleryPresentation::Draw(const char* id, Mode mode,
+    const std::vector<Entry>& entries, State& state, int money, Filters filters, const char* costText)
+{
+    return DrawGallery(id, mode, entries, state, money, filters, costText, nullptr);
+}
+
+DeckGalleryPresentation::Intent DeckGalleryPresentation::DrawSelection(const char* id,
+    const std::vector<Entry>& entries, State& state, const SelectionOptions& selection)
+{
+    return DrawGallery(id, Mode::SelectMaterials, entries, state, -1, {}, nullptr, &selection);
 }

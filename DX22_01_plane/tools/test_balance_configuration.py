@@ -199,9 +199,12 @@ class BalanceConfigurationTests(unittest.TestCase):
         )
 
         self.assertIn(
-            'ChooseRoute(route, "human");',
+            'ChooseRoute(m_SelectedNode, "human");',
             stage_select_source,
         )
+        # Human keyboard/mouse selection now shares the confirmed selection index.
+        self.assertIn("m_RouteNodes = RunRouteView::AvailableNodeIds();", stage_select_source)
+        self.assertIn("return RunRouteCommands::Choose(\n\t\tm_RouteNodes[routeIndex],", stage_select_source)
         self.assertIn(
             'stageSelect->ChooseRoute(routeIndex, "mcp")',
             command_source,

@@ -134,6 +134,10 @@ namespace BallCardPresentation
     {
         DrawBallIcon(ball,p,size);
     }
+    void DrawBallCardArtwork(const PlayerBallData& ball,int,const ImVec2& p,const ImVec2& size,bool,bool grayscale)
+    {
+        DrawBallIcon(ball,p,size,grayscale);
+    }
     /// <summary>
     /// 球の名前と説明を詳細画面に表示する。
     /// </summary>

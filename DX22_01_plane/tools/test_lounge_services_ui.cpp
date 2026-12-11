@@ -55,6 +55,10 @@ namespace BallCardPresentation
     {
         galleryCards.push_back({&ball,position,size,attack});
     }
+    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool selected,bool)
+    {
+        DrawBallCardArtwork(ball,attack,position,size,selected);
+    }
     /// <summary>
     /// テスト用の球詳細画面に固定のラベルを描画する。
     /// </summary>

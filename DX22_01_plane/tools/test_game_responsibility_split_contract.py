@@ -350,7 +350,11 @@ class GameResponsibilitySplitContractTests(unittest.TestCase):
         self.assertNotIn("friend class BossShotPlanner", game)
         self.assertNotIn("m_BossShotCache", game)
         self.assertNotIn("m_BossShotCacheKey", game)
-        self.assertIn("json BossShotPlanner::Evaluate(Game& game)", planner)
+        # Ordinary shots also use the planner; boss callers retain the default path.
+        self.assertIn("json BossShotPlanner::Evaluate(Game& game, bool includeOrdinary)", planner)
+        self.assertIn("Evaluate(Game& game, bool includeOrdinary = false)", planner)
+        self.assertIn("return m_BossShotPlanner->Evaluate(*this);", planner)
+        self.assertIn("return m_BossShotPlanner->Evaluate(*this, true);", planner)
         self.assertIn("bool BossShotPlanner::Fire(Game& game", planner)
 
     def test_automated_shot_sources_share_the_validated_game_boundary(self) -> None:
