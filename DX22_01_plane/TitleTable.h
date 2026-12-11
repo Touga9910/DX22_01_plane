@@ -1,6 +1,7 @@
 ﻿#pragma once
 #include "Component.h"
 #include "TitlePhysicsWorld.h"
+#include "TitleTrial.h"
 #include "CollisionVfxSystem.h"
 #include <array>
 #include <memory>
@@ -17,6 +18,9 @@ public:
     void Draw() override;
     void Step(float dt,bool released,float cameraBlend=0,bool idle=true);
     void BeginStart();
+    void StepTrial(float dt);
+    TitleTrial& Trial() { return m_Trial; }
+    bool TryTrialAimPoint(const ImVec2& screen, DirectX::SimpleMath::Vector3& point) const;
     void RestartPreview();
     void ReturnToIdle();
     float StartApproachSeconds() const;
@@ -33,6 +37,8 @@ private:
     std::unique_ptr<TitleBallLighting> m_Lighting;
     std::array<std::unique_ptr<GameObject>,16> m_Visual;
     TitlePhysicsWorld m_Physics;
+    TitleTrial m_Trial;
+    bool m_ShowingTrial = false, m_TrialShotPlaying = false;
     BallStatus m_CueStatus{},m_NumberedStatus{};
     CollisionVfxSystem m_Vfx;
     unsigned long long m_EffectFrame=0;

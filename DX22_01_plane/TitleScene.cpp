@@ -2,6 +2,8 @@
 
 #include "TitleScene.h"
 #include "GameRuntime.h"
+#include "Application.h"
+#include "ShotPowerRules.h"
 #include "GameSceneCommands.h"
 #include "GameView.h"
 #include "GameUi.h"
@@ -16,6 +18,8 @@
 #include <Windows.h>
 #include "UiText.h"
 #include "ProgressionProfile.h"
+#include "PlayerBallText.h"
+#include "TableConfig.h"
 #include "imgui/imgui.h"
 
 namespace
@@ -83,7 +87,8 @@ void TitleScene::Update()
 {
     if(!GameRuntime::World().Contains(m_Table))return;
     const auto now=std::chrono::steady_clock::now();
-    const float dt=std::clamp(std::chrono::duration<float>(now-m_LastTick).count(),0.0f,.1f);
+    const float elapsed=std::chrono::duration<float>(now-m_LastTick).count();
+    const float dt=std::clamp(elapsed,0.0f,.1f);
     m_LastTick=now;
     m_HoverFlash=(std::max)(0.0f,m_HoverFlash-dt);
     if(m_QuitFade>=0) { m_QuitFade+=dt; if(m_QuitFade>.45f) PostQuitMessage(0); return; }
@@ -109,12 +114,21 @@ void TitleScene::Update()
         }
         return;
     }
-    m_Table->Step(dt,false);
-    if(m_ShowProgression||m_ShowQuit||ImGui::IsPopupOpen(nullptr,ImGuiPopupFlags_AnyPopupId))return;
+    if (!AllowsTrialInput())
+    {
+        UpdateTrial(elapsed);
+        return;
+    }
     const bool confirmed=m_Menu.UpdateVertical(TitleMenuCount,false);
     if(m_Menu.WasMoved()){m_ConfirmNewRun=false;m_HoverFlash=.35f;GameSceneCommands::PlayTitleCue(false,.3f);}
     if(!ImGui::GetIO().WantTextInput&&Input::GetKeyTrigger('R')){BeginBreakPreview();return;}
-    if(!confirmed)return;
+    if(!confirmed)
+    {
+        UpdateTrial(elapsed);
+        return;
+    }
+    m_Table->Trial().Suspend();
+    m_Table->StepTrial(dt);
     switch(m_Menu.GetIndex())
     {
     case 0:
@@ -236,6 +250,7 @@ void TitleScene::DrawUI()
         ui.Text("ESC  通常のタイトルへ戻る",103,MenuTop+43,392,30,18,quiet,false);
     }
     m_Table->DrawEffects(d);
+    if (!m_Sequence.Active() && m_QuitFade < 0) DrawTrialUI();
     if(m_Sequence.Active()&&!m_Sequence.IsPreview())
     {
         d->AddText(ImGui::GetFont(),16*ui.scale,
@@ -255,6 +270,211 @@ void TitleScene::DrawUI()
         if(ImGui::Button("終了する")){m_QuitFade=0;m_ShowQuit=false;ImGui::CloseCurrentPopup();}
         ImGui::SameLine();if(ImGui::Button("戻る")){m_ShowQuit=false;ImGui::CloseCurrentPopup();}
         ImGui::EndPopup();
+    }
+}
+
+bool TitleScene::AllowsPause() const
+{
+    return !m_Sequence.Active() && m_QuitFade < 0 && !m_ShowQuit && !m_ShowProgression &&
+        (!GameRuntime::World().Contains(m_Table) || !m_Table->Trial().Preparing());
+}
+
+bool TitleScene::AllowsTrialInput() const
+{
+    return !m_ShowProgression && !m_ShowQuit && !GameView::IsTitleInputBlocked() &&
+        !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+}
+
+void TitleScene::UpdateTrial(float elapsed)
+{
+    auto& trial = m_Table->Trial();
+    const auto& io = ImGui::GetIO();
+    const bool focused = GetForegroundWindow() == Application::GetWindow();
+    const bool blocked = !focused || !AllowsTrialInput();
+    const bool mouseMoved = io.MouseDelta.x != 0.0f || io.MouseDelta.y != 0.0f;
+    bool activity = mouseMoved || io.MouseWheel != 0.0f || io.MouseWheelH != 0.0f ||
+        Input::GetButtonPress(0xffff) || Input::GetLeftTrigger() > 0.15f || Input::GetRightTrigger() > 0.15f;
+    for (int key = 1; key < 255 && !activity; ++key)
+        activity = Input::GetKeyPress(key) || Input::GetKeyRelease(key);
+    const auto leftStick = Input::GetLeftAnalogStick();
+    const auto rightStick = Input::GetRightAnalogStick();
+    activity = activity || std::abs(leftStick.x) > .25f || std::abs(leftStick.y) > .25f ||
+        std::abs(rightStick.x) > .25f || std::abs(rightStick.y) > .25f;
+
+    if (activity && trial.AutoPlaying()) trial.Suspend();
+    if (blocked) trial.Suspend();
+    else if (trial.CanAim())
+    {
+        const bool pressed = Input::GetKeyTrigger(VK_LBUTTON);
+        const bool cancel = Input::GetKeyTrigger(VK_RBUTTON) || Input::GetKeyTrigger(VK_ESCAPE);
+        const ImVec2 mouse = io.MousePos;
+        DirectX::SimpleMath::Vector3 aimPoint;
+        const bool overTable = m_Table->TryTrialAimPoint(mouse, aimPoint);
+        const auto* viewport = ImGui::GetMainViewport();
+        const bool insideWindow = mouse.x >= viewport->Pos.x && mouse.y >= viewport->Pos.y &&
+            mouse.x < viewport->Pos.x + viewport->Size.x && mouse.y < viewport->Pos.y + viewport->Size.y;
+        if (cancel || (trial.Dragging() ? !insideWindow : !overTable && trial.Preparing()))
+            trial.CancelPreparation();
+        else if (trial.Dragging())
+        {
+            trial.Drag(mouse.x, mouse.y);
+            if (Input::GetKeyRelease(VK_LBUTTON)) trial.ReleaseShot();
+            else if (!Input::GetKeyPress(VK_LBUTTON)) trial.CancelPreparation();
+        }
+        else if (overTable && (mouseMoved || pressed))
+        {
+            trial.AimAt(aimPoint);
+            if (pressed) trial.BeginDrag(mouse.x, mouse.y);
+        }
+    }
+
+    trial.Update(elapsed, activity, blocked);
+    const float dt = std::clamp(elapsed, 0.0f, .1f);
+    if (trial.Active()) m_Table->StepTrial(dt);
+    else m_Table->Step(dt, false);
+}
+
+void TitleScene::DrawTrialUI()
+{
+    using namespace DirectX::SimpleMath;
+    auto& trial = m_Table->Trial();
+    const bool blocked = !AllowsTrialInput();
+    if (blocked)
+    {
+        trial.Suspend();
+        m_LastTick = std::chrono::steady_clock::now();
+    }
+
+    const auto* vp = ImGui::GetMainViewport();
+    auto* draw = ImGui::GetWindowDrawList();
+    const float left = vp->Pos.x + vp->Size.x * .35f;
+    const float right = vp->Pos.x + vp->Size.x;
+    const float bottom = vp->Pos.y + vp->Size.y;
+    const float tableBottom = vp->Pos.y + vp->Size.y * .86f;
+    const float scale = (std::min)((right - left) / 740.0f, vp->Size.y / 720.0f);
+    if (scale <= 0.0f) return;
+
+    const ImU32 ivory = IM_COL32(242,237,218,255);
+    const ImU32 quiet = IM_COL32(169,192,191,255);
+    constexpr std::array<ImU32, TitleTrial::AxisCount> colors{{
+        IM_COL32(241,115,90,255), IM_COL32(244,206,93,255),
+        IM_COL32(189,148,255,255), IM_COL32(93,216,181,255)}};
+    const ImU32 accent = colors[trial.Axis()];
+
+    if (trial.Active())
+    {
+        draw->PushClipRect(ImVec2(left, vp->Pos.y), ImVec2(right, tableBottom), true);
+        auto project = [&](Vector3 point, ImVec2& screen) {
+            return m_Table->Project(point, screen);
+        };
+        for (const auto& trace : trial.Traces())
+        {
+            ImVec2 start, end;
+            if (!project(trace.start, start) || !project(trace.end, end)) continue;
+            draw->AddLine(start, end, IM_COL32(189,148,255,135), 2.0f * scale);
+            draw->AddCircleFilled(start, 4.0f * scale, colors[2]);
+            Vector2 direction(end.x - start.x, end.y - start.y);
+            if (direction.LengthSquared() <= 0.01f) continue;
+            direction.Normalize();
+            const Vector2 base(end.x - 7.0f * scale * direction.x, end.y - 7.0f * scale * direction.y);
+            const Vector2 side(-direction.y * 3.0f * scale, direction.x * 3.0f * scale);
+            draw->AddTriangleFilled(end, ImVec2(base.x - side.x, base.y - side.y),
+                ImVec2(base.x + side.x, base.y + side.y), colors[2]);
+        }
+
+        const auto& frame = trial.CurrentFrame();
+        for (std::size_t i = 1; i < frame.balls.size(); ++i)
+        {
+            const auto& ball = frame.balls[i];
+            ImVec2 center;
+            if (!ball.active || !project(ball.position + Vector3(0, ball.radius * 2, 0), center)) continue;
+            if (ball.minion)
+            {
+                draw->AddCircle(center, 6.0f * scale, colors[2], 16, scale);
+                continue;
+            }
+            const float width = 26.0f * scale;
+            const float fraction = std::clamp(static_cast<float>(ball.hp) / (std::max)(1, ball.maxHp), 0.0f, 1.0f);
+            const ImVec2 start(center.x - width * .5f, center.y - 10.0f * scale);
+            draw->AddRectFilled(start, ImVec2(start.x + width, start.y + 3.0f * scale), IM_COL32(14,28,31,235));
+            draw->AddRectFilled(start, ImVec2(start.x + width * fraction, start.y + 3.0f * scale), ivory);
+            if (ball.anchors > 0)
+            {
+                const auto stacks = std::to_string(ball.anchors);
+                draw->AddText(ImGui::GetFont(), 12.0f * scale, ImVec2(start.x, start.y - 15.0f * scale),
+                    colors[3], stacks.c_str());
+            }
+        }
+
+        if (!blocked && trial.Ready() && (trial.Preparing() || trial.AutoPlaying()))
+        {
+            const Vector3 start = frame.balls[0].position + Vector3(0, frame.balls[0].radius, 0);
+            const Vector3 direction = trial.Direction();
+            const auto toRail = [](float p, float d, float half) {
+                return std::abs(d) > .0001f ? ((d > 0.0f ? half : -half) - p) / d : 1000.0f;
+            };
+            const float reach = (std::min)(toRail(start.x, direction.x, TableConfig::GetFieldWidth() * .5f),
+                toRail(start.z, direction.z, TableConfig::GetFieldDepth() * .5f));
+            ImVec2 a, b;
+            if (project(start, a) && project(start + direction * reach, b))
+            {
+                draw->AddLine(a, b, IM_COL32(242,237,218,94), 1.0f * scale);
+                const float power = trial.Dragging() ? trial.Power() / ShotPowerRules::Maximum : 0.0f;
+                if (power > 0.0f)
+                    draw->AddLine(a, ImVec2(a.x + (b.x-a.x)*power, a.y + (b.y-a.y)*power), accent, 2.5f * scale);
+            }
+        }
+
+        if (frame.effectCount > 0)
+        {
+            constexpr std::array<const char*, TitleTrial::AxisCount> effects{
+                "衝撃波の命中数", "跳弾の衝突数", "展開したミニオン", "消費した敵錨"};
+            const auto caption = std::string(effects[trial.Axis()]) + "  " + std::to_string(frame.effectCount);
+            draw->AddText(ImGui::GetFont(), 21.0f * scale, ImVec2(left + 23.0f * scale,
+                vp->Pos.y + 48.0f * scale), accent, caption.c_str());
+        }
+        if (trial.Fade() > 0.0f)
+            draw->AddRectFilled(ImVec2(left, vp->Pos.y), ImVec2(right, tableBottom),
+                IM_COL32(0,0,0,static_cast<int>(255 * trial.Fade())));
+        draw->PopClipRect();
+    }
+
+    const float cell = 170.0f * scale;
+    const float x = left + ((right - left) - cell * TitleTrial::AxisCount) * .5f;
+    const float y = bottom - 84.0f * scale;
+    const std::string title = trial.Active()
+        ? std::string(trial.AutoPlaying() ? "自動デモ  /  " : "お試しショット  /  ") +
+            trial.StatusText() + "  /  スタック " + std::to_string(trial.CurrentFrame().stacks)
+        : "お試しショット  /  球を選択";
+    draw->AddText(ImGui::GetFont(), 18.0f * scale, ImVec2(x, y - 18.0f * scale), quiet, title.c_str());
+
+    for (std::size_t axis = 0; axis < TitleTrial::AxisCount; ++axis)
+    {
+        const float start = x + cell * axis;
+        const ImVec2 lo(start, y + 8.0f * scale), size(cell - 7.0f * scale, 59.0f * scale);
+        ImGui::SetCursorScreenPos(lo);
+        ImGui::PushID(static_cast<int>(axis));
+        const bool enabled = !blocked && trial.Available(axis) && (trial.Ready() || trial.AutoPlaying());
+        ImGui::BeginDisabled(!enabled);
+        const bool clicked = ImGui::InvisibleButton("title_trial_ball", size);
+        const bool hovered = ImGui::IsItemHovered();
+        ImGui::EndDisabled();
+        ImGui::PopID();
+        const bool selected = trial.Active() && trial.Axis() == axis;
+        const ImVec2 hi(lo.x + size.x, lo.y + size.y);
+        draw->AddRectFilled(lo, hi, selected ? IM_COL32(30,57,61,250) : IM_COL32(12,31,37,240), 5.0f * scale);
+        if (hovered || selected) draw->AddRect(lo, hi, colors[axis], 5.0f * scale);
+        const auto& offer = trial.Offer(axis);
+        BallCardPresentation::DrawBallIcon(offer, ImVec2(lo.x + 6.0f * scale, lo.y + 9.0f * scale),
+            ImVec2(41.0f * scale, 41.0f * scale), !enabled && !selected);
+        draw->AddText(ImGui::GetFont(), 14.0f * scale, ImVec2(lo.x + 50.0f * scale, lo.y + 20.0f * scale),
+            enabled || selected ? ivory : quiet, PlayerBallText::GetName(offer.definitionId));
+        if (clicked)
+        {
+            if (trial.AutoPlaying()) trial.Suspend();
+            trial.Select(axis);
+            m_Table->StepTrial(0.0f);
+        }
     }
 }
 

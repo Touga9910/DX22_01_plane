@@ -178,18 +178,7 @@ void PlayerBall::UpdateShotPowerFromMouseDrag()
 
 	const float dx = mousePos.x - m_PowerDragStartMousePos.x;             // ドラッグ開始位置からのX差分
 	const float dy = mousePos.y - m_PowerDragStartMousePos.y;             // ドラッグ開始位置からのY差分
-	const float dragDistance = std::sqrt(dx * dx + dy * dy);              // ドラッグ距離を計算する
-
-	const float powerRatio =
-		std::clamp(dragDistance / m_PixelsForMaxShotPower, 0.0f, 1.0f);    // 距離を0.0〜1.0の割合にする
-
-	const float rawPower =
-		m_MinShotPower + (m_MaxShotPower - m_MinShotPower) * powerRatio;   // 割合からパワー値を計算する
-
-	const float steppedPower =
-		std::floor(rawPower / m_PowerPreviewStep + 0.5f) * m_PowerPreviewStep; // 予測線の揺れを抑えるため丸める
-
-	m_ShotPower = std::clamp(steppedPower, m_MinShotPower, m_MaxShotPower);
+	m_ShotPower = ShotPowerRules::FromMouseDrag(dx, dy);
 }
 
 /// <summary>

@@ -58,6 +58,8 @@ TitleTable::~TitleTable(){Release();}
 void TitleTable::Release()
 {
     m_Ready=false;
+    m_Trial.Leave();
+    m_ShowingTrial=m_TrialShotPlaying=false;
     m_Physics.impact={};
     for(auto& visual:m_Visual)visual.reset();
     m_Table.reset();m_Frame.reset();m_Lighting.reset();m_Vfx.ClearActive();m_ProjectionValid=false;
@@ -80,6 +82,7 @@ void TitleTable::Awake()
     for(const auto& enemy:StageDataLoader::LoadEnemyDefinitions("assets/data/enemy_data.json"))
         if(enemy.id=="enemy_normal")m_NumberedStatus=enemy.status;
     // ブレイクの散り方は、先に調整したタイトル専用の値を引き継ぐ。
+    m_Trial.Initialize(data.ballDefinitions,m_NumberedStatus);
     m_NumberedStatus.friction*=.65f;m_NumberedStatus.restitution=.9f;
     m_Physics.impact=[this](const CollisionImpactEvent& event)
     {
@@ -115,7 +118,7 @@ void TitleTable::Awake()
         m_Visual[i]=std::make_unique<GameObject>("TitleBall");
         if(i)m_Visual[i]->AddComponent<TagComponent>(GameObjectTag::Enemy);
         auto* render=m_Visual[i]->AddComponent<BallRenderComponent>();
-        render->LoadModel("assets/model/golf_ball.obj","assets/model/");
+        render->LoadModel("assets/model/golfball/golf_ball.obj","assets/model/golfball");
         render->SetSpecularStrength(.42f);render->SetShininess(84);render->SetEnvironmentStrength(.20f);
     }
     m_Lighting=std::make_unique<TitleBallLighting>();m_Lighting->Initialize();
@@ -129,11 +132,11 @@ void TitleTable::ResetRack()
     for(int i=0;i<16;++i)
     {
         auto& ball=m_Physics.balls[i];ball.id=i+1;ball.status=i==0?m_CueStatus:m_NumberedStatus;
-        ball.player=i==0;ball.enemy=i!=0;ball.position={-44,TableConfig::FIELD_HEIGHT,-12};
+        ball.player=i==0;ball.enemy=i!=0;ball.position=Vector3{-44,TableConfig::FIELD_HEIGHT,-12};
     }
     const float spacing=m_NumberedStatus.radius*2+.02f;int slot=1;
     for(int row=0;row<5;++row)for(int col=0;col<=row;++col)
-        m_Physics.balls[slot++].position={19+row*spacing*.87f,TableConfig::FIELD_HEIGHT,(col-row*.5f)*spacing};
+        m_Physics.balls[slot++].position=Vector3{19+row*spacing*.87f,TableConfig::FIELD_HEIGHT,(col-row*.5f)*spacing};
 }
 
 float TitleTable::StartApproachSeconds() const
@@ -144,6 +147,8 @@ float TitleTable::StartApproachSeconds() const
 void TitleTable::BeginStart()
 {
     if(!m_Ready||m_Starting)return;
+    m_Trial.Leave();
+    m_ShowingTrial=m_TrialShotPlaying=false;
     m_StartYaw=TitleCameraMotion::NormalizeYaw(m_Yaw);m_Starting=true;
     m_StartCameraBlend=m_CameraBlend;m_Released=false;m_Accumulator=0;
     m_StartFramingExtra=m_FramingExtra;
@@ -210,6 +215,62 @@ void TitleTable::Step(float dt,bool released,float cameraBlend,bool idle)
     }
 }
 
+void TitleTable::StepTrial(float dt)
+{
+    if (!m_Ready || !m_Trial.Active()) return;
+    if (!m_ShowingTrial)
+    {
+        m_ShowingTrial = true;
+        m_ProjectionValid = false;
+        m_Vfx.ClearActive();
+    }
+    m_Age += dt;
+    m_Yaw = m_CameraBlend = m_ShakeLifetime = 0.0f;
+    m_FramingExtra = 0.0f;
+    const bool playing = m_Trial.ShotPlaying();
+    if (playing && !m_TrialShotPlaying)
+        GameSceneCommands::PlayTitleCue(true, m_Trial.Power());
+    m_TrialShotPlaying = playing;
+
+    const auto& frame = m_Trial.CurrentFrame();
+    for (std::size_t i = 0; i < frame.balls.size(); ++i)
+    {
+        const auto& pose = frame.balls[i];
+        auto& ball = m_Physics.balls[i];
+        Vector3 movement = pose.position - ball.position;
+        movement.y = 0.0f;
+        if (m_Trial.Ready() || !m_Physics.active[i]) m_Physics.rotation[i] = Quaternion::Identity;
+        const float distance = movement.Length();
+        if (playing && m_Physics.active[i] && pose.active && pose.radius > 0.0f &&
+            distance > 0.0001f)
+        {
+            auto axis = Vector3::UnitY.Cross(movement / distance);
+            axis.Normalize();
+            m_Physics.rotation[i] = m_Physics.rotation[i] *
+                Quaternion::CreateFromAxisAngle(axis, distance / pose.radius);
+        }
+        ball.position = pose.position;
+        ball.status.radius = pose.radius;
+        m_Physics.active[i] = pose.active;
+    }
+}
+
+bool TitleTable::TryTrialAimPoint(const ImVec2& screen, Vector3& point) const
+{
+    if (!m_ShowingTrial || !m_ProjectionValid) return false;
+    const auto* vp = ImGui::GetMainViewport();
+    if (vp->Size.x <= 0 || vp->Size.y <= 0) return false;
+    const float x = (screen.x - vp->Pos.x) * m_RenderWidth / vp->Size.x;
+    const float y = (screen.y - vp->Pos.y) * m_RenderHeight / vp->Size.y;
+    const Camera::Viewport viewport{m_Viewport[0], m_Viewport[1], m_Viewport[2], m_Viewport[3]};
+    if (x < viewport.x || x >= viewport.x + viewport.width ||
+        y < viewport.y || y >= viewport.y + viewport.height) return false;
+    const float ballHeight = TableVisualPlacement::FeltHeight + m_Trial.CurrentFrame().balls[0].radius;
+    return Camera::TryUnprojectToPlane(x, y, ballHeight, viewport, m_View, m_Projection, point) &&
+        std::abs(point.x) <= TableConfig::GetFieldWidth() * .5f &&
+        std::abs(point.z) <= TableConfig::GetFieldDepth() * .5f;
+}
+
 void TitleTable::Draw()
 {
     auto* context=Renderer::GetDeviceContext();
@@ -220,7 +281,14 @@ void TitleTable::Draw()
     UINT count=1;D3D11_VIEWPORT previous{};context->RSGetViewports(&count,&previous);
     const float w=previous.Width,h=previous.Height;
     m_RenderWidth=w;m_RenderHeight=h;
-    D3D11_VIEWPORT viewport{w*.35f,0,w*.65f,h,0,1};context->RSSetViewports(1,&viewport);
+    const float tableHeight = m_ShowingTrial ? h * .86f : h;
+    D3D11_VIEWPORT viewport{w*.35f,0,w*.65f,tableHeight,0,1};context->RSSetViewports(1,&viewport);
+    if (viewport.Width <= 0 || viewport.Height <= 0)
+    {
+        m_ProjectionValid = false;
+        context->RSSetViewports(count,&previous);
+        return;
+    }
     const float aspect=viewport.Width/viewport.Height;
     // ズームに合わせてラックへ寄り、俯瞰を強めて衝突点と散布を大きく見せる。
     const float aspectCorrection=(std::max)(1.0f,1.0f/aspect);
@@ -229,13 +297,14 @@ void TitleTable::Draw()
     const Vector3 focus(focusX,1,0);
     const auto eyeAt=[&](float extra)
     {
+        if (m_ShowingTrial) return Vector3(0, 168, -79) * aspectCorrection;
         const float range=distance+extra;
         Vector3 point(range*(-.60f+.15f*m_CameraBlend)+std::sin(m_Age*.08f)*1.3f*(1-m_CameraBlend),
             range*(.62f+.18f*m_CameraBlend),-range*.56f);
         point=Vector3::Transform(point,Matrix::CreateRotationY(m_Yaw));point.x+=focusX;
         return point;
     };
-    if(m_Released&&!FitsBreakFrame(m_Physics,eyeAt(m_FramingExtra),focus,aspect))
+    if(!m_ShowingTrial&&m_Released&&!FitsBreakFrame(m_Physics,eyeAt(m_FramingExtra),focus,aspect))
     {
         // 散布が広がった分だけ引く。球が止まったりポケットへ入っても急に寄り直さない。
         float low=m_FramingExtra,high=(std::max)(low,160.0f*aspectCorrection);

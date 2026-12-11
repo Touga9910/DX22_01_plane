@@ -56,6 +56,7 @@ public:
     static RunEventViewSnapshot CaptureRunEvent();
     static ShopViewSnapshot CaptureShop();
     static TitleViewSnapshot CaptureTitle();
+    static bool IsTitleInputBlocked();
     static ResultViewSnapshot CaptureResult();
 
     static const PlayerBallData* DeckBall(int index);
