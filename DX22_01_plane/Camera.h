@@ -136,10 +136,6 @@ public:
 	/// @note 交点を遠クリップ面までの区間には制限しない。描画時の視点上書きは参照しない。
 	bool TryUnprojectToPlane(float mouseX, float mouseY, float planeY,
 		DirectX::SimpleMath::Vector3& position) const;
-    // 任意の描画領域と視点を使う。タイトルと戦闘で同じ逆投影を共有する。
-    static bool TryUnprojectToPlane(float mouseX, float mouseY, float planeY,
-        const Viewport& viewport, const DirectX::SimpleMath::Matrix& view,
-        const DirectX::SimpleMath::Matrix& projection, DirectX::SimpleMath::Vector3& position);
 	/// @brief 描画モードに対応するビュー行列・射影行列をレンダラーへ設定する。
 	/// @param[in] mode 0は3D透視投影、1は画面サイズの2D正射影。それ以外では設定を変更しない。
 	/// @note modeが0で描画時の視点上書きがあれば、そのビュー・射影行列を優先する。

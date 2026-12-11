@@ -1134,12 +1134,64 @@ namespace
     }
 }
 
-namespace
+// 入力状態を複製してショットをシミュレーションし、軌跡と戦闘結果の予測を返す。
+Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player, const Vector3& velocity, bool skipFirstPlayerFriction, const PlayerBallData* offer)
 {
-void RunSimulation(World& world, bool skipFirstPlayerFriction,
-    const BallShotPrediction::TickObserver& observeTick = {})
-{
-    auto& result = world.result;
+    const auto started = std::chrono::steady_clock::now();
+    Result result;
+    if (!std::isfinite(velocity.x) || !std::isfinite(velocity.z) || velocity.LengthSquared() <= 0.0001f) return result;
+    result.balls = Capture(input);
+	result.cushionCharges = input.cushionCharges;
+	result.pierceTraces = input.pierceTraces;
+	result.heavyCollisions = input.heavyCollisions;
+	result.deckCategories = input.deckCategories;
+	result.heavyCollisionCount = input.heavyCollisions.stackCount;
+	result.playerAnchorStacks = input.playerAnchorStacks;
+	result.anchorConversionProgress = input.anchorConversionProgress;
+    result.anchorNextGrantBonus = input.anchorNextGrantBonus;
+	CushionChargeRules::BeginPlayerShot(result.cushionCharges);
+	HeavyCollisionRules::BeginShot(result.heavyCollisions);
+	PierceTraceRules::BeginShot(result.pierceTraces);
+    result.shot = input.shot;
+    if (offer) result.shot.ballId = offer->definitionId;
+    result.shotCategory = offer ? offer->category : input.hasCurrentBall
+        ? static_cast<BallCategory>(input.currentBallCategory)
+        : BallCategoryFromId({}, result.shot.ballId);
+    World world{ result };
+    world.playerId = reinterpret_cast<std::uintptr_t>(player.GetBall());
+    world.playerPocketDamage = input.playerPocketDamage;
+    bool found = false;
+    for (auto& ball : result.balls)
+    {
+        if (ball.physics.boss) ball.bossState.BeginShot();
+        if (ball.physics.id != world.playerId) continue;
+        if (!ball.active) return result;
+        ball.physics.velocity = velocity;
+        ball.physics.shotMomentum.playerDriven = true;
+		result.shotStatus = ball.physics.status;
+        ball.physics.pierceLimit = input.pierceMaximumUses;
+        ball.physics.pierceRetention = input.pierceSpeedRetention;
+        if (offer)
+        {
+			const auto* component = player.GetBall();
+			const auto* render = component->GetGameObject()->GetComponent<BallRenderComponent>();
+            ball.physics.status = OfferedPhysicsStatus(offer->status,
+                render ? render->GetModelBaseRadius() : 1.0f, component->GetScale());
+			result.shotStatus = offer->status;
+			ball.defense = 0;
+            ball.physics.pierceLimit = offer->status.pierceMaxUses;
+            ball.physics.pierceRetention = offer->status.pierceSpeedRetention;
+            if (offer->definitionId == "player_pierce" && input.hasPierceBallCharger)
+            { ++ball.physics.pierceLimit; ball.physics.pierceRetention = 1.0f; }
+        }
+        ball.attack = ball.physics.status.attack + input.relicAttackBonus +
+            player.GetAuraStatusEffects().GetAttackModifier();
+		result.stopShieldGranted = std::clamp(result.shotStatus.shotShield, 0, 100000);
+        result.playerShieldRemaining = result.stopShieldGranted;
+        world.AddPoint(ball, true);
+        found = true;
+    }
+    if (!found) return result;
 	if (result.shot.ballId == "player_collision_boost" &&
 		result.shotStatus.heavySetupStackConsume > 0)
 	{
@@ -1151,9 +1203,16 @@ void RunSimulation(World& world, bool skipFirstPlayerFriction,
 				result.deckCategories.reflection);
 	}
 	world.LaunchPierceMinions();
+    for (auto* frame : input.tableFrames)
+    {
+        if (!frame->IsEnabled() || !frame->GetGameObject()->IsActive()) continue;
+        const auto walls = frame->GetWalls();
+        world.walls.insert(world.walls.end(), walls.begin(), walls.end());
+    }
     for (const auto& wall : world.walls) world.interior += wall.start + wall.end;
     if (!world.walls.empty()) world.interior /= static_cast<float>(world.walls.size() * 2);
-    if (observeTick) observeTick(result);
+    for (auto* pocket : input.pockets)
+        if (pocket && pocket->GetGameObject() && pocket->GetGameObject()->IsActive()) world.pockets.push_back(pocket->GetSphere());
     int stoppedTicks = 0;
     for (int tick = 0; tick < MaxTicks; ++tick)
     {
@@ -1192,11 +1251,7 @@ void RunSimulation(World& world, bool skipFirstPlayerFriction,
             return b.physics.velocity.LengthSquared() < 0.03f;
         });
         stoppedTicks = stopped ? stoppedTicks + 1 : 0;
-        if (step.limitReached)
-        {
-            if (observeTick) observeTick(result);
-            break;
-        }
+        if (step.limitReached) break;
         if (world.gameOver || stoppedTicks >= 11)
         {
             // BattleController::CompleteShot は、次の照準状態を公開する前に
@@ -1208,9 +1263,9 @@ void RunSimulation(World& world, bool skipFirstPlayerFriction,
                     BallPhysicsRules::ClearStoppedShotMomentum(ball.physics);
                 }
             result.complete = true;
+            break;
         }
-        if (observeTick) observeTick(result);
-        if (result.complete || result.substeps >= MaxTotalSubsteps) break;
+        if (result.substeps >= MaxTotalSubsteps) break;
     }
     for (const auto& ball : result.balls) world.AddPoint(ball, true);
 	HeavyCollisionRules::EndShot(
@@ -1219,88 +1274,6 @@ void RunSimulation(World& world, bool skipFirstPlayerFriction,
 			? result.shotStatus.eventStackGenerationBonus : 0);
 	result.heavyCollisionCount = result.heavyCollisions.stackCount;
     ApplyEndOfShotRelicRecovery(result, world.gameOver);
-}
-
-bool ValidShotVelocity(const Vector3& velocity)
-{
-    return std::isfinite(velocity.x) && std::isfinite(velocity.z) &&
-        !(velocity.LengthSquared() <= 0.0001f);
-}
-
-void StartCue(World& world, Ball& ball, const Vector3& velocity)
-{
-    ball.physics.velocity = velocity;
-    ball.physics.shotMomentum.playerDriven = true;
-    auto& result = world.result;
-    result.stopShieldGranted = std::clamp(result.shotStatus.shotShield, 0, 100000);
-    result.playerShieldRemaining = result.stopShieldGranted;
-    world.AddPoint(ball, true);
-}
-}
-
-// 入力状態を複製してショットをシミュレーションし、軌跡と戦闘結果の予測を返す。
-Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player, const Vector3& velocity, bool skipFirstPlayerFriction, const PlayerBallData* offer)
-{
-    const auto started = std::chrono::steady_clock::now();
-    Result result;
-    if (!ValidShotVelocity(velocity)) return result;
-    result.balls = Capture(input);
-	result.cushionCharges = input.cushionCharges;
-	result.pierceTraces = input.pierceTraces;
-	result.heavyCollisions = input.heavyCollisions;
-	result.deckCategories = input.deckCategories;
-	result.heavyCollisionCount = input.heavyCollisions.stackCount;
-	result.playerAnchorStacks = input.playerAnchorStacks;
-	result.anchorConversionProgress = input.anchorConversionProgress;
-    result.anchorNextGrantBonus = input.anchorNextGrantBonus;
-	CushionChargeRules::BeginPlayerShot(result.cushionCharges);
-	HeavyCollisionRules::BeginShot(result.heavyCollisions);
-	PierceTraceRules::BeginShot(result.pierceTraces);
-    result.shot = input.shot;
-    if (offer) result.shot.ballId = offer->definitionId;
-    result.shotCategory = offer ? offer->category : input.hasCurrentBall
-        ? static_cast<BallCategory>(input.currentBallCategory)
-        : BallCategoryFromId({}, result.shot.ballId);
-    World world{ result };
-    world.playerId = reinterpret_cast<std::uintptr_t>(player.GetBall());
-    world.playerPocketDamage = input.playerPocketDamage;
-    bool found = false;
-    for (auto& ball : result.balls)
-    {
-        if (ball.physics.boss) ball.bossState.BeginShot();
-        if (ball.physics.id != world.playerId) continue;
-        if (!ball.active) return result;
-		result.shotStatus = ball.physics.status;
-        ball.physics.pierceLimit = input.pierceMaximumUses;
-        ball.physics.pierceRetention = input.pierceSpeedRetention;
-        if (offer)
-        {
-			const auto* component = player.GetBall();
-			const auto* render = component->GetGameObject()->GetComponent<BallRenderComponent>();
-            ball.physics.status = OfferedPhysicsStatus(offer->status,
-                render ? render->GetModelBaseRadius() : 1.0f, component->GetScale());
-			result.shotStatus = offer->status;
-			ball.defense = 0;
-            ball.physics.pierceLimit = offer->status.pierceMaxUses;
-            ball.physics.pierceRetention = offer->status.pierceSpeedRetention;
-            if (offer->definitionId == "player_pierce" && input.hasPierceBallCharger)
-            { ++ball.physics.pierceLimit; ball.physics.pierceRetention = 1.0f; }
-        }
-        ball.attack = ball.physics.status.attack + input.relicAttackBonus +
-            player.GetAuraStatusEffects().GetAttackModifier();
-        StartCue(world, ball, velocity);
-        found = true;
-    }
-    if (!found) return result;
-    for (auto* frame : input.tableFrames)
-    {
-        if (!frame->IsEnabled() || !frame->GetGameObject()->IsActive()) continue;
-        const auto walls = frame->GetWalls();
-        world.walls.insert(world.walls.end(), walls.begin(), walls.end());
-    }
-    for (auto* pocket : input.pockets)
-        if (pocket && pocket->GetGameObject() && pocket->GetGameObject()->IsActive()) world.pockets.push_back(pocket->GetSphere());
-    RunSimulation(world, skipFirstPlayerFriction);
     if (result.complete)
     {
         const auto completion = BossCompletion(result.balls,input);
@@ -1316,39 +1289,6 @@ Result BallShotPrediction::Predict(const Input& input, const PlayerBall& player,
         result.bossAdvanceSupplyRequestedIfTurnContinues = supply.second;
     }
     result.milliseconds = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
-    return result;
-}
-
-// タイトルの盤面を値で受け取り、本編のオブジェクトやランを介さずに同じショット計算を使う。
-Result BallShotPrediction::SimulateBoard(const StandaloneBoard& board,
-    const Vector3& velocity, const TickObserver& observeTick)
-{
-    Result result;
-    if (!ValidShotVelocity(velocity)) return result;
-    result.balls = board.balls;
-    auto cue = std::find_if(result.balls.begin(), result.balls.end(),
-        [](const Ball& ball) { return ball.active && ball.physics.player; });
-    if (cue == result.balls.end()) return result;
-    result.shot.ballId = board.ballId;
-    result.shotCategory = BallCategoryFromId({}, board.ballId);
-    result.shotStatus = cue->physics.status;
-    result.heavyCollisions.stackCount = board.heavyStacks;
-    result.heavyCollisionCount = board.heavyStacks;
-    result.cushionCharges.stackCount = board.reflectionStacks;
-    result.pierceTraces = board.pierce;
-    result.playerAnchorStacks = board.anchorStacks;
-    CushionChargeRules::BeginPlayerShot(result.cushionCharges);
-    HeavyCollisionRules::BeginShot(result.heavyCollisions);
-    PierceTraceRules::BeginShot(result.pierceTraces);
-    cue->physics.pierceLimit = result.shotStatus.pierceMaxUses;
-    cue->physics.pierceRetention = result.shotStatus.pierceSpeedRetention;
-    World world{ result };
-    world.playerId = cue->physics.id;
-    world.walls = board.walls;
-    world.pockets = board.pockets;
-    world.playerPocketDamage = 0;
-    StartCue(world, *cue, velocity);
-    RunSimulation(world, true, observeTick);
     return result;
 }
 

@@ -11,7 +11,6 @@
 #include "EnemyBoardAbilityRules.h"
 #include "PlayerBallData.h"
 #include <cstdint>
-#include <functional>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -206,23 +205,6 @@ namespace BallShotPrediction
     /// @note 実行時と共有するルールを使うが、実際の全ゲームイベント・敵ターンを実行する関数ではない。
     Result Predict(const Input& input, const PlayerBall& player,
         const DirectX::SimpleMath::Vector3& velocity, bool skipFirstPlayerFriction, const PlayerBallData* offer = nullptr);
-    // シーンの実体を借用せず、球・形状・スタックを値で所有する独立盤面。
-    struct StandaloneBoard
-    {
-        std::vector<Ball> balls;
-        std::vector<Collision::Segment> walls;
-        std::vector<Collision::Sphere> pockets;
-        std::string ballId;
-        int heavyStacks = 0;
-        int reflectionStacks = 0;
-        PierceTraceRules::State pierce;
-        int anchorStacks = 0;
-    };
-    // 発射直後と各固定tickの終点を短時間だけ借用できる。
-    using TickObserver = std::function<void(const Result&)>;
-    Result SimulateBoard(const StandaloneBoard& board,
-        const DirectX::SimpleMath::Vector3& velocity, const TickObserver& observeTick = {});
-
     /// @brief 現在読み取れる入力の一部を混ぜ、キャッシュの再利用判定を補助する64ビットキーを求める。
     /// @param[in] input 球・台枠・ポケットへの借用一覧とゲーム側の値。
     /// @return アドレス由来ID、列挙順、選択した状態と浮動小数点のビット表現を混ぜたハッシュ値。

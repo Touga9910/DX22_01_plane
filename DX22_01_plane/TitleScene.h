@@ -30,9 +30,6 @@ private:
 	void Init(); // 初期化
 	void Uninit(); // 終了処理
 	void BeginBreakPreview();
-    void UpdateTrial(float elapsed);
-    void DrawTrialUI();
-    bool AllowsTrialInput() const;
 
 public:
 	TitleScene(); // コンストラクタ
@@ -41,7 +38,7 @@ public:
     /// <summary>
     /// タイトル演出や確認画面の状態から、一時停止を許可できるかを返す。
     /// </summary>
-    bool AllowsPause() const;
+    bool AllowsPause() const { return !m_Sequence.Active() && m_QuitFade < 0 && !m_ShowQuit && !m_ShowProgression; }
     /// <summary>
     /// 開始演出のフェードが完了して開始処理が確定したかを返す。
     /// </summary>

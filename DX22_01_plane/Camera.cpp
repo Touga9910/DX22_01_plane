@@ -188,23 +188,18 @@ bool Camera::TryProjectToViewport(const Vector3& position, Vector2& screen) cons
 
 bool Camera::TryUnprojectToPlane(float mouseX, float mouseY, float planeY, Vector3& position) const
 {
-    return TryUnprojectToPlane(mouseX, mouseY, planeY, GetViewport(),
-        m_ViewMatrix, GetProjectionMatrix(), position);
-}
+	const auto viewport = GetViewport();
+	if (viewport.width <= 0.0f || viewport.height <= 0.0f) return false;
 
-bool Camera::TryUnprojectToPlane(float mouseX, float mouseY, float planeY,
-    const Viewport& viewport, const Matrix& view, const Matrix& projection, Vector3& position)
-{
-    if (viewport.width <= 0.0f || viewport.height <= 0.0f) return false;
-
-    const float x = std::clamp(mouseX, viewport.x, viewport.x + viewport.width);
-    const float y = std::clamp(mouseY, viewport.y, viewport.y + viewport.height);
+	const float x = std::clamp(mouseX, viewport.x, viewport.x + viewport.width);
+	const float y = std::clamp(mouseY, viewport.y, viewport.y + viewport.height);
+	const Matrix projection = GetProjectionMatrix();
 	const auto unproject = [&](float depth)
 	{
 		Vector3 world;
 		DirectX::XMStoreFloat3(&world, DirectX::XMVector3Unproject(DirectX::XMVectorSet(x, y, depth, 1.0f),
 			viewport.x, viewport.y, viewport.width, viewport.height, 0.0f, 1.0f,
-			projection, view, Matrix::Identity));
+			projection, m_ViewMatrix, Matrix::Identity));
 		return world;
 	};
 	const Vector3 nearPoint = unproject(0.0f);

@@ -49,15 +49,14 @@ public:
 
     bool Initialize()
     {
-        using namespace DirectX::SimpleMath;
         auto* device=Renderer::GetDevice();
         LIGHT light{};light.Enable=TRUE;
         DirectX::SimpleMath::Vector3 direction(.32f,-.86f,.40f);direction.Normalize();
-        light.Source=Vector4{direction.x,direction.y,direction.z,0};
-        light.Diffuse=Color{.82f,.80f,.76f,1};
-        light.Ambient=Color{.16f,.18f,.20f,1};
+        light.Source={direction.x,direction.y,direction.z,0};
+        light.Diffuse={.82f,.80f,.76f,1};
+        light.Ambient={.16f,.18f,.20f,1};
         if(!CreateConstant(device,sizeof(light),&light,m_LightBuffer))return false;
-        m_ShadowData.cast=Vector4{direction.x/-direction.y,direction.z/-direction.y,0,0};
+        m_ShadowData.cast={direction.x/-direction.y,direction.z/-direction.y,0,0};
         if(!CreateConstant(device,sizeof(m_ShadowData),nullptr,m_ShadowBuffer))return false;
         const auto world=DirectX::SimpleMath::Matrix::CreateTranslation(
             0,TableVisualPlacement::FeltHeight+.008f,0).Transpose();
@@ -68,9 +67,9 @@ public:
         for(const auto& source:mesh)
         {
             VERTEX_3D vertex{};
-            vertex.position=Vector3{source.position.x,source.position.y,source.position.z};
+            vertex.position={source.position.x,source.position.y,source.position.z};
             vertex.normal=DirectX::SimpleMath::Vector3::UnitY;
-            vertex.color=Color{1,1,1,1};vertices.push_back(vertex);
+            vertex.color={1,1,1,1};vertices.push_back(vertex);
         }
         m_VertexCount=static_cast<UINT>(vertices.size());
         D3D11_BUFFER_DESC desc{};desc.ByteWidth=m_VertexCount*static_cast<UINT>(sizeof(VERTEX_3D));
@@ -97,7 +96,7 @@ public:
         for(std::size_t i=0;i<physics.balls.size();++i)
         {
             const auto& ball=physics.balls[i];
-            m_ShadowData.balls[i]=DirectX::SimpleMath::Vector4{ball.position.x,ball.position.z,ball.status.radius,physics.active[i]?1.0f:0.0f};
+            m_ShadowData.balls[i]={ball.position.x,ball.position.z,ball.status.radius,physics.active[i]?1.0f:0.0f};
         }
         auto* context=Renderer::GetDeviceContext();
         context->UpdateSubresource(m_ShadowBuffer.Get(),0,nullptr,&m_ShadowData,0,0);

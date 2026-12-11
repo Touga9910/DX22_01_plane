@@ -174,9 +174,6 @@
     <ClInclude Include="TitleScene.h">
       <Filter>ヘッダー ファイル\01_Scene\System</Filter>
     </ClInclude>
-    <ClInclude Include="TitleTrial.h">
-      <Filter>ヘッダー ファイル\01_Scene\System</Filter>
-    </ClInclude>
     <ClInclude Include="BallComponent.h">
       <Filter>ヘッダー ファイル\02_Gameplay\Ball</Filter>
     </ClInclude>
@@ -1056,9 +1053,6 @@
     </ClCompile>
     <ClCompile Include="TitleTable.cpp" />
     <ClCompile Include="TitleScene.cpp">
-      <Filter>ソース ファイル\01_Scene\System</Filter>
-    </ClCompile>
-    <ClCompile Include="TitleTrial.cpp">
       <Filter>ソース ファイル\01_Scene\System</Filter>
     </ClCompile>
     <ClCompile Include="ResultScene.cpp">
