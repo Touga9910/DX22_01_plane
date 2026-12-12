@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemGroup Label="ProjectConfigurations"><ProjectConfiguration Include="Debug|x64"><Configuration>Debug</Configuration><Platform>x64</Platform></ProjectConfiguration></ItemGroup>
+  <PropertyGroup Label="Globals"><WindowsTargetPlatformVersion>10.0</WindowsTargetPlatformVersion></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.Default.props" />
+  <PropertyGroup Label="Configuration"><ConfigurationType>Application</ConfigurationType><UseDebugLibraries>true</UseDebugLibraries><PlatformToolset>v143</PlatformToolset></PropertyGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
+  <PropertyGroup><OutDir>$(ProjectDir)runtime_tests\card_gpu\</OutDir><IntDir>$(OutDir)obj\</IntDir><TargetName>test_card_presentation_gpu</TargetName><LinkIncremental>false</LinkIncremental></PropertyGroup>
+  <ItemDefinitionGroup>
+    <ClCompile><LanguageStandard>stdcpp20</LanguageStandard><AdditionalOptions>/utf-8 %(AdditionalOptions)</AdditionalOptions><RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary><AdditionalIncludeDirectories>$(ProjectDir)..;$(ProjectDir)..\..\third_party\DirectXTK\include;$(ProjectDir)..\..\third_party\assimp\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories><FunctionLevelLinking>true</FunctionLevelLinking><Optimization>MaxSpeed</Optimization><BasicRuntimeChecks>Default</BasicRuntimeChecks><PreprocessorDefinitions>_DEBUG;_CONSOLE;NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions><DebugInformationFormat>OldStyle</DebugInformationFormat></ClCompile>
+    <Link><AdditionalLibraryDirectories>$(ProjectDir)..\..\third_party\DirectXTK\lib\x64\Debug;$(ProjectDir)..\..\third_party\assimp\lib;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories><GenerateDebugInformation>false</GenerateDebugInformation><SubSystem>Console</SubSystem><OptimizeReferences>true</OptimizeReferences><EnableCOMDATFolding>true</EnableCOMDATFolding></Link>
+  </ItemDefinitionGroup>
+  <ItemGroup>
+    <ClCompile Include="test_card_presentation_gpu.cpp" />
+    <ClCompile Include="../BallCardPresentation.cpp" />
+    <ClCompile Include="../CombatOverlayDrawing.cpp" />
+    <ClCompile Include="../GamePresentationPrimitives.cpp" />
+    <ClCompile Include="../IllustratedUi.cpp" />
+    <ClCompile Include="../IllustratedUiCanvas.cpp" />
+    <ClCompile Include="../GameRewardPresentation.cpp" />
+    <ClCompile Include="../DeckGalleryPresentation.cpp" />
+    <ClCompile Include="../LoungeServicePresentation.cpp" />
+    <ClCompile Include="../PlayerBallDataLoader.cpp" />
+    <ClCompile Include="../stb_image.cpp" />
+    <ClCompile Include="../imgui/imgui.cpp" />
+    <ClCompile Include="../imgui/imgui_draw.cpp" />
+    <ClCompile Include="../imgui/imgui_tables.cpp" />
+    <ClCompile Include="../imgui/imgui_widgets.cpp" />
+    <ClCompile Include="../imgui/imgui_impl_dx11.cpp" />
+  </ItemGroup>
+  <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
+</Project>

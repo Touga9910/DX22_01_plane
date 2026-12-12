@@ -9,9 +9,14 @@ namespace RewardFieldLayout
     constexpr float CanvasHeight = 800.0f;
     constexpr float RelicCanvasHeight = 680.0f;
     constexpr float NormalCardTop = 194.0f;
-    constexpr float NormalBonusTop = 523.0f;
-    constexpr float NormalSkipTop = 686.0f;
-    constexpr float NormalSkipHeight = 96.0f;
+    constexpr float NormalCardWidth = 252.0f;
+    constexpr float NormalCardHeight = NormalCardWidth * 4.0f / 3.0f;
+    constexpr float NormalBonusHeadingTop = 576.0f;
+    constexpr float NormalBonusTop = 612.0f;
+    constexpr float NormalBonusHeight = 82.0f;
+    constexpr float NormalHintTop = 704.0f;
+    constexpr float NormalSkipTop = 742.0f;
+    constexpr float NormalSkipHeight = 44.0f;
     constexpr float NormalOfferFont = 26.5f;
     constexpr float ClothInset = 4.0f; // 中央ポケットの切欠き3.75より内側へ収める。
     constexpr float FrameLeft = 92.0f;

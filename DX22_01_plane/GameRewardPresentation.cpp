@@ -73,7 +73,9 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
 
     const float canvasHeight = relics ? RewardFieldLayout::RelicCanvasHeight : RewardFieldLayout::CanvasHeight;
     Canvas ui("clear_reward_art", RewardFieldLayout::CanvasWidth, canvasHeight, IM_COL32(0, 0, 0, 72));
-    if (model.fieldBounds.valid)
+    // 通常報酬は画面全体の余白を使う。3Dのクロスの投影内だけに収めると、
+    // 斜めカメラや720pでカードと文字が半分程度に縮んでしまう。
+    if (relics && model.fieldBounds.valid)
     {
         ui.origin = ImVec2(model.fieldBounds.left, model.fieldBounds.top);
         ui.scale = (std::min)(model.fieldBounds.width / RewardFieldLayout::CanvasWidth, model.fieldBounds.height / canvasHeight);
@@ -113,6 +115,29 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     GoldUi::Draw(ImGui::GetWindowDrawList(), ui.At(660, relics ? 199 : 150), model.playerMoney,
         32 * ui.scale, 23 * ui.scale);
 
+    // 注目先はこのフレームのポインターか開いている詳細・購入確認だけから決める。
+    // 初期のキーボード選択値や前画面の選択値で、先頭のカードを強調しない。
+    int focusedOfferIndex = -1;
+    if (!relics && !purchased)
+    {
+        if (ImGui::IsPopupOpen(DetailPopup) || ImGui::IsPopupOpen(PurchasePopup))
+            focusedOfferIndex = pendingPurchaseOfferIndex;
+        else if (ImGui::IsWindowHovered())
+        {
+            for (int index = 0; index < static_cast<int>(model.newBallOffers.size()) && index < 3; ++index)
+            {
+                const float x = 177 + index * 380.0f + (330 - RewardFieldLayout::NormalCardWidth) * 0.5f;
+                if (model.newBallOffers[index] && ImGui::IsMouseHoveringRect(ui.At(x, RewardFieldLayout::NormalCardTop),
+                    ui.At(x + RewardFieldLayout::NormalCardWidth,
+                        RewardFieldLayout::NormalCardTop + RewardFieldLayout::NormalCardHeight)))
+                {
+                    focusedOfferIndex = index;
+                    break;
+                }
+            }
+        }
+    }
+
     for (int index = 0; index < 3; ++index)
     {
         const float x = 177 + index * 380.0f;
@@ -123,7 +148,10 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         const bool selected = relics ? index == intent.selectedRelicOfferIndex :
             intent.selectedRewardIndex == 0 && index == intent.selectedRewardBallIndex;
         ImGui::PushID(index);
-        const bool clicked = ui.Hit("reward_card", x, cardTop, 330, 287);
+        const float cardLeft = relics ? x : x + (330 - RewardFieldLayout::NormalCardWidth) * 0.5f;
+        const float hitWidth = relics ? 330 : RewardFieldLayout::NormalCardWidth;
+        const float hitHeight = relics ? 287 : RewardFieldLayout::NormalCardHeight;
+        const bool clicked = ui.Hit("reward_card", cardLeft, cardTop, hitWidth, hitHeight);
         const bool hovered = ImGui::IsItemHovered();
         const bool showDetails = !relics && ball && hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
         if ((!relics || !chosen) && exists && !purchased &&
@@ -168,20 +196,21 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         }
         else if (ball)
         {
-            const ImVec2 cardPosition = ui.At(x + 69, cardTop);
-            const ImVec2 cardSize = ui.Size(192, 256);
+            const ImVec2 cardPosition = ui.At(cardLeft, cardTop);
+            const ImVec2 cardSize = ui.Size(RewardFieldLayout::NormalCardWidth, RewardFieldLayout::NormalCardHeight);
             const ImVec2 cardEnd(cardPosition.x + cardSize.x, cardPosition.y + cardSize.y);
             const bool cardHovered = hovered && ImGui::IsMouseHoveringRect(cardPosition, cardEnd);
-            // 描画器のreadableScaleを割り戻し、画面倍率だけで文字を拡縮する。
             const float readableScale = (std::max)(.78f, cardSize.x / 252.0f);
-            ImGui::PushFont(nullptr, 16.0f * ui.scale / readableScale);
+            ImGui::PushFont(nullptr, 20.0f * ui.scale / readableScale);
             BallCardPresentation::DrawBallCardArtwork(*ball, ball->status.attack,
-                cardPosition, cardSize, !purchased && (selected || cardHovered));
+                cardPosition, cardSize, focusedOfferIndex == index,
+                focusedOfferIndex >= 0 && focusedOfferIndex != index);
             ImGui::PopFont();
             auto* draw = ImGui::GetWindowDrawList();
             if (purchased) draw->AddRectFilled(cardPosition, cardEnd, IM_COL32(32, 36, 36, 142), 9 * ui.scale);
             const float width = GoldUi::Width(model.rewardBallCost, 24 * ui.scale, 21 * ui.scale);
-            const ImVec2 price = ui.At(x + 165 - width / (2 * ui.scale), cardTop + 261);
+            const ImVec2 price = ui.At(x + 165 - width / (2 * ui.scale),
+                cardTop + RewardFieldLayout::NormalCardHeight + 6);
             draw->AddRectFilled(ImVec2(price.x - 12 * ui.scale, price.y - 2 * ui.scale),
                 ImVec2(price.x + width + 12 * ui.scale, price.y + 26 * ui.scale),
                 IM_COL32(35, 29, 24, 242), 7 * ui.scale);
@@ -193,7 +222,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         else
         {
             auto* draw = ImGui::GetWindowDrawList();
-            draw->AddRectFilled(ui.At(x + 69, cardTop), ui.At(x + 261, cardTop + 256),
+            draw->AddRectFilled(ui.At(cardLeft, cardTop), ui.At(cardLeft + hitWidth, cardTop + hitHeight),
                 IM_COL32(20, 31, 32, 230), 9 * ui.scale);
             ui.Text("候補がありません", x + 85, cardTop + 108, 160, 48, 23, Cream);
         }
@@ -204,9 +233,10 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     if (!relics)
     {
         const bool upgradeAvailable = std::any_of(model.upgradeTargets.begin(), model.upgradeTargets.end(), canUpgrade);
-        ui.Text(relics ? "レリックを1つ選択" : "追加報酬（強化・ゴールドから1つ）", 458, 487, 532, 30, 27);
-        ui.Art("assets/UI/Lounge/reward_upgrade.png", 190, RewardFieldLayout::NormalBonusTop, 470, 127);
-        const bool upgradeClicked = ui.Hit("upgrade_reward", 190, RewardFieldLayout::NormalBonusTop, 470, 127);
+        ui.Text("追加報酬（強化・ゴールドから1つ）", 458, RewardFieldLayout::NormalBonusHeadingTop, 532, 30, 27);
+        ImageRegion(panel, "assets/UI/Lounge/reward_upgrade.png", ui.At(190, RewardFieldLayout::NormalBonusTop),
+            ui.At(660, RewardFieldLayout::NormalBonusTop + RewardFieldLayout::NormalBonusHeight), ImVec2(0, 0), ImVec2(1, 1));
+        const bool upgradeClicked = ui.Hit("upgrade_reward", 190, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight);
         const bool upgradeHovered = ImGui::IsItemHovered();
         if (!chosen && !relics && upgradeAvailable &&
             (upgradeClicked || (keyboardConfirm && intent.selectedRewardIndex == 1)))
@@ -222,19 +252,20 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
             drawGallery();
             return intent;
         }
-        ui.Highlight(190, RewardFieldLayout::NormalBonusTop, 470, 127, false, upgradeHovered && !chosen, upgradeAvailable && !relics && !chosen);
+        ui.Highlight(190, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight, false, upgradeHovered && !chosen, upgradeAvailable && !relics && !chosen);
         if (upgradeHovered && !upgradeAvailable && !relics)
             ImGui::SetTooltip("強化できるボール、または強化に必要なゴールドがありません。");
-        ui.Art("assets/UI/Lounge/reward_money.png", 788, RewardFieldLayout::NormalBonusTop, 470, 127);
-        if (ui.Hit("money_reward", 788, RewardFieldLayout::NormalBonusTop, 470, 127) && !chosen && !relics)
+        ImageRegion(panel, "assets/UI/Lounge/reward_money.png", ui.At(788, RewardFieldLayout::NormalBonusTop),
+            ui.At(1258, RewardFieldLayout::NormalBonusTop + RewardFieldLayout::NormalBonusHeight), ImVec2(0, 0), ImVec2(1, 1));
+        if (ui.Hit("money_reward", 788, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight) && !chosen && !relics)
         { intent.selectedRewardIndex = 2; intent.confirm = true; }
         if (keyboardConfirm && intent.selectedRewardIndex == 2 && !chosen && !relics)
             intent.confirm = true;
-        ui.Highlight(788, RewardFieldLayout::NormalBonusTop, 470, 127, false, ImGui::IsItemHovered() && !chosen, !relics && !chosen);
-        ui.Text("ボールを強化", 390, RewardFieldLayout::NormalBonusTop+17, 260, 35, 24);
-        ui.Text("15 / 30 ゴールド", 390, RewardFieldLayout::NormalBonusTop+64, 260, 30, 19, Gold);
-        ui.Text(("ゴールド +"+std::to_string(model.extraMoneyAmount)).c_str(), 968, RewardFieldLayout::NormalBonusTop+38, 270, 40, 25);
-        ui.Text("詳細：右クリック ／ 左クリックで購入確認 ／ 追加報酬はどちらか1つ", 220, 654, 1008, 24, 22);
+        ui.Highlight(788, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight, false, ImGui::IsItemHovered() && !chosen, !relics && !chosen);
+        ui.Text("ボールを強化", 390, RewardFieldLayout::NormalBonusTop+4, 260, 35, 24);
+        ui.Text("15 / 30 ゴールド", 390, RewardFieldLayout::NormalBonusTop+42, 260, 30, 19, Gold);
+        ui.Text(("ゴールド +"+std::to_string(model.extraMoneyAmount)).c_str(), 968, RewardFieldLayout::NormalBonusTop+20, 270, 40, 25);
+        ui.Text("詳細：右クリック ／ 左クリックで購入確認 ／ 追加報酬はどちらか1つ", 220, RewardFieldLayout::NormalHintTop, 1008, 24, 22);
     }
 
     // 描き込まれた緑のボタンを、金枠付きの赤いスキップ用プレートに置き換える。
@@ -249,7 +280,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         atButton(923, 107), atButton(525, 107), atButton(506, 87), atButton(506, 25)};
     draw->AddConvexPolyFilled(inner, 8, IM_COL32(139, 29, 48, 255));
     ui.Text(relics ? "受け取る" : chosen && purchased ? "次へ進む" : "スキップ",
-        526, buttonY+(relics ? 13 : 8), 396, relics ? 81 : 80, 36);
+        526, buttonY+(relics ? 13 : 4), 396, relics ? 81 : buttonHeight - 8, relics ? 36 : 28);
     if (ui.Hit("skip_reward", 500, buttonY, 448, buttonHeight))
     {
         if (relics) intent.confirm = true;
@@ -267,8 +298,8 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     // 戦闘の手札と同じ、位置が固定された操作可能な詳細パネル。閉じる
     // ボタンは、共通描画器が残した最終カーソル位置を使う。
     const auto* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowSize(ImVec2((std::min)(780.0f, viewport->WorkSize.x - 32.0f),
-        (std::min)(452.0f, viewport->WorkSize.y - 32.0f)), ImGuiCond_Appearing);
+    ImGui::SetNextWindowSize(ImVec2((std::min)(920.0f, viewport->WorkSize.x - 32.0f),
+        (std::min)(552.0f, viewport->WorkSize.y - 32.0f)), ImGuiCond_Appearing);
     ImGui::SetNextWindowPos(ui.At(724, 530), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     if (ImGui::BeginPopupModal(DetailPopup, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoSavedSettings))
     {

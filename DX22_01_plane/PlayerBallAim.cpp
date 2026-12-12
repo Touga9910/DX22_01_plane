@@ -198,6 +198,10 @@ void PlayerBall::UpdateShotPowerFromMouseDrag()
 void PlayerBall::CancelMousePowerDrag()
 {
 	m_IsPowerDragging = false;                                      // パワードラッグを終了する
+	m_ShotPower = m_MinShotPower;
+	m_PowerDragStartMousePos = {};
+	m_LockedAimAngle = m_AimAngle;
+	m_LockedShotDirection = Vector3::Zero;
 	m_PreTrajectoryDirty = true;                                    // 方向合わせに戻るため予測線を更新対象にする
 	GameBattleCommands::CancelShot();				// 方向合わせ状態へ戻す
 }

@@ -164,8 +164,9 @@ namespace BallAbilityReadiness
     inline BadgeLayout LayoutBadge(ImVec2 cardPosition, ImVec2 cardSize, const char* hint)
     {
         BadgeLayout result;
-        result.minimum = {cardPosition.x + cardSize.x * .10f, cardPosition.y + cardSize.y * .53f - 20};
-        result.maximum = {cardPosition.x + cardSize.x * .90f, cardPosition.y + cardSize.y * .53f - 2};
+        // 説明欄は高さ39.5%から始まるため、ヒントはその上のイラスト側へ置く。
+        result.minimum = {cardPosition.x + cardSize.x * .10f, cardPosition.y + cardSize.y * .375f - 20};
+        result.maximum = {cardPosition.x + cardSize.x * .90f, cardPosition.y + cardSize.y * .375f - 2};
         result.fontSize = 13;
         const float width = (std::max)(1.0f, result.maximum.x - result.minimum.x - 8);
         const float measured = ImGui::GetFont()->CalcTextSizeA(result.fontSize, FLT_MAX, 0, hint).x;

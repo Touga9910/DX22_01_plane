@@ -171,10 +171,10 @@ namespace
         {
             const float gap = 14 * scale;
             const float width = (std::max)(1.0f, size.x - ImGui::GetStyle().ScrollbarSize);
-            const int columns = std::clamp(static_cast<int>((width + gap) / (155 * scale + gap)),
-                1, inspector ? 5 : 6);
+            const int columns = std::clamp(static_cast<int>((width + gap) / (216 * scale + gap)),
+                1, inspector ? 4 : 5);
             const float cellWidth = (width + gap) / columns;
-            const float cardWidth = (std::min)(cellWidth - gap, 192 * scale);
+            const float cardWidth = (std::min)(cellWidth - gap, 252 * scale);
             const float cardHeight = cardWidth * 4 / 3;
             const bool materials = mode == Mode::SelectMaterials;
             const bool showPrices = mode != Mode::Inspect && !materials && money >= 0;
@@ -278,14 +278,16 @@ namespace
     {
         const ImVec2 start = ImGui::GetCursorScreenPos();
         const float width = (std::max)(1.0f, availableWidth - ImGui::GetStyle().ScrollbarSize);
-        const float cardWidth = std::clamp(width - 4 * scale, 1.0f, 184 * scale);
+        const float cardWidth = std::clamp(width - 4 * scale, 1.0f, 240 * scale);
         const float cardHeight = cardWidth * 4 / 3;
         BallCardPresentation::DrawBallCardArtwork(ball, ball.status.attack,
             Offset(start, (width - cardWidth) * 0.5f, 0), ImVec2(cardWidth, cardHeight));
         ImGui::Dummy(ImVec2(1, cardHeight + 8 * scale));
         ImGui::TextWrapped("%s", PlayerBallText::GetStats(ball, ball.status).c_str());
         ImGui::Separator();
+        ImGui::PushFont(nullptr, 22 * scale);
         ImGui::TextWrapped("%s", PlayerBallText::GetShortDescription(ball).c_str());
+        ImGui::PopFont();
         ImGui::TextWrapped("%s", PlayerBallText::GetDescription(ball.definitionId));
     }
 
@@ -330,7 +332,7 @@ namespace
 
         const ImVec2 origin = ImGui::GetCursorScreenPos();
         const float width = ImGui::GetContentRegionAvail().x;
-        const float cardWidth = (std::min)(width * 0.36f, 152 * scale);
+        const float cardWidth = (std::min)(width * 0.40f, 240 * scale);
         const float cardHeight = cardWidth * 4 / 3;
         auto* draw = ImGui::GetWindowDrawList();
         CenteredText(draw, Offset(origin, width * 0.25f, 11 * scale), 19 * scale, "強化前");

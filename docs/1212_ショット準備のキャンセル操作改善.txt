@@ -1,0 +1,35 @@
+作成日：2026年12月12日
+
+実装前の判断
+・プレイヤーに見える変化：威力調整中の右クリックでは選択中の球を保持して方向合わせへ戻り、続く右クリックで球選択へ戻る。
+・強める柱：狙い。角度を修正したい場合に球を再選択する手間を減らす。
+・取得前後・強化前後の狙い：球と強化の効果は変えず、選んだ球の角度と威力を調整し直せる。
+・危険：キャンセルが発射やターン消費につながらないこと、一度の右クリックで複数段階を戻さないことが必要。
+・成功条件と確認方法：Gameの手札キャンセルを方向合わせの状態だけに限定し、既存のPlayerBallによる威力キャンセルと予測線の更新を維持する。既存の手札UI回帰テストで状態別に確認し、ビルドと実画面での確認範囲を最終報告する。
+
+原因と処理の責任
+・Game.cppのUpdateは、UpdateBallSelectionを実行してからWorld().Updateを呼び、その中でPlayerBall::UpdateAimが動く。
+・従来のGame::UpdateBallSelectionは戦闘状態を調べず右クリックで手札を再表示したため、威力調整のキャンセルも球選択まで戻っていた。
+・Game::UpdateBallSelectionは方向合わせ中だけ球選択へのキャンセルを扱う。
+・PlayerBall::UpdateAimは威力ドラッグ中のキャンセルを扱う。CancelMousePowerDragが一時値をリセットし、GameBattleCommands::CancelShotから戦闘を方向合わせへ戻す。
+・Game側は威力調整状態の右クリックを処理しないため、同じフレームで手札まで戻らない。次の入力更新で右クリックの押下エッジが終了する。
+・キャンセル後のUpdateAimは従来と同じ予測線更新へ進む。m_PreTrajectoryDirtyにより方向と最小威力の予測を再生成する。
+・ショット中、敵行動中などは手札を再表示しない。MCP/自動ショットの発射経路、球の消費、戦闘ターンの進行は変更しない。
+
+設計判断
+・入力消費の共通機構や新しい状態クラスは追加せず、既存の更新順と戦闘状態の責任分担を使用する。
+・フレームあたりの追加負荷は、手札のキャンセル条件で戦闘状態を一度読むだけ。
+・今後更新順を変える場合は、Gameの手札処理がPlayerBallの照準更新より先であることを保つか、キャンセル入力の処理を一か所に集約する必要がある。
+
+コード参照
+・DX22_01_plane/Game.cpp:341、366：手札入力を処理してからワールド内のPlayerBallを更新する。
+・DX22_01_plane/GameBallSelection.cpp:85、97：UpdateBallSelection。球選択に戻す条件を方向合わせの状態だけに限定する。
+・DX22_01_plane/PlayerBallAim.cpp:22、198：UpdateAim、CancelMousePowerDrag。ドラッグ取り消しと予測線の更新を行う。
+・DX22_01_plane/GameBattleBridge.cpp:1388：NotifyBattleShotCancelled。戦闘コントローラーを方向合わせへ戻す。
+・DX22_01_plane/tools/test_ball_selection_ui.cpp:436：手札UIの既存テストで威力調整中と発射後の右クリックによる誤遷移を検査する。
+
+自動検証
+・test_ball_selection_ui：Debug x64ビルド成功、実行終了コード0。威力調整・球移動・敵行動・ターン終了・戦闘終了・非活動状態で右クリックしても手札が表示されず、選択中の球インスタンスIDも維持する。方向合わせ状態の別の右クリックで従来どおり球選択へ戻る。
+・test_input_runtime：Debug x64ビルド成功、実行終了コード0。入力初期値、取得失敗、切断と復帰を検証。
+・ログ：logs/native_tests/ui_cancel_1212/test_ball_selection_ui/{build.log,test.log}、logs/native_tests/ui_cancel_1212/test_input_runtime/{build.log,test.log}。
+・手札UIテストはGPUとPlayerBall実体を境界で置換しているため、実際のマウスドラッグ後の予測線の見た目、ターン表示、MCP連続操作の実画面確認はこのテストの確認範囲に含まれない。

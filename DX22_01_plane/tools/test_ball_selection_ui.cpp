@@ -8,6 +8,7 @@
 #include "../GameRewardState.h"
 #include "../GameStageOverrideState.h"
 #include "../GameBallSelectionState.h"
+#include "../GameBattleView.h"
 #include "../GameBalanceRuntime.h"
 #include "../GameSettingsRuntime.h"
 #include "../GamePersistenceRuntime.h"
@@ -46,6 +47,7 @@ namespace
     ImVec2 cardCenter[7];
     ImVec2 cardPosition[7], cardSize[7];
     int drawnDetails = 0;
+    BattleState battleState = BattleState::AimingDirection;
     GameWorld emptyWorld;
 }
 
@@ -88,6 +90,7 @@ int Game::GetPlayerAnchorStacks() const { return 0; }
 const PierceTraceRules::State& Game::GetPierceTraceState() const { static PierceTraceRules::State state; return state; }
 const CushionChargeRules::State& Game::GetCushionCharges() const { static CushionChargeRules::State state; return state; }
 bool Input::GetKeyTrigger(int key) { return triggeredKey == key; }
+BattleState GameBattleView::State() { return battleState; }
 void PlayerBall::CancelShotPreparationInput() { assert(false); }
 
 // リンクした製品版ブリッジの翻訳単位にある、無関係な一時停止・報酬・自動操作の
@@ -331,14 +334,23 @@ int main()
             ImGui::NewFrame(); auto result=presentation.DrawBallSelection(model); ImGui::Render(); return result;
         };
         frame();frame();
+        const ImVec2 normalPosition = cardPosition[0], normalSize = cardSize[0];
+        const ImVec2 aboveNormal(normalPosition.x + normalSize.x * .5f, normalPosition.y - 5);
+        frame(aboveNormal);
+        assert(cardSize[0].x == normalSize.x && !frame(aboveNormal,true).confirmSelection);
+        frame();frame(ImVec2(normalPosition.x + normalSize.x * .5f, normalPosition.y + normalSize.y * .5f));
+        assert(cardSize[0].x > normalSize.x);
+        frame(aboveNormal);
+        assert(cardSize[0].x > normalSize.x && frame(aboveNormal,true).confirmSelection);
+        frame();frame();
         for(const char* hint:{reinterpret_cast<const char*>(u8"重量5/5 命中+周囲敵"),
             reinterpret_cast<const char*>(u8"反射6/6 命中→跳弾"),reinterpret_cast<const char*>(u8"印5+敵 命中→範囲"),
             reinterpret_cast<const char*>(u8"射出5体 痕3/蓄15"),reinterpret_cast<const char*>(u8"印4 単体追撃可/範囲5")})
         {
             const auto badge=BallAbilityReadiness::LayoutBadge(cardPosition[0],cardSize[0],hint);
             const float measured=io.FontDefault->CalcTextSizeA(badge.fontSize,FLT_MAX,0,hint).x;
-            assert(badge.minimum.y>cardPosition[0].y+cardSize[0].y*.28f);
-            assert(badge.maximum.y<cardPosition[0].y+cardSize[0].y*.535f);
+            assert(badge.minimum.y>cardPosition[0].y+cardSize[0].y*.16f); // 名称欄より下。
+            assert(badge.maximum.y<cardPosition[0].y+cardSize[0].y*.395f); // 説明欄より上。
             assert(measured<=badge.maximum.x-badge.minimum.x-8+.01f && badge.fontSize>=9);
         }
         const auto badge=BallAbilityReadiness::LayoutBadge(cardPosition[0],cardSize[0],model.abilityHints[0].c_str());
@@ -430,6 +442,25 @@ int main()
         assert(!GameDebugHost::State(game).IsSelectionInteractive());
         GameDebugHost::Frame(game, 0, {-100,-100}, false, 0, .5f);
         assert(GameDebugHost::State(game).IsShotReady());
+        const auto selectedId = game.GetBallOffer(1)->instanceId;
+        // 威力調整中はPlayerBallが角度合わせへのキャンセルを処理する。
+        // Gameが同じ右クリックで手札まで戻してはならない。
+        battleState = BattleState::AimingPower;
+        GameDebugHost::Frame(game, VK_RBUTTON);
+        assert(GameDebugHost::State(game).IsShotReady());
+        assert(GameDebugHost::State(game).HandHiddenRatio() == 1.0f);
+        assert(game.GetSelectedBallOfferIndex() == 1);
+        assert(game.GetBallOffer(1)->instanceId == selectedId);
+        for (BattleState state : {BattleState::BallsMoving, BattleState::EnemyAttack,
+            BattleState::TurnEnd, BattleState::Finished, BattleState::Inactive})
+        {
+            battleState = state;
+            GameDebugHost::Frame(game, VK_RBUTTON);
+            assert(GameDebugHost::State(game).IsShotReady());
+            assert(game.GetBallOffer(1)->instanceId == selectedId);
+        }
+        battleState = BattleState::AimingDirection;
+        GameDebugHost::Frame(game); // 前の押下とは別のキャンセル操作。
         GameDebugHost::Frame(game, VK_RBUTTON);
         GameDebugHost::Frame(game, 0, {-100,-100}, false, 0, .5f);
         assert(GameDebugHost::State(game).IsSelectionInteractive());

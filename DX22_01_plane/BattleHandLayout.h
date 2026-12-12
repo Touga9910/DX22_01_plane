@@ -34,12 +34,12 @@ struct BattleHandLayout
         if (offerCount <= 0) return result;
         hiddenRatio = std::clamp(hiddenRatio, 0.0f, 1.0f);
         const float eased = hiddenRatio * hiddenRatio * (3.0f - 2.0f * hiddenRatio);
-        const float horizontalPadding = std::clamp(width * 0.105f, 70.0f, 132.0f);
-        result.cardHeightLimit = std::clamp(height * 0.31f, 228.0f, 280.0f);
+        const float horizontalPadding = std::clamp(width * 0.065f, 48.0f, 100.0f);
+        result.cardHeightLimit = std::clamp(height * 0.40f, 252.0f, 360.0f);
         result.cardBottom = height - 12.0f + eased * (result.cardHeightLimit + 52.0f);
         const float availableWidth = (width - horizontalPadding * 2.0f -
             Gap * static_cast<float>((std::max)(0, offerCount - 1))) / static_cast<float>(offerCount);
-        result.cardWidth = (std::max)(0.0f, (std::min)({210.0f, availableWidth,
+        result.cardWidth = (std::max)(0.0f, (std::min)({270.0f, availableWidth,
             result.cardHeightLimit * CardAspectRatio}));
         result.cardHeight = result.cardWidth / CardAspectRatio;
         result.cardsWidth = result.cardWidth * static_cast<float>(offerCount) +

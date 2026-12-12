@@ -1,5 +1,6 @@
 ﻿#include "Game.h"
 #include "GameBallSelectionState.h"
+#include "GameBattleView.h"
 #include "GamePresentation.h"
 #include "GameDebugController.h"
 #include "GameRuntime.h"
@@ -91,6 +92,9 @@ void Game::UpdateBallSelection(float deltaSeconds)
 
 	m_BallSelectionState->Update(deltaSeconds);
 	if (m_BallSelectionState->IsShotReady() &&
+		// 威力調整の右クリックは、この後のPlayerBall::UpdateAimが
+		// 方向合わせに戻す。ここで手札まで戻すと一段飛ばしてしまう。
+		GameBattleView::State() == BattleState::AimingDirection &&
 		m_GamePresentation != nullptr &&
 		!m_GamePresentation->IsBattleInteractionBlocked() &&
 		!ImGui::GetIO().WantCaptureMouse &&

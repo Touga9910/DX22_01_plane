@@ -114,6 +114,9 @@ int main()
 		{
 			const PlayerBallData ball = AtLevel(definition, level);
 			ExpectSentenceBreaks(PlayerBallText::GetShortDescription(ball));
+			// イベント専用球を提示しても「特殊効果なし」の既定文へ落とさない。
+			if (IsEventExclusiveBall(ball.definitionId))
+				assert(PlayerBallText::GetOfferCondition(ball).find(PlayerBallText::Utf8(u8"特殊効果なし")) == std::string::npos);
 			const auto rich = PlayerBallText::GetCardText(ball);
 			assert(!rich.effect.empty());
 			assert(PlayerBallText::GetCardDescription(ball) == PlayerBallText::GetShortDescription(ball));
@@ -176,12 +179,12 @@ int main()
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 0, u8"×1.25");
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 1, u8"×1.50");
 	ExpectContains(loaded.ballDefinitions, "player_collision_boost", 2, u8"×1.75");
-	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 0, u8"反射スタック+1を追加");
-	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 1, u8"反射スタック+2を追加");
-	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 2, u8"反射スタック+3を追加");
-	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 0, u8"消費1個につきシールド+1");
-	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 1, u8"消費1個につきシールド+2");
-	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 2, u8"消費1個につきシールド+3");
+	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 0, u8"反射スタック+1");
+	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 1, u8"反射スタック+2");
+	ExpectContains(loaded.ballDefinitions, "player_reflection_setup", 2, u8"反射スタック+3");
+	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 0, u8"1個につきシールド+1");
+	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 1, u8"1個につきシールド+2");
+	ExpectContains(loaded.ballDefinitions, "player_stop_shield", 2, u8"1個につきシールド+3");
 	ExpectContains(loaded.ballDefinitions, "player_ricochet_finisher", 0, u8"衝突3回");
 	ExpectContains(loaded.ballDefinitions, "player_ricochet_finisher", 1, u8"衝突2回");
 	ExpectContains(loaded.ballDefinitions, "player_ricochet_finisher", 2, u8"速度維持98%");
@@ -199,7 +202,7 @@ int main()
 		assert(originText.find(std::string(PlayerBallText::Utf8(u8"最初の敵に敵錨スタック+")) +
 			std::to_string(origin.status.anchorEnemyStackGenerate)) != std::string::npos);
 		if (origin.status.nextAnchorGrantBonus > 0)
-			assert(originText.find(std::string(PlayerBallText::Utf8(u8"次のアンカー軸の球の付与に敵錨スタック+")) +
+			assert(originText.find(std::string(PlayerBallText::Utf8(u8"次のアンカー軸の付与敵錨スタック+")) +
 				std::to_string(origin.status.nextAnchorGrantBonus)) != std::string::npos);
 		const PlayerBallData heavy = AtLevel(
 			FindBall(loaded.ballDefinitions, "player_heavy"), level);
@@ -220,10 +223,10 @@ int main()
 		"player_reflection_setup", "player_origin_anchor"})
 		ExpectContains(balls, id, 0, u8"デッキに");
 
-	ExpectContains(balls, "player_refractive_pierce", 0, u8"貫通時、その敵の中心に向けて");
-	ExpectContains(balls, "player_ricochet_finisher", 0, u8"衝突3回につき衝突時ダメージ+1");
-	ExpectContains(balls, "player_ricochet_finisher", 1, u8"衝突2回につき衝突時ダメージ+1");
-	ExpectContains(balls, "player_lightweight", 0, u8"デッキに貫通軸があれば貫通スタック+1");
+	ExpectContains(balls, "player_refractive_pierce", 0, u8"貫通時、敵の中心へ");
+	ExpectContains(balls, "player_ricochet_finisher", 0, u8"衝突3回ごとに衝突時ダメージ+1");
+	ExpectContains(balls, "player_ricochet_finisher", 1, u8"衝突2回ごとに衝突時ダメージ+1");
+	ExpectContains(balls, "player_lightweight", 0, u8"デッキに貫通軸で貫通スタック+1");
 	ExpectContains(balls, "player_anchor", 0, u8"自錨スタック4個ごとに敵錨スタック+1");
 	std::cout << "player ball text tests passed\n";
 	return 0;

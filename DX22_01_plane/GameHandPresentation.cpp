@@ -77,6 +77,11 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 		IM_COL32(5, 9, 15, 218),
 		IM_COL32(5, 9, 15, 218));
 	int hoveredIndex = -1;
+	auto* hoverStorage = ImGui::GetStateStorage();
+	const ImGuiID hoverIndexKey = ImGui::GetID("##previous_hovered_card");
+	const ImGuiID hoverFrameKey = ImGui::GetID("##previous_hovered_frame");
+	const int previousHover = hoverStorage->GetInt(hoverFrameKey, -2) == ImGui::GetFrameCount() - 1
+		? hoverStorage->GetInt(hoverIndexKey, -1) : -1;
 	if (model.selectionInteractive)
 	{
 		const ImVec2 mouse = ImGui::GetIO().MousePos;
@@ -91,7 +96,22 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 				break;
 			}
 		}
+		// 前フレームに実際に拡大した1枚だけ、その見えている上端・左右を維持する。
+		// 未ホバーのカードの外側から、新たなホバーやクリックを発生させない。
+		if (hoveredIndex < 0 && previousHover >= 0 && previousHover < offerCount)
+		{
+			const float slotLeft = cardsStartX + previousHover * (fixedCardSize.x + gap);
+			const float left = slotLeft - fixedCardSize.x * (hoverScale - 1.0f) * 0.5f;
+			const float top = cardBottom - fixedCardSize.y * hoverScale - hoverLift;
+			if (mouse.x >= left && mouse.x <= left + fixedCardSize.x * hoverScale &&
+				mouse.y >= top && mouse.y <= cardBottom - hoverLift)
+			{
+				hoveredIndex = previousHover;
+			}
+		}
 	}
+	hoverStorage->SetInt(hoverIndexKey, hoveredIndex);
+	hoverStorage->SetInt(hoverFrameKey, ImGui::GetFrameCount());
 
 	const int guideIndex = hoveredIndex >= 0 ? hoveredIndex : model.selectedOfferIndex;
 	std::optional<ImVec2> guideAnchor;
@@ -177,8 +197,8 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 
 	const ImGuiViewport* detailViewport = ImGui::GetMainViewport();
 	ImGui::SetNextWindowSize(ImVec2(
-		(std::min)(780.0f, detailViewport->WorkSize.x - 32.0f),
-			(std::min)(452.0f, detailViewport->WorkSize.y - 32.0f)),
+		(std::min)(920.0f, detailViewport->WorkSize.x - 32.0f),
+			(std::min)(552.0f, detailViewport->WorkSize.y - 32.0f)),
 		ImGuiCond_Appearing);
 	if (ImGui::BeginPopupModal("ボール詳細", nullptr, ImGuiWindowFlags_NoResize))
 	{

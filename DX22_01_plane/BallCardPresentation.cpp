@@ -5,6 +5,7 @@
 #include "CombatOverlayDrawing.h"
 #include "Renderer.h"
 #include "imgui/imgui.h"
+#include "imgui/imgui_impl_dx11.h"
 #include "stb_image.h"
 
 #pragma execution_character_set("utf-8")
@@ -48,7 +49,7 @@ namespace
 		/// <summary>
 		/// ボールカードの背景・枠・アイコンの画像を初回だけ読み込む。
 		/// </summary>
-		void Load(bool grayscale = false)
+		void Load()
 		{
 			if (m_LoadAttempted)
 			{
@@ -56,16 +57,16 @@ namespace
 			}
 			m_LoadAttempted = true;
 
-			LoadTexture("assets/UI/Cards/card_base.png", m_Base, grayscale);
-			LoadTexture("assets/UI/Cards/frame_generic.png", m_Frames[CategoryIndex(BallCategory::Standard)], grayscale);
-			LoadTexture("assets/UI/Cards/frame_heavy.png", m_Frames[CategoryIndex(BallCategory::Heavy)], grayscale);
-			LoadTexture("assets/UI/Cards/frame_pierce.png", m_Frames[CategoryIndex(BallCategory::Pierce)], grayscale);
-			LoadTexture("assets/UI/Cards/frame_reflect.png", m_Frames[CategoryIndex(BallCategory::Bounce)], grayscale);
-			LoadTexture("assets/UI/Cards/frame_anchor.png", m_Frames[CategoryIndex(BallCategory::Anchor)], grayscale);
-			LoadTexture("assets/UI/Cards/card_heavy.png", m_Icons[CategoryIndex(BallCategory::Heavy)], grayscale);
-			LoadTexture("assets/UI/Cards/card_pierce.png", m_Icons[CategoryIndex(BallCategory::Pierce)], grayscale);
-			LoadTexture("assets/UI/Cards/card_reflect.png", m_Icons[CategoryIndex(BallCategory::Bounce)], grayscale);
-			LoadTexture("assets/UI/Cards/card_anchor_green.png", m_Icons[CategoryIndex(BallCategory::Anchor)], grayscale);
+			LoadTexture("assets/UI/Cards/card_base.png", m_Base);
+			LoadTexture("assets/UI/Cards/frame_generic.png", m_Frames[CategoryIndex(BallCategory::Standard)]);
+			LoadTexture("assets/UI/Cards/frame_heavy.png", m_Frames[CategoryIndex(BallCategory::Heavy)]);
+			LoadTexture("assets/UI/Cards/frame_pierce.png", m_Frames[CategoryIndex(BallCategory::Pierce)]);
+			LoadTexture("assets/UI/Cards/frame_reflect.png", m_Frames[CategoryIndex(BallCategory::Bounce)]);
+			LoadTexture("assets/UI/Cards/frame_anchor.png", m_Frames[CategoryIndex(BallCategory::Anchor)]);
+			LoadTexture("assets/UI/Cards/card_heavy.png", m_Icons[CategoryIndex(BallCategory::Heavy)]);
+			LoadTexture("assets/UI/Cards/card_pierce.png", m_Icons[CategoryIndex(BallCategory::Pierce)]);
+			LoadTexture("assets/UI/Cards/card_reflect.png", m_Icons[CategoryIndex(BallCategory::Bounce)]);
+			LoadTexture("assets/UI/Cards/card_anchor_green.png", m_Icons[CategoryIndex(BallCategory::Anchor)]);
 		}
 
 		/// <summary>
@@ -76,8 +77,6 @@ namespace
 			m_Base = {};
 			m_Frames = {};
 			m_Icons = {};
-			m_ResourceIcons = {};
-			m_ResourceIconLoadAttempted = {};
 			m_LoadAttempted = false;
 		}
 
@@ -107,32 +106,6 @@ namespace
 			return texture.IsValid() ? &texture : nullptr;
 		}
 
-		/// <summary>
-		/// 説明文の資源アイコンだけを必要になった時点で灰色画像として保持する。
-		/// </summary>
-		const BallCardTexture* GrayscaleResourceIcon(CombatOverlayDrawing::CombatIconKind kind)
-		{
-			using CombatOverlayDrawing::CombatIconKind;
-			const std::size_t index = static_cast<std::size_t>(kind) -
-				static_cast<std::size_t>(CombatIconKind::ResourceHeavy);
-			static constexpr std::array<const char*, 5> paths = {
-				"assets/UI/Combat/resource_heavy.png",
-				"assets/UI/Combat/resource_pierce.png",
-				"assets/UI/Combat/resource_reflect.png",
-				"assets/UI/Combat/resource_anchor.png",
-				"assets/UI/Combat/resource_enemy_anchor.png",
-			};
-			if (index >= paths.size()) return nullptr;
-			if (!m_ResourceIconLoadAttempted[index])
-			{
-				m_ResourceIconLoadAttempted[index] = true;
-				// 戦闘HUDと同じく余白を含む画像全体を使い、位置とサイズを保つ。
-				LoadTexture(paths[index], m_ResourceIcons[index], true, false);
-			}
-			const auto& texture = m_ResourceIcons[index];
-			return texture.IsValid() ? &texture : nullptr;
-		}
-
 	private:
 		/// <summary>
 		/// ボール種別を枠とアイコンの配列インデックスに変換する。
@@ -153,7 +126,7 @@ namespace
 		/// カード画像を読み込み、描画に使うDirect3Dのテクスチャビューを作る。
 		/// </summary>
 		static bool LoadTexture(const char* path, BallCardTexture& destination,
-			bool grayscale = false, bool trimPadding = true)
+			bool trimPadding = true)
 		{
 			int channels = 0;
 			unsigned char* pixels = stbi_load(
@@ -221,18 +194,6 @@ namespace
 				return false;
 			}
 
-			if (grayscale)
-			{
-				// 輝度へ変換した別テクスチャを作る。原本と透明度は変更しない。
-				const std::size_t byteCount = static_cast<std::size_t>(destination.width) * destination.height * 4u;
-				for (std::size_t offset = 0; offset < byteCount; offset += 4u)
-				{
-					const auto gray = static_cast<unsigned char>(
-						(54u * pixels[offset] + 183u * pixels[offset + 1u] + 19u * pixels[offset + 2u]) / 256u);
-					pixels[offset] = pixels[offset + 1u] = pixels[offset + 2u] = gray;
-				}
-			}
-
 			D3D11_TEXTURE2D_DESC description{};
 			description.Width = static_cast<UINT>(destination.width);
 			description.Height = static_cast<UINT>(destination.height);
@@ -273,18 +234,52 @@ namespace
 		BallCardTexture m_Base;
 		std::array<BallCardTexture, 5> m_Frames{};
 		std::array<BallCardTexture, 5> m_Icons{};
-		std::array<BallCardTexture, 5> m_ResourceIcons{};
-		std::array<bool, 5> m_ResourceIconLoadAttempted{};
 	};
 
 	/// <summary>
 	/// ボールカードの画像を保有する共有リソースを返す。
 	/// </summary>
-	BallCardArtResources& GetBallCardArtResources(bool grayscale = false)
+	BallCardArtResources& GetBallCardArtResources()
 	{
 		static BallCardArtResources resources;
-		static BallCardArtResources grayscaleResources;
-		return grayscale ? grayscaleResources : resources;
+		return resources;
+	}
+
+	Microsoft::WRL::ComPtr<ID3D11PixelShader> grayscaleShader;
+	bool grayscaleShaderAttempted = false;
+
+	// ImGui標準のテクスチャ×頂点色を輝度化する。画像・文字・アイコンを
+	// 同じ描画区間で処理し、透明度はそのまま残す。原画像の複製は不要。
+	bool PrepareGrayscaleShader()
+	{
+		if (grayscaleShaderAttempted) return grayscaleShader != nullptr;
+		auto* device = Renderer::GetDevice();
+		if (!device) return false;
+		grayscaleShaderAttempted = true;
+		static constexpr char source[] = R"(
+			struct PS_INPUT { float4 pos : SV_POSITION; float4 col : COLOR0; float2 uv : TEXCOORD0; };
+			sampler sampler0;
+			Texture2D texture0;
+			float4 main(PS_INPUT input) : SV_Target {
+				float4 color = input.col * texture0.Sample(sampler0, input.uv);
+				float gray = dot(color.rgb, float3(0.2126, 0.7152, 0.0722));
+				return float4(gray, gray, gray, color.a);
+			})";
+		Microsoft::WRL::ComPtr<ID3DBlob> bytecode, errors;
+		HRESULT result = D3DCompile(source, sizeof(source) - 1, nullptr, nullptr, nullptr,
+			"main", "ps_4_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0,
+			bytecode.GetAddressOf(), errors.GetAddressOf());
+		if (SUCCEEDED(result))
+			result = device->CreatePixelShader(bytecode->GetBufferPointer(), bytecode->GetBufferSize(),
+				nullptr, grayscaleShader.GetAddressOf());
+		if (FAILED(result)) std::cerr << "Ball card grayscale shader creation failed: " << result << '\n';
+		return SUCCEEDED(result);
+	}
+
+	void UseGrayscaleShader(const ImDrawList*, const ImDrawCmd*)
+	{
+		auto* state = static_cast<ImGui_ImplDX11_RenderState*>(ImGui::GetPlatformIO().Renderer_RenderState);
+		if (state && grayscaleShader) state->DeviceContext->PSSetShader(grayscaleShader.Get(), nullptr, 0);
 	}
 
 	/// <summary>
@@ -408,9 +403,9 @@ namespace
 		static constexpr float NameTop = 0.066f;
 		static constexpr float NameRight = 0.88f;
 		static constexpr float NameBottom = 0.160f;
-		static constexpr float DescriptionLeft = 0.09f;
-		static constexpr float DescriptionTop = 0.535f;
-		static constexpr float DescriptionRight = 0.91f;
+		static constexpr float DescriptionLeft = 0.075f;
+		static constexpr float DescriptionTop = 0.395f;
+		static constexpr float DescriptionRight = 0.925f;
 		// 下端の装飾が最も高い枠に合わせ、全カテゴリで文字の高さをそろえる。
 		static constexpr float RoleCenterY = 0.90f;
 	};
@@ -427,7 +422,8 @@ void LoadResources() { GetBallCardArtResources().Load(); }
 void ResetResources()
 {
     GetBallCardArtResources().Reset();
-    GetBallCardArtResources(true).Reset();
+    grayscaleShader.Reset();
+    grayscaleShaderAttempted = false;
 }
 
 /// <summary>
@@ -435,18 +431,11 @@ void ResetResources()
 /// </summary>
 void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVec2& size, bool grayscale)
 {
-    if (grayscale && ball.category != BallCategory::Standard)
-    {
-        const char* path = ball.category == BallCategory::Heavy ? "assets/UI/Cards/card_heavy.png" :
-            ball.category == BallCategory::Pierce ? "assets/UI/Cards/card_pierce.png" :
-            ball.category == BallCategory::Bounce ? "assets/UI/Cards/card_reflect.png" : "assets/UI/Cards/card_anchor_green.png";
-        IllustratedUi::Image(ImGui::GetWindowDrawList(), path, position,
-            ImVec2(position.x + size.x, position.y + size.y), IM_COL32_WHITE, true, true);
-        return;
-    }
     auto& art = GetBallCardArtResources();
     art.Load();
     auto* draw = ImGui::GetWindowDrawList();
+    const bool shaderActive = grayscale && PrepareGrayscaleShader();
+    if (shaderActive) draw->AddCallback(UseGrayscaleShader, nullptr);
     if (const auto* icon = art.Icon(ball.category))
         DrawTextureContain(draw, *icon, position, ImVec2(position.x + size.x, position.y + size.y));
     else
@@ -461,6 +450,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
         draw->AddCircleFilled(ImVec2(center.x - radius * 0.3f, center.y - radius * 0.35f),
             radius * 0.23f, IM_COL32(255, 255, 255, 220));
     }
+    if (shaderActive) draw->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
 }
 
 	/// <summary>
@@ -480,8 +470,10 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 		BallCardInteraction interaction;
 		ImDrawList* drawList = ImGui::GetWindowDrawList();
 		const int firstVertex = drawList->VtxBuffer.Size;
-		BallCardArtResources& art = GetBallCardArtResources(grayscale);
-		art.Load(grayscale);
+		const bool shaderActive = grayscale && PrepareGrayscaleShader();
+		if (shaderActive) drawList->AddCallback(UseGrayscaleShader, nullptr);
+		BallCardArtResources& art = GetBallCardArtResources();
+		art.Load();
 		const auto ballColor = PlayerBallText::GetColor(ball);
 		const ImU32 accent = ImGui::ColorConvertFloat4ToU32(
 			ImVec4(ballColor[0], ballColor[1], ballColor[2], 1.0f));
@@ -521,10 +513,10 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 				*icon,
 				ImVec2(
 					position.x + size.x * 0.18f,
-					position.y + size.y * 0.18f),
+					position.y + size.y * 0.17f),
 				ImVec2(
 					cardMax.x - size.x * 0.18f,
-					position.y + size.y * 0.53f));
+					position.y + size.y * 0.39f));
 		}
 
 		if (const BallCardTexture* frame = art.Frame(ball.category))
@@ -669,7 +661,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			position.y + size.y * BallCardLayout::NameBottom);
 		drawList->PushClipRect(nameMinimum, nameMaximum, true);
 		addCenteredTextInRegion(
-			fontSize * 1.02f * readableScale,
+			fontSize * 1.12f * readableScale,
 			nameMinimum,
 			nameMaximum,
 			position.y + size.y * 0.088f,
@@ -677,7 +669,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			PlayerBallText::GetDisplayName(ball).c_str());
 		drawList->PopClipRect();
 
-		const float roleFontSize = fontSize * 0.82f * readableScale;
+		const float roleFontSize = fontSize * 0.76f * readableScale;
 		const float roleTextY = position.y + size.y * BallCardLayout::RoleCenterY - roleFontSize * 0.5f;
 		const ImVec2 descriptionMinimum(
 			position.x + size.x * BallCardLayout::DescriptionLeft,
@@ -685,7 +677,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 		const ImVec2 descriptionMaximum(
 			position.x + size.x * BallCardLayout::DescriptionRight,
 			(std::min)(footerPosition.y, roleTextY) - 3.0f * layoutScale);
-		const float descriptionPadding = size.x * 0.025f;
+		const float descriptionPadding = size.x * 0.020f;
 		const float descriptionTextLeft =
 			descriptionMinimum.x + descriptionPadding;
 		const float descriptionTextRight =
@@ -693,18 +685,18 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 		drawList->AddRectFilled(
 			descriptionMinimum,
 			descriptionMaximum,
-			IM_COL32(2, 11, 15, 168),
+			IM_COL32(2, 9, 13, 242),
 			7.0f * layoutScale);
 		drawList->PushClipRect(descriptionMinimum, descriptionMaximum, true);
 
 		const float attackTextY = descriptionMinimum.y + descriptionPadding;
 		sprintf_s(text, PlayerBallText::Utf8(u8"攻撃 %d  /  追突 %d"), attack, ball.status.impactAttack);
 		addText(
-			fontSize * 0.76f * readableScale,
+			fontSize * 0.90f * readableScale,
 			ImVec2(descriptionTextLeft, attackTextY),
 			IM_COL32(247, 229, 163, 255),
 			text);
-		const float dividerY = attackTextY + fontSize * 0.86f * readableScale;
+		const float dividerY = attackTextY + fontSize * 1.02f * readableScale;
 		drawList->AddLine(
 			ImVec2(descriptionTextLeft, dividerY),
 			ImVec2(descriptionTextRight, dividerY),
@@ -725,6 +717,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			float x, y, width;
 			bool common;
 			bool image;
+			bool numeric;
 		};
 		struct Layout
 		{
@@ -761,17 +754,20 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			const auto nextLine = [&]() { x = 0.0f; y += lineHeight; };
 			const auto add = [&](Resource resource, std::string value, bool common, bool image, Term term = Term::None) {
 				const float width = measure(value,textSize) + (image ? iconSize + iconGap : 0.0f);
+				const bool numeric = std::any_of(value.begin(), value.end(),
+					[](unsigned char ch) { return ch >= '0' && ch <= '9'; });
 				if (x > .001f && x + width > bodyWidth) nextLine();
 				if (width > bodyWidth + .01f) layout.fits = false;
 				if (!image && resource == Resource::None && term == Term::None && !layout.pieces.empty())
 				{
 					auto& last = layout.pieces.back();
-					if (last.resource == Resource::None && last.term == Term::None && last.y == y && last.common == common)
+					if (last.resource == Resource::None && last.term == Term::None && last.y == y &&
+						last.common == common && last.numeric == numeric)
 					{
 						last.text += value; last.width += width; x += width; return;
 					}
 				}
-				layout.pieces.push_back({resource,term,std::move(value),x,y,width,common,image});
+				layout.pieces.push_back({resource,term,std::move(value),x,y,width,common,image,numeric});
 				x += width;
 			};
 			const auto block = [&](const PlayerBallText::CardTextSpans& spans, bool common) {
@@ -833,10 +829,10 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			layout.fits=layout.fits && layout.height <= bodyHeight+.01f;
 			return layout;
 		};
-		float textSize = fontSize * .76f * readableScale;
+		float textSize = fontSize * .94f * readableScale;
 		// 小型カードでも過度に文字を縮めない。収まらない場合は末尾の詳細案内を表示し、
 		// 拡大カード・右クリック詳細・本文ホバーで全文を確認できるようにする。
-		const float minimumTextSize = (std::min)(textSize, (std::max)(7.0f,fontSize*.54f*readableScale));
+		const float minimumTextSize = (std::min)(textSize, (std::max)(10.0f,fontSize*.68f*readableScale));
 		Layout layout = buildLayout(textSize);
 		if (!layout.fits && textSize > minimumTextSize)
 		{
@@ -876,17 +872,12 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			const ImVec2 hi(lo.x+piece.width,lo.y+lineHeight);
 			if (hi.y>bottom+.01f) break;
 			if (hi.x > bodyMaximum.x + .01f) continue;
-			const ImU32 color = piece.term != Term::None ? IM_COL32(126,229,245,255) :
-				piece.common ? IM_COL32(178,201,198,255) : IM_COL32(216,228,235,255);
+			const ImU32 color = piece.numeric ? IM_COL32(255,229,155,255) :
+				piece.term != Term::None ? IM_COL32(126,229,245,255) :
+				piece.common ? IM_COL32(211,224,223,255) : IM_COL32(248,250,252,255);
 			if (piece.image)
 			{
-				if (grayscale)
-				{
-					if (const auto* resourceIcon = art.GrayscaleResourceIcon(iconKind(piece.resource)))
-						DrawTextureContain(drawList, *resourceIcon, lo, ImVec2(lo.x+iconSize,lo.y+iconSize));
-				}
-				else
-					DrawCombatIcon(drawList,iconKind(piece.resource),lo,ImVec2(lo.x+iconSize,lo.y+iconSize));
+				DrawCombatIcon(drawList,iconKind(piece.resource),lo,ImVec2(lo.x+iconSize,lo.y+iconSize));
 				addText(textSize,ImVec2(lo.x+iconSize+iconGap,lo.y),color,piece.text.c_str());
 			}
 			else
@@ -949,7 +940,8 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			primaryRole.c_str());
 
 		drawList->PopClipRect();
-		if (grayscale) GrayscaleCardVertices(drawList, firstVertex);
+		if (shaderActive) drawList->AddCallback(ImDrawCallback_ResetRenderState, nullptr);
+		else if (grayscale) GrayscaleCardVertices(drawList, firstVertex);
 		return interaction;
 	}
 
@@ -977,7 +969,9 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 	void DrawTermTooltip(const char* term, const char* explanation)
 	{
 		// 水色＋下線：ホバーできる文字であることを常時示す。
+		ImGui::PushTextWrapPos(0.0f);
 		ImGui::TextColored(ImVec4(0.28f, 0.91f, 1.0f, 1.0f), "%s  [?]", term);
+		ImGui::PopTextWrapPos();
 		const ImVec2 minimum = ImGui::GetItemRectMin();
 		const ImVec2 maximum = ImGui::GetItemRectMax();
 		ImGui::GetWindowDrawList()->AddLine(
@@ -1008,21 +1002,19 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 
 		// 既存の戦闘中カード描画をそのまま使い、同じ縦横比3:4で拡大表示する。
 		// 下部の「閉じる」ボタンのために約52px残す。
-		float cardHeight = (std::min)(400.0f, (std::max)(300.0f, available.y - 52.0f));
+		float cardHeight = (std::min)(460.0f, (std::max)(120.0f, available.y - 52.0f));
 		float cardWidth = cardHeight * (3.0f / 4.0f);
 		const float gap = 16.0f;
 		if (available.x - cardWidth - gap < 170.0f)
 		{
-			cardWidth = (std::max)(160.0f, available.x - gap - 170.0f);
+			cardWidth = (std::max)(1.0f, available.x - gap - 170.0f);
 			cardHeight = cardWidth * (4.0f / 3.0f);
 		}
 		const float termPanelWidth = (std::max)(170.0f, available.x - cardWidth - gap);
 
 		// 画像素材は従来のDrawBallSelectionCardがそのまま描画する。
 		// 詳細画面内のクリックは選択へ反映しない。
-		(void)DrawBallSelectionCard(
-			ball, -10000, effectiveAttack, start,
-			ImVec2(cardWidth, cardHeight), false, false);
+		DrawBallCardArtwork(ball, effectiveAttack, start, ImVec2(cardWidth, cardHeight));
 
 		// 元のカードの右側に用語パネルを出す。
 		ImGui::SetCursorScreenPos(ImVec2(start.x + cardWidth + gap, start.y));
@@ -1030,7 +1022,9 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			ImVec2(termPanelWidth, cardHeight), ImGuiChildFlags_Borders))
 		{
 			ImGui::TextUnformatted("専門用語・仕様");
+			ImGui::PushTextWrapPos(0.0f);
 			ImGui::TextDisabled("水色の文字をマウスオーバー");
+			ImGui::PopTextWrapPos();
 			ImGui::Separator();
 
 			int termCount = 0;
@@ -1129,7 +1123,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			if (id == "player_collision_boost")
 				ImGui::Text("衝突倍率：x%.2f", status.heavyEnemyCollisionMultiplier);
 			if (id == "player_ricochet_finisher")
-				ImGui::Text("ダメージ段階：%d衝突ごと / 速度維持：%d%%",
+				ImGui::TextWrapped("ダメージ段階：%d衝突ごと / 速度維持：%d%%",
 					status.pinballCollisionsPerStage,
 					static_cast<int>(std::lround(status.pinballSpeedRetention * 100.0f)));
 			if (id == "player_anchor_finisher")

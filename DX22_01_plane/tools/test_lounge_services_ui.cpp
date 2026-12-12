@@ -278,10 +278,10 @@ namespace
                     assert(card.ball==&offer&&card.attack==offer.status.attack);
                     assert(card.size.x>0&&card.size.y>0);
                     const float left=origin.x+(146+468.0f*slot)*scale;
-                    const float top=origin.y+265*scale;
+                    const float top=origin.y+208*scale;
                     assert(card.position.x>=left&&card.position.y>=top);
                     assert(card.position.x+card.size.x<=left+440*scale+.01f);
-                    assert(card.position.y+card.size.y<=top+200*scale+.01f);
+                    assert(card.position.y+card.size.y<=top+360*scale+.01f);
                     assert(std::abs(card.size.x*4-card.size.y*3)<.01f);
                     ++cases;
                 }
@@ -318,9 +318,9 @@ namespace
                 {
                     if (vertex.col!=IM_COL32(100,24,20,255)) continue;
                     const float x=(vertex.pos.x-origin.x)/scale,y=(vertex.pos.y-origin.y)/scale;
-                    const float left=146+slot*468.0f,top=relic?535.0f:265.0f;
-                    if (x<left || x>left+440 || y<top || y>top+200) continue;
-                    if (!labelOnly || (relic ? y>=617&&y<647 : y>=429&&y<456)) ++count;
+                    const float left=146+slot*468.0f,top=relic?612.0f:208.0f;
+                    if (x<left || x>left+440 || y<top || y>top+(relic?132:360)) continue;
+                    if (!labelOnly || (relic ? y>=681&&y<711 : y>=500&&y<530)) ++count;
                 }
                 return count;
             };

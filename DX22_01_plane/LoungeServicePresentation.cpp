@@ -46,10 +46,10 @@ namespace
     void SoldOut(const Canvas& ui, float x)
     {
         auto* draw = ImGui::GetWindowDrawList();
-        draw->AddRectFilled(ui.At(x+61,324),ui.At(x+383,412),IM_COL32(0,0,0,100),7*ui.scale);
-        draw->AddRectFilled(ui.At(x+58,320),ui.At(x+380,408),IM_COL32(112,36,33,255),7*ui.scale);
-        draw->AddRect(ui.At(x+58,320),ui.At(x+380,408),Gold,7*ui.scale,0,2*ui.scale);
-        ui.Text("SOLD OUT",x+67,326,304,76,44);
+        draw->AddRectFilled(ui.At(x+61,348),ui.At(x+383,436),IM_COL32(0,0,0,100),7*ui.scale);
+        draw->AddRectFilled(ui.At(x+58,344),ui.At(x+380,432),IM_COL32(112,36,33,255),7*ui.scale);
+        draw->AddRect(ui.At(x+58,344),ui.At(x+380,432),Gold,7*ui.scale,0,2*ui.scale);
+        ui.Text("SOLD OUT",x+67,350,304,76,44);
     }
 
     int CatalogIndex(const std::vector<int>& indices, int slot)
@@ -114,7 +114,7 @@ namespace
     /// </summary>
     void DetailModal(const PlayerBallData* ball)
     {
-        ModalSize(780,470);
+        ModalSize(920,560);
         if(ImGui::BeginPopupModal(Details,nullptr,ImGuiWindowFlags_NoSavedSettings))
         {
             if(ball)
@@ -198,7 +198,7 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
     };
     Canvas ui("lounge_shop",1672,941,IM_COL32(20,24,22,255));
     Intent intent;
-    Background(ui,"ショップ","所持金の範囲で、自由に購入できます。",m.money);
+    Background(ui,"ショップ",nullptr,m.money);
     const int requestedAction=std::exchange(state.requestedAction,-1);
     const int requestedIndex=std::exchange(state.requestedIndex,-1);
     if(!state.modalOpen)
@@ -221,36 +221,36 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
     // 画面を開いた際のEnter/Space/A入力が、直前にフォーカスされていたカードを作動させる場合がある。
     // その入力によって、要求された確認が別の確認に置き換わることを防ぐ。
     ImGui::BeginDisabled(requestedAction>=0);
-    ui.Text("ボール購入",138,213,400,42,30,Cream,false);
-    ui.Text("レリック購入",138,482,400,42,30,Cream,false);
+    ui.Text("ボール購入",138,171,400,30,28,Cream,false);
+    ui.Text("レリック購入",138,574,400,32,28,Cream,false);
     for(int i=0;i<3;++i)
     {
         const float x=146+i*468.0f;
         const bool stockedSlot = i < static_cast<int>(m.balls.size());
         const auto* ball = stockedSlot ? m.balls[i] : nullptr;
         const bool ballAffordable = m.money >= m.ballPrice;
-        Plate(ui,x,265,440,200,!ball || !ballAffordable);
+        Plate(ui,x,208,440,360,!ball || !ballAffordable);
         if(ball)
         {
-            const ImVec2 cardPosition = ui.At(x+12,265);
-            const ImVec2 cardSize = ui.Size(150,200);
+            const ImVec2 cardPosition = ui.At(x+12,208);
+            const ImVec2 cardSize = ui.Size(270,360);
             const bool selected = m.selectedAction==0&&m.selectedBall==i;
             const float readableScale = (std::max)(0.78f,cardSize.x/252.0f);
-            ImGui::PushFont(nullptr,14*ui.scale/readableScale);
+            ImGui::PushFont(nullptr,20*ui.scale/readableScale);
             BallCardPresentation::DrawBallCardArtwork(*ball,ball->status.attack,
                 cardPosition,cardSize,selected);
             ImGui::PopFont();
-            ui.Text("価格",x+174,282,242,30,23,Brown);
-            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+243,317),m.ballPrice,38*ui.scale,30*ui.scale,
+            ui.Text("価格",x+300,260,130,30,23,Brown);
+            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+320,307),m.ballPrice,38*ui.scale,30*ui.scale,
                 ballAffordable ? Brown : Insufficient, !ballAffordable);
-            if(ballAffordable) ui.Text("カードに重ねて拡大",x+168,432,260,24,19,Brown);
-            else ui.Text("所持金不足",x+162,429,260,27,22,Insufficient);
+            if(ballAffordable) ui.Text("詳細：右クリック",x+288,500,140,48,18,Brown);
+            else ui.Text("所持金不足",x+288,500,140,30,22,Insufficient);
             const int catalogIndex = CatalogIndex(ballCatalogIndices, i);
             ImGui::PushID(i);
             ImGui::PushID(catalogIndex);
-            const bool clicked=ui.Hit("ball_offer",x,265,440,200);
+            const bool clicked=ui.Hit("ball_offer",x,208,440,360);
             const bool hovered=ImGui::IsItemHovered();
-            ui.Highlight(x,265,440,200,selected,hovered);
+            ui.Highlight(x,208,440,360,selected,hovered);
             ImGui::PopID();
             ImGui::PopID();
             if(hovered&&ImGui::IsMouseClicked(ImGuiMouseButton_Right))
@@ -267,26 +267,26 @@ LoungeServiceUi::Intent LoungeServiceUi::DrawShop(const ShopModel& m, State& sta
                 IllustratedUi::DrawBallCardHoverPreview(*ball,ball->status.attack,cardPosition,cardSize);
         }
         else if(stockedSlot) SoldOut(ui,x);
-        else ui.Text("入荷なし",x+30,318,380,50,28,Brown);
+        else ui.Text("入荷なし",x+30,363,380,50,28,Brown);
         const auto* relic=i<static_cast<int>(m.relics.size())?m.relics[i]:nullptr;
         const bool owned=i<static_cast<int>(m.relicOwned.size())&&m.relicOwned[i];
         const bool relicAffordable = !relic || m.money >= relic->price;
-        Plate(ui,x,535,440,200,owned || !relicAffordable);
+        Plate(ui,x,612,440,132,owned || !relicAffordable);
         if(relic)
         {
             RelicSymbolPresentation::Draw(ImGui::GetWindowDrawList(),relic->type,
-                ui.At(x+20,551),ui.Size(138,167),owned);
-            ui.Text(relic->name,x+165,548,255,64,27,Brown);
-            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+257,657),relic->price,38*ui.scale,30*ui.scale,
+                ui.At(x+18,624),ui.Size(108,108),owned);
+            ui.Text(relic->name,x+134,620,290,48,27,Brown);
+            GoldUi::Draw(ImGui::GetWindowDrawList(),ui.At(x+287,692),relic->price,38*ui.scale,30*ui.scale,
                 !owned && !relicAffordable ? Insufficient : Brown, owned || !relicAffordable);
-            if(owned) ui.Text("所持済み",x+165,611,255,36,23,Brown);
-            else if (!relicAffordable) ui.Text("所持金不足",x+165,617,255,30,22,Insufficient);
+            if(owned) ui.Text("所持済み",x+134,681,145,36,23,Brown);
+            else if (!relicAffordable) ui.Text("所持金不足",x+134,681,145,30,22,Insufficient);
         }
-        else ui.Text("入荷なし",x+30,588,380,50,28,Brown);
+        else ui.Text("入荷なし",x+30,653,380,50,28,Brown);
         ImGui::PushID(10+i);
-        const bool relicClicked=ui.Hit("relic_offer",x,535,440,200);
+        const bool relicClicked=ui.Hit("relic_offer",x,612,440,132);
         const bool relicHovered=ImGui::IsItemHovered();
-        if(!owned) ui.Highlight(x,535,440,200,m.selectedAction==2&&m.selectedRelic==i,relicHovered,relic!=nullptr);
+        if(!owned) ui.Highlight(x,612,440,132,m.selectedAction==2&&m.selectedRelic==i,relicHovered,relic!=nullptr);
         if(relicHovered&&relic) ImGui::SetTooltip("%s\n%s",relic->name,relic->description);
         ImGui::PopID();
         if(relicClicked&&relic&&!owned)

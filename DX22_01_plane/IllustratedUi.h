@@ -56,7 +56,8 @@ namespace IllustratedUi
         ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(8.0f, 8.0f));
         if (ImGui::BeginTooltip())
         {
-            ImGui::PushFont(nullptr, 22.0f);
+            // 本文倍率はカード幅でも拡大されるため、基準18pxから一度だけ拡大する。
+            ImGui::PushFont(nullptr, 18.0f);
             BallCardPresentation::DrawBallCardArtwork(ball, attack,
                 ImGui::GetCursorScreenPos(), cardSize);
             ImGui::Dummy(cardSize);

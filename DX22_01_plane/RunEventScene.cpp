@@ -244,9 +244,9 @@ namespace
                     view.selectedInstances.end()) continue;
                 const auto* ball = GameView::DeckBall(target.index);
                 if (!ball || ball->instanceId != target.instanceId) continue;
-                if (column % 3 != 0) ImGui::SameLine(0, 16 * ui.scale);
+                if (column % 2 != 0) ImGui::SameLine(0, 16 * ui.scale);
                 ImGui::BeginGroup();
-                const auto cardSize = ui.Size(174, 232);
+                const auto cardSize = ui.Size(234, 312);
                 BallCardPresentation::DrawBallCardArtwork(*ball, ball->status.attack,
                     ImGui::GetCursorScreenPos(), cardSize, true);
                 ImGui::Dummy(cardSize);
@@ -267,7 +267,7 @@ namespace
         if (ImGui::BeginChild("event_conversion_output", ui.Size(382, 370)))
         {
             const auto& ball = *choice.ballPreview;
-            const auto cardSize = ui.Size(174, 232);
+            const auto cardSize = ui.Size(234, 312);
             BallCardPresentation::DrawBallCardArtwork(ball, ball.status.attack,
                 ImGui::GetCursorScreenPos(), cardSize);
             ImGui::Dummy(cardSize);

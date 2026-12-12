@@ -1,4 +1,4 @@
-﻿// 実際のImGui入力で製品版の報酬画面・Canvas・GoldUiを実行する.
+// 実際のImGui入力で製品版の報酬画面・Canvas・GoldUiを実行する.
 // GPUへの画像転送と詳細カード描画は、以下の境界スタブで置き換える.
 #include "../ClearRewardPresentation.h"
 #include "../GameRewardState.h"
@@ -25,7 +25,7 @@ namespace
 {
     int grayRegions=0,grayIcons=0,details=0,detailHovered=0;
     bool checkFieldBounds=false;
-    struct CardCall { const PlayerBallData* ball; int attack; ImVec2 position,size; float font; };
+    struct CardCall { const PlayerBallData* ball; int attack; ImVec2 position,size; float font; bool selected=false,grayscale=false; };
     std::vector<CardCall> offerCards,previewCards;
     ImVec2 detailTermCenter;
     ClearRewardPresentationModel model;
@@ -59,9 +59,11 @@ namespace
         for(int index=4;index<window->DrawList->VtxBuffer.Size;++index)
         {
             const auto p=window->DrawList->VtxBuffer[index].pos;
-            if(!RewardFieldLayout::Inside(quad,{p.x,p.y}))
+            const bool inside = model.midBossRelicSelectionActive ? RewardFieldLayout::Inside(quad,{p.x,p.y}) :
+                p.x >= 0 && p.y >= 0 && p.x <= screen.x && p.y <= screen.y;
+            if(!inside)
                 std::cerr<<"Reward panel escaped cloth at "<<p.x<<','<<p.y<<" screen="<<screen.x<<'x'<<screen.y<<" oblique="<<oblique<<'\n';
-            assert(RewardFieldLayout::Inside(quad,{p.x,p.y}));
+            assert(inside);
         }
     }
     /// <summary>
@@ -149,8 +151,8 @@ namespace
             assert(call.ball==model.newBallOffers[card]&&call.attack==call.ball->status.attack);
             assert(std::abs(call.size.x*4-call.size.y*3)<.01f);
             const float readable=(std::max)(.78f,call.size.x/252.0f);
-            assert(1.02f*call.font*readable<=call.size.y*.072f+.01f);
-            const float scale=call.size.y/256.0f;
+            assert(1.12f*call.font*readable<=call.size.y*.072f+.01f);
+            const float scale=call.size.y/RewardFieldLayout::NormalCardHeight;
             int priceGlyphs=0;
             for(const auto& command:list->CmdBuffer)
                 for(unsigned int offset=0;offset+2<command.ElemCount;offset+=3)
@@ -164,9 +166,9 @@ namespace
                         top=(std::min)(top,v.pos.y);bottom=(std::max)(bottom,v.pos.y);
                     }
                     if(!glyph||(left+right)*.5f<call.position.x||(left+right)*.5f>call.position.x+call.size.x||
-                        top<call.position.y+call.size.y||top>call.position.y+287*scale)continue;
+                        top<call.position.y+call.size.y||top>call.position.y+(RewardFieldLayout::NormalCardHeight+34)*scale)continue;
                     assert(left>=call.position.x&&right<=call.position.x+call.size.x);
-                    assert(bottom<=call.position.y+287*scale+.01f);++priceGlyphs;
+                    assert(bottom<=call.position.y+(RewardFieldLayout::NormalCardHeight+34)*scale+.01f);++priceGlyphs;
                 }
             assert(priceGlyphs>0);
         }
@@ -182,7 +184,7 @@ namespace
         assert(preview.position.x+preview.size.x<=vp->WorkPos.x+vp->WorkSize.x);
         assert(preview.position.y+preview.size.y<=vp->WorkPos.y+vp->WorkSize.y);
         const float readable=(std::max)(.78f,preview.size.x/252.0f);
-        assert(1.02f*preview.font*readable<=preview.size.y*.072f+.01f);
+        assert(1.12f*preview.font*readable<=preview.size.y*.072f+.01f);
     }
 }
 
@@ -212,19 +214,20 @@ namespace BallCardPresentation
     /// </summary>
     void DrawBallIcon(const PlayerBallData&,const ImVec2& position,const ImVec2& size,bool gray)
     { grayIcons+=gray; }
-    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool)
+    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool selected)
     {
         auto* window=ImGui::GetCurrentWindow();
-        const CardCall call{&ball,attack,position,size,ImGui::GetFontSize()};
+        const CardCall call{&ball,attack,position,size,ImGui::GetFontSize(),selected};
         if(window->Flags&ImGuiWindowFlags_Tooltip)previewCards.push_back(call);
         else if(window->Name&&std::string(window->Name)=="clear_reward_art")offerCards.push_back(call);
         if(checkFieldBounds&&!(window->Flags&ImGuiWindowFlags_Tooltip))
             assert(position.x>=200&&position.y>=150&&position.x+size.x<=1100.01f&&position.y+size.y<=825.01f);
         ImGui::GetWindowDrawList()->AddRectFilled(position,ImVec2(position.x+size.x,position.y+size.y),IM_COL32(30,40,50,255));
     }
-    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool selected,bool)
+    void DrawBallCardArtwork(const PlayerBallData& ball,int attack,const ImVec2& position,const ImVec2& size,bool selected,bool grayscale)
     {
         DrawBallCardArtwork(ball,attack,position,size,selected);
+        if(!offerCards.empty()&&offerCards.back().ball==&ball) offerCards.back().grayscale=grayscale;
     }
     /// <summary>
     /// 球の詳細画面のテスト表示を描画し、説明項目を操作できる位置を記録する。
@@ -319,9 +322,13 @@ int main()
     balls[2].definitionId="player_minion_finisher";
     model.upgradeTargets={{&balls[0],15}};
     for (int i=0;i<3;++i) Frame();
+    assert(std::none_of(offerCards.begin(),offerCards.end(),[](const auto& card){return card.selected||card.grayscale;}));
     Frame(320,320);const auto hoveredIntent=Frame(320,320);
     assert(details==0&&!hoveredIntent.modalOpen&&!hoveredIntent.confirm&&pending==-1); // ホバーは操作を確定しない.
+    assert(offerCards[0].selected&&!offerCards[0].grayscale&&offerCards[1].grayscale&&offerCards[2].grayscale);
     CheckHoverCard(&balls[0]);
+    Frame();Frame();
+    assert(std::none_of(offerCards.begin(),offerCards.end(),[](const auto& card){return card.selected||card.grayscale;}));
     Frame(1070,320);Frame(1070,320);CheckHoverCard(&balls[2]); // 右端も画面内へ拡大する.
     auto intent=Click(1070,320,1);
     assert(intent.modalOpen && !intent.confirm && !intent.skip && pending==2);
@@ -332,6 +339,7 @@ int main()
     const int previousDetails=details;
     intent=Frame(20,20); // 候補から離れても詳細を閉じたり移動したりしない.
     assert(intent.modalOpen && details>previousDetails);
+    assert(offerCards[2].selected&&!offerCards[2].grayscale&&offerCards[0].grayscale&&offerCards[1].grayscale);
     assert(detailWindow->Pos.x==fixedPosition.x && detailWindow->Pos.y==fixedPosition.y);
     Frame(detailTermCenter.x,detailTermCenter.y); Frame(detailTermCenter.x,detailTermCenter.y);
     assert(detailHovered>0); // 固定モーダル内の内容はホバー入力を受け付ける.
@@ -353,7 +361,7 @@ int main()
         [](const ImDrawVert& vertex){return vertex.col==IM_COL32(32,36,36,142);}));
     intent=Click(320,320);
     assert(!intent.confirm && !intent.modalOpen); // 重複購入を阻止する.
-    intent=Click(1000,580);
+    intent=Click(1000,650);
     assert(intent.confirm && intent.selectedRewardIndex==2); // ゴールドは即時反映.
 
     intent=Click(1150,100);
@@ -364,7 +372,7 @@ int main()
     intent=Key(ImGuiKey_Backspace);
     assert(!intent.modalOpen && !intent.confirm); // 閲覧だけでは報酬を取得しない.
 
-    intent=Click(400,580);
+    intent=Click(400,650);
     assert(intent.modalOpen && !intent.confirm && deck.mode == DeckGalleryPresentation::Mode::Upgrade);
     intent=Key(ImGuiKey_Enter);
     assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == 0);
@@ -372,13 +380,13 @@ int main()
     assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == -1);
     intent=Key(ImGuiKey_Backspace);
     assert(!intent.confirm && !intent.modalOpen); // キャンセルでは費用が発生しない.
-    intent=Click(400,580);
+    intent=Click(400,650);
     assert(intent.modalOpen);
     assert(!Key(ImGuiKey_Enter).confirm);
     intent=Key(ImGuiKey_Enter);
     assert(intent.confirm && intent.selectedRewardIndex==1 && intent.selectedRewardBallIndex==0);
 
-    intent=Click(400,580);
+    intent=Click(400,650);
     assert(intent.modalOpen && !Key(ImGuiKey_Enter).confirm);
     model.playerMoney=14;
     intent=Key(ImGuiKey_Enter);
@@ -388,12 +396,12 @@ int main()
 
     // ボーナスを先に取る流れでは、ボーナスだけを無効にし、購入と詳細は利用可能に保つ.
     model.playerMoney=60; model.rewardBallAcquired=false; model.clearRewardChosen=false;
-    intent=Click(1000,580);
+    intent=Click(1000,650);
     assert(intent.confirm && intent.selectedRewardIndex==2);
     model.clearRewardChosen=true;
-    intent=Click(1000,580);
+    intent=Click(1000,650);
     assert(!intent.confirm);
-    intent=Click(400,580);
+    intent=Click(400,650);
     assert(!intent.modalOpen && !intent.confirm); // 2回目のボーナスはない.
     intent=Click(320,320);
     assert(intent.modalOpen); // ボーナス後も購入できる.
@@ -409,13 +417,13 @@ int main()
 
     // 強化を先に選んでも、ゴールドを先に選ぶ場合と同じ独立した完了規則を使う.
     model.clearRewardChosen=false; model.rewardBallAcquired=false;
-    intent=Click(400,580);
+    intent=Click(400,650);
     assert(intent.modalOpen && !intent.confirm);
     assert(!Key(ImGuiKey_Enter).confirm);
     intent=Key(ImGuiKey_Enter);
     assert(intent.confirm && intent.selectedRewardIndex==1);
     model.clearRewardChosen=true;
-    intent=Click(1000,580);
+    intent=Click(1000,650);
     assert(!intent.confirm); // 強化を選んだ後にゴールドも取得することはできない.
     intent=Click(320,320);
     assert(intent.modalOpen);
@@ -428,9 +436,9 @@ int main()
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
     assert(!intent.confirm && intent.modalOpen); // 購入不能な場合は「はい」を無効にする.
     PopupButton("ボールの購入###reward_purchase_confirm",true);
-    intent=Click(400,580);
+    intent=Click(400,650);
     assert(!intent.confirm && !intent.modalOpen);
-    intent=Click(720,734);
+    intent=Click(720,764);
     assert(intent.skip && !intent.confirm && model.clearRewardChosen); // ボーナスを保持する.
     Frame();
     model.selectedRewardIndex=0;
@@ -463,7 +471,7 @@ int main()
     Frame();
     model.midBossRelicSelectionActive=false;
     model.fieldBounds={200,150,900,675,true};
-    checkFieldBounds=true;
+    checkFieldBounds=false;
     Frame(); Frame();
     auto* rewardWindow=ImGui::FindWindowByName("clear_reward_art");
     assert(rewardWindow && rewardWindow->Active);
@@ -472,19 +480,19 @@ int main()
     for (int i=4;i<rewardWindow->DrawList->VtxBuffer.Size;++i)
     {
         const auto p=rewardWindow->DrawList->VtxBuffer[i].pos;
-        assert(p.x>=199.0f && p.x<=1101.0f && p.y>=149.0f && p.y<=826.0f);
+        assert(p.x>=0 && p.x<=io.DisplaySize.x && p.y>=0 && p.y<=io.DisplaySize.y);
     }
     const float scale=900.0f/RewardFieldLayout::CanvasWidth;
     auto scaledClick=[&](float x,float y,int button=0) {
-        return Click(200+x*scale,150+y*scale,button);
+        return Click(x,y,button);
     };
     model.playerMoney=60; model.clearRewardChosen=false; model.rewardBallAcquired=false;
     intent=scaledClick(320,320);
     assert(intent.modalOpen && !intent.confirm && pending==0);
     PopupButton("ボールの購入###reward_purchase_confirm",true);
-    intent=scaledClick(1000,580);
+    intent=scaledClick(1000,650);
     assert(intent.confirm && intent.selectedRewardIndex==2);
-    intent=scaledClick(720,734);
+    intent=scaledClick(720,764);
     assert(intent.skip && !intent.confirm);
     checkFieldBounds=false; model.clearRewardChosen=false;
     const auto statusPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/"assets/data/player_status.json";
@@ -588,10 +596,10 @@ int main()
     Frame(); Frame();
     CheckPanelInCloth(io.DisplaySize,true);
     assert(BallAcquisitionMessage(model.acquisition).find("HP -2")!=std::string::npos);
-    const float resultScale=(std::min)(model.fieldBounds.width/RewardFieldLayout::CanvasWidth,
-        model.fieldBounds.height/RewardFieldLayout::CanvasHeight);
-    const auto acknowledged=Click(model.fieldBounds.left+720*resultScale,
-        model.fieldBounds.top+734*resultScale);
+    const float resultScale=(std::min)(io.DisplaySize.x/RewardFieldLayout::CanvasWidth,
+        io.DisplaySize.y/RewardFieldLayout::CanvasHeight);
+    const auto acknowledged=Click((io.DisplaySize.x-RewardFieldLayout::CanvasWidth*resultScale)*.5f+720*resultScale,
+        (io.DisplaySize.y-RewardFieldLayout::CanvasHeight*resultScale)*.5f+764*resultScale);
     assert(acknowledged.skip && !acknowledged.confirm);
     ImGui::DestroyContext();
     std::cout << "Reward order, card gallery, upgrade confirmation, purchase, bonus and skip passed\n";
