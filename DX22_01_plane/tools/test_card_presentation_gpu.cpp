@@ -292,8 +292,10 @@ int main(int argc, char** argv)
         ClearRewardUi::DeckState rewardDeck;
         const auto drawReward = [&] {
             const auto intent = ClearRewardUi::Draw(reward, pendingPurchase, rewardDeck);
-            assert(!intent.confirm && !intent.skip && !intent.modalOpen);
+            assert(!intent.confirm && !intent.skip);
         };
+        capture("reward_menu", drawReward);
+        rewardDeck.cardOffersOpen = true;
         capture("reward_unfocused", drawReward);
         const float rewardScale = (std::min)(screen.x / RewardFieldLayout::CanvasWidth,
             screen.y / RewardFieldLayout::CanvasHeight);
@@ -326,6 +328,22 @@ int main(int argc, char** argv)
         capture("rest_upgrade_comparison", [&] {
             assert(LoungeServiceUi::DrawRest(rest, restState).action == -1);
         });
+        std::vector<DeckGalleryPresentation::Entry> sortEntries;
+        for (const auto* ball : deck) sortEntries.push_back({ball});
+        for (const auto order : {DeckGalleryPresentation::SortOrder::Original,
+            DeckGalleryPresentation::SortOrder::Category, DeckGalleryPresentation::SortOrder::Upgrade,
+            DeckGalleryPresentation::SortOrder::Attack})
+        {
+            DeckGalleryPresentation::State sortState;
+            sortState.open = true;
+            sortState.sortOrder = order;
+            const std::string name = "deck_sort_" + std::to_string(static_cast<int>(order));
+            capture(name.c_str(), [&] {
+                const auto intent = DeckGalleryPresentation::Draw("gpu_deck_sort",
+                    DeckGalleryPresentation::Mode::Inspect, sortEntries, sortState);
+                assert(intent.confirmedIndex == -1 && !intent.closed);
+            });
+        }
         assert(pendingPurchase == -1 && reward.playerMoney == 120 && shop.money == 120);
         std::cout << "Production reward/shop/rest/upgrade GPU screen captures passed: " <<
             width << 'x' << height << std::endl;

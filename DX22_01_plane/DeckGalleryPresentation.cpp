@@ -18,6 +18,7 @@ namespace
     using DeckGalleryPresentation::State;
     using DeckGalleryPresentation::Intent;
     using DeckGalleryPresentation::Filters;
+    using DeckGalleryPresentation::SortOrder;
     using IllustratedUi::Cream;
     using IllustratedUi::Gold;
 
@@ -132,6 +133,24 @@ namespace
     {
         state.selectedIndex = -1;
         state.selectedInstanceId = 0;
+    }
+
+    // 呼び出し側のentriesを変更せず、元indexの対応を保った表示順を作る。
+    // 同じソートキーの球は元の順を維持し、重複球の表示を安定させる。
+    void SortVisible(std::vector<int>& visible, const std::vector<Entry>& entries, SortOrder order)
+    {
+        if (order == SortOrder::Original) return;
+        std::stable_sort(visible.begin(), visible.end(), [&](int left, int right) {
+            const auto& a = *entries[left].ball;
+            const auto& b = *entries[right].ball;
+            if (order == SortOrder::Category)
+            {
+                if (a.category != b.category) return a.category < b.category;
+                return a.definitionId < b.definitionId;
+            }
+            if (order == SortOrder::Upgrade) return a.upgradeLevel > b.upgradeLevel;
+            return a.status.attack > b.status.attack;
+        });
     }
 
     bool CanConfirm(const Entry& entry, Mode mode, int money)
@@ -593,6 +612,35 @@ static DeckGalleryPresentation::Intent DrawGallery(const char* id, DeckGalleryPr
             ImGui::EndDisabled();
         }
 
+        // フィルターと同じ行の右側に並び順を置く。確認中は対象を動かさない。
+        bool sortChanged = false;
+        constexpr const char* sortLabels[] = {"元の順", "球種", "強化順", "攻撃力順"};
+        const float sortLeft = width - padding - 480 * scale;
+        Text(draw, Offset(origin, sortLeft, 63 * scale), 18 * scale, "並び順", Muted);
+        Text(draw, Offset(origin, sortLeft + 6 * scale, 84 * scale), 12 * scale, "Q / X", Muted);
+        if (keyboard && !covered && (ImGui::IsKeyPressed(ImGuiKey_Q, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceLeft, false)))
+        {
+            state.sortOrder = static_cast<SortOrder>((static_cast<int>(state.sortOrder) + 1) % 4);
+            sortChanged = true;
+        }
+        ImGui::BeginDisabled(!enabled || firstFrame || covered);
+        for (int sortIndex = 0; sortIndex < 4; ++sortIndex)
+        {
+            ImGui::PushID(sortIndex);
+            const auto order = static_cast<SortOrder>(sortIndex);
+            if (Button("##sort_deck", sortLabels[sortIndex],
+                Offset(origin, sortLeft + (72 + sortIndex * 102) * scale, 63 * scale),
+                ImVec2(96 * scale, 34 * scale), scale, state.sortOrder == order) && state.sortOrder != order)
+            {
+                state.sortOrder = order;
+                sortChanged = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndDisabled();
+        SortVisible(visible, entries, state.sortOrder);
+
         const bool back = keyboard && BackPressed();
         if (exit || back)
         {
@@ -625,7 +673,7 @@ static DeckGalleryPresentation::Intent DrawGallery(const char* id, DeckGalleryPr
         const float gridWidth = (std::max)(1.0f, contentWidth - inspectorWidth - (inspector ? 16 * scale : 0));
         const int clicked = DrawGrid(Offset(origin, padding, top), ImVec2(gridWidth, contentHeight), scale,
             mode, entries, visible, state, money, inspector, covered, keyboard && !back,
-            enabled && !firstFrame && !exit && !review, firstFrame,
+            enabled && !firstFrame && !exit && !review, firstFrame || sortChanged,
             !selection || selectedCount < selection->requiredCount);
 
         if (inspector)

@@ -1093,7 +1093,7 @@ void DrawBallIcon(const PlayerBallData& ball, const ImVec2& position, const ImVe
 			if (id == "player_ricochet_finisher")
 				abilityTerm(CardTerm::Pinball);
 			if (id == "player_reflection_setup")
-				term("セットアップ", "このボールのショット終了時に準備し、次のショットの最初の有効な壁反射で反射スタックを追加します。");
+				term("セットアップ", "このボールのショット終了時に準備し、次のショットの最初の壁反射で反射スタックを追加します。");
 
 			// アンカー軸
 			if (ball.category == BallCategory::Anchor)

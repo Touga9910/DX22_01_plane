@@ -819,6 +819,94 @@ namespace
         assert(applied.size()==3&&(!window||!window->Active));
     }
 
+    void CheckDeckSorting()
+    {
+        using namespace DeckGalleryPresentation;
+        auto& io=ImGui::GetIO();
+        const auto oldSize=io.DisplaySize;
+        io.DisplaySize={1280,720};
+        std::array<PlayerBallData,5> balls;
+        const char* ids[]={"player_bounce","player_heavy","player_standard","player_heavy","player_anchor"};
+        const BallCategory categories[]={BallCategory::Bounce,BallCategory::Heavy,BallCategory::Standard,
+            BallCategory::Heavy,BallCategory::Anchor};
+        const int levels[]={0,1,2,1,2},attacks[]={4,2,8,2,1};
+        for(int i=0;i<5;++i)
+        {
+            balls[i].definitionId=ids[i];balls[i].category=categories[i];
+            balls[i].upgradeLevel=levels[i];balls[i].status.attack=attacks[i];balls[i].instanceId=501+i;
+        }
+        const std::vector<Entry> entries{{&balls[0]}, {}, {&balls[1]}, {&balls[2]}, {&balls[3]}, {&balls[4]}};
+        DeckGalleryPresentation::State gallery{true};
+        Mode mode=Mode::Inspect;
+        const auto frame=[&](ImVec2 mouse=ImVec2(-100,-100),bool down=false)
+        {
+            galleryCards.clear();
+            io.AddMousePosEvent(mouse.x,mouse.y);io.AddMouseButtonEvent(ImGuiMouseButton_Left,down);
+            StartFrame();
+            const auto intent=mode==Mode::SelectMaterials
+                ?DrawSelection("sort_deck_test",entries,gallery,{"素材の球を選ぶ","",2})
+                :Draw("sort_deck_test",mode,entries,gallery);
+            ImGui::Render();return intent;
+        };
+        const auto click=[&](ImVec2 point)
+        {frame(point);frame(point,true);return frame(point);};
+        const auto press=[&](ImGuiKey key)
+        {
+            frame();io.AddKeyEvent(key,true);const auto result=frame();
+            io.AddKeyEvent(key,false);frame();return result;
+        };
+        const auto expect=[&](std::initializer_list<int> indices)
+        {
+            frame();assert(galleryCards.size()>=indices.size());
+            int slot=0;for(int index:indices) assert(galleryCards[slot++].ball==entries[index].ball);
+        };
+        const auto chooseSort=[&](int index)
+        {
+            const auto* viewport=ImGui::GetMainViewport();
+            const float scale=(std::min)({viewport->WorkSize.x/1440,viewport->WorkSize.y/900,1.4f});
+            click({viewport->WorkPos.x+viewport->WorkSize.x-(35+480)*scale+(72+index*102+48)*scale,
+                viewport->WorkPos.y+80*scale});
+            assert(gallery.sortOrder==static_cast<SortOrder>(index));
+        };
+        frame();frame();
+        expect({0,2,3,4,5});
+        chooseSort(1);expect({3,2,4,0,5}); // 同種・同じ値の球は元の順を維持する。
+        chooseSort(2);expect({3,5,2,4,0});
+        chooseSort(3);expect({3,0,2,4,5});
+        const auto sortedCard=galleryCards.front();
+        click({sortedCard.position.x+sortedCard.size.x*.5f,sortedCard.position.y+sortedCard.size.y*.5f});
+        assert(gallery.selectedIndex==3&&gallery.selectedInstanceId==503);
+        chooseSort(0);expect({0,2,3,4,5});
+        press(ImGuiKey_Q);assert(gallery.sortOrder==SortOrder::Category);
+        press(ImGuiKey_GamepadFaceLeft);assert(gallery.sortOrder==SortOrder::Upgrade);
+
+        gallery.sortOrder=SortOrder::Attack;gallery.focusedIndex=3;
+        press(ImGuiKey_RightArrow);assert(gallery.focusedIndex==0);
+        press(ImGuiKey_Enter);assert(gallery.selectedIndex==0&&gallery.selectedInstanceId==501);
+        chooseSort(1);assert(gallery.selectedIndex==0&&gallery.selectedInstanceId==501);
+
+        // 並び替えた強化・削除・素材選択も、画面上のslotではなく元のindexを返す。
+        for(const auto action:{Mode::Upgrade,Mode::Remove,Mode::SelectMaterials})
+        {
+            const int originalIndex=action==Mode::Upgrade?0:3;
+            gallery={true};gallery.sortOrder=SortOrder::Attack;gallery.focusedIndex=originalIndex;mode=action;
+            frame();frame();
+            const auto selected=press(ImGuiKey_Enter);
+            if(action==Mode::SelectMaterials) assert(selected.toggledIndex==3);
+            else
+            {
+                assert(gallery.selectedIndex==originalIndex&&gallery.selectedInstanceId==
+                    entries[originalIndex].ball->instanceId);
+                const auto confirmed=press(ImGuiKey_Enter);
+                assert(confirmed.confirmedIndex==originalIndex&&confirmed.closed);
+            }
+        }
+        for(int i=0;i<5;++i) assert(balls[i].instanceId==501+i&&balls[i].definitionId==ids[i]&&
+            balls[i].upgradeLevel==levels[i]&&balls[i].status.attack==attacks[i]);
+        assert(entries[0].ball==&balls[0]&&entries[2].ball==&balls[1]&&entries[4].ball==&balls[3]);
+        io.DisplaySize=oldSize;
+    }
+
     void CheckDefaultRemovalCloses(const PlayerBallData& ball)
     {
         DeckGalleryPresentation::State gallery{true};
@@ -999,6 +1087,7 @@ int main()
     CheckShopStockWithScene(balls);
     CheckDefaultRemovalCloses(balls[0]);
     CheckContinuousShopRemoval();
+    CheckDeckSorting();
     ImGui::DestroyContext();
     std::cout<<"PASS: shop stock, purchase/removal, shared deck details and upgrades, rest healing and keyboard/gamepad input\n";
 }

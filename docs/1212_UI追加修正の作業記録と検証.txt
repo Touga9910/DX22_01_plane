@@ -1,0 +1,92 @@
+作成日：2026年12月12日
+
+実装前の判断
+・プレイヤーに見える変化：勝利報酬をボタン式の一覧から取得できるようにし、文字と背景の崩れを修正。カードの壁反射表記を短くし、デッキを並べ替え、戦闘上部をHP・レリック・設定等のアイコンで読める形にする。
+・強める柱：報酬とデッキの比較による「選択」、戦闘情報の把握による「狙い」を支える。
+・取得前後・強化前後の狙い：実際の球や効果、費用は既存処理を使用し、欲しい球と強化先を見つけやすくする。
+・危険：表示ソートで本体のデッキや取得対象を変えてしまうこと、アイコン化で操作の意味が伝わらないことを避ける。元index/instanceIdを維持し、ボタンには日本語ツールチップを付ける。
+・成功条件：報酬メニューから候補/強化へ進んで戻れる、文字が枠内、ソート後に選択した個体を正しく扱う、上部HUDの操作と配置が複数解像度で成立すること。既存テスト・実描画画像・ビルドで確認する。
+
+今回の範囲
+・チュートリアルは前回と同様に実装しない。
+・RunEventRuntime.cppの既存の未コミット変更は保持する。
+・作業ブランチ：develop。開始コミット：f77c878。git fetch後、origin/developと一致。
+・「有効な壁反射」→「壁反射」はPlayerBallText.hのカード・詳細・用語ラベル・資源ヘルプと、BallCardPresentation.cppの詳細ヘルプで統一。方向が変わる反射という既存のツールチップ説明と発動判定は維持。
+
+確定した仕様
+・ユーザー回答：「カード獲得＋『ゴールドか強化』の一方を受け取る（現在の費用を維持）」。
+・カードは25G、強化+0→+1は15G、+1→+2は30G。カード取得と追加報酬の独立した取得数・費用・抽選処理を維持する。
+・報酬ボタンは「カード獲得・ボール強化・ゴールド」の順で、既存のキーボード上下順にも合わせた。
+
+実装した内容
+1. 勝利報酬メニュー
+   ・最初からカード3枚と追加報酬を同時に見せず、アイコン付きの横長ボタンを並べる。
+   ・カード獲得→3候補→確認ダイアログで取得。右クリック詳細・ホバー拡大・他候補の灰色化を維持。報酬一覧へ戻っても何も消費しない。
+   ・強化→デッキの強化一覧→前後比較→確定。ゴールドはボタンから取得。取得済みのボタンは無効化する。
+   ・スキップ/戻る/終了は固定余白を持つ角丸プレートへ変更。潰した八角形と、文字領域に合わない伸縮背景画像を撤去した。
+   ・Enter/Space/パッドAで候補を開いた一度の入力が、そのまま購入確定まで進まない。候補は左右/A/D/パッド左右で選び、Esc/Backspace/パッドBで一覧へ戻れる。
+2. 壁反射表記
+   ・カード、詳細、用語ラベル、資源ヘルプを「壁反射」に統一。発動条件の処理は変更していない。
+3. デッキソート
+   ・元の順、球種、強化順（高い順）、攻撃力順（高い順）を追加。Q/パッドXでも切替できる。
+   ・表示用index配列だけをstable_sortし、実デッキの山札順・乱数・個体IDを変更しない。
+   ・同じキーの球は元の順を保つ。ソート後も元index/instanceIdを使い、選択中の球・Inspector・強化・削除・素材選択を維持する。
+4. 戦闘上部HUD
+   ・HPのハートと数値/ゲージ、盾とシールド数、金貨と所持金、レリック宝石と所持数、デッキ、ガイド、視点、設定のアイコンへ変更。
+   ・既存金貨を再利用し、ほかはImDrawListの線・円・ポリゴンで描画。追加画像や専用フォントを増やさない。
+   ・暗緑と金/クリームの枠へ統一。ボタンの表示と入力矩形を共有し、マウスオーバー/キーボード操作時に日本語ツールチップを表示。
+   ・マウスクリック後にフォーカスが残っただけでは、ツールチップを出し続けないようNavVisible条件も用いる。
+
+主要な責任と設計判断
+・GameRewardPresentation.cpp::RewardRow（41行付近）が一覧ボタン、PlateButton（22行付近）がスキップ・戻る等のプレートを描画。ClearRewardUi::Drawが一覧/候補/既存強化ギャラリーを切り替え、既存Intentで取得を要求する。
+・ClearRewardPresentation.h::DeckState.cardOffersOpenは画面段階だけを保持する。報酬取得や費用のゲーム状態を別に複製しない。次の戦闘では既存OnBattleStartedのリセットを利用する。
+・RewardFieldLayout.hがメニューの行高112、間隔20、スキップ高64等の基準値を持つ。文字と背景を独立計算し、画像を不適切な縦横比へ変形しない。
+・DeckGalleryPresentation.cpp::SortVisible（140行付近）が表示indexを並べ替える。DrawGallery内の並び順UI（615行付近）がState.sortOrderを更新する。実デッキを並べ替える方法では、引く順番や取得対象が変わるため採用しなかった。
+・BattleHudIcons.h::Draw/Status/Buttonが絵柄と入力矩形のみを扱う。GamePresentationHud.cpp::DrawBattleHud（161行付近）が実データを渡し、既存の一覧・ガイド・視点・設定の処理へ接続する。
+・新ヘッダは本体の通常MSVC文字コード条件でも読めるUTF-8 BOM付きとした。新しい状態クラスや物理処理、MCPの取得経路は追加していない。
+・性能への追加負荷は表示indexのstable_sortと少量の図形登録。性能差の実測は未実施。ソート方法はSortVisible、表示順ラベルはDrawGallery、HUD絵柄はBattleHudIcons::Draw、報酬の取得ルールは既存GameClearRewardFlow側で変更する。
+
+変更・追加ファイル
+・DX22_01_plane/GameRewardPresentation.cpp
+・DX22_01_plane/ClearRewardPresentation.h
+・DX22_01_plane/RewardFieldLayout.h
+・DX22_01_plane/PlayerBallText.h
+・DX22_01_plane/BallCardPresentation.cpp
+・DX22_01_plane/DeckGalleryPresentation.cpp
+・DX22_01_plane/DeckGalleryPresentation.h
+・DX22_01_plane/GamePresentationHud.cpp
+・DX22_01_plane/BattleHudIcons.h（追加）
+・DX22_01_plane/tools/test_clear_reward_ui.cpp
+・DX22_01_plane/tools/test_lounge_services_ui.cpp
+・DX22_01_plane/tools/test_card_presentation_gpu.cpp
+・docs/1212_UI追加修正の作業記録と検証.txt（本書）
+・docs/1212_戦闘後報酬メニューの改修.txt
+・docs/1212_デッキソートの実装解説.txt
+・docs/1212_戦闘上部UIのアイコン化.txt
+
+ビルド・テスト
+・最終Release x64本体ビルド成功。0エラー、9警告（報酬描画のint→float変換）。tools/build.ps1 -Configuration Release -OutputLabel UiReview1212 -EmbeddedDebugInfoを使用。
+・ログ：logs/build/UiReview1212ReleaseZ7_20261212_192832_150.log。
+・test_player_ball_text：ビルド/実行成功。ログ logs/native_tests/ui_followup_1212/text/。
+・test_clear_reward_ui：最終ビルド/実行成功。528カードケース、報酬メニューの往復・取得済み・費用不足・強化・購入・中ボスレリック、キーボード/パッド一段遷移を検証。ログ logs/native_tests/reward_menu_1212/。
+・test_lounge_services_ui：最終ビルド/実行成功。4ソート、同種の安定順、Q/パッドX、クリック・左右移動・Inspector維持、強化/削除/素材の元対象対応、既存ショップ/休憩処理を検証。ログ logs/native_tests/1212_deck_sort/。
+・HUDアイコンのImGui診断：1280/1600/1920の3解像度×2原点で、描画/クリック矩形、無効時・範囲外の無反応、Nav、7種の図形の収まりを検証。通常文字コードと最終tooltip修正後もビルド/実行成功。ログ logs/hud_icons_v2/。
+・test_card_presentation_gpu：最終ビルド/実行成功。66カードの灰色化と復元差0、PNG再読込の全RGBA一致を維持。720p/1080pの報酬メニュー・候補・ホバー/解除、ショップ、休憩/強化と4ソートの画面を生成。
+・GPUログ：logs/native_tests/ui_followup_1212/gpu/。PNG全47枚：logs/ui_followup_1212/previews/。
+・最終画像で、スキップと報酬の強化行の背景/文字、候補とソートボタンの収まりを確認した。
+
+実ゲームで確認したこと
+・専用logs/ui_followup_1212/playの素材・セーブ・設定を使用して起動。通常セーブや既存MCP検証ログには書き込まない。
+・1600×900で既存検証用セーブを継続し、HP/盾/進行/所持金と上部アイコンの表示を目視。
+・レリックアイコン→一覧→閉じる、デッキアイコン→一覧→球種ソート→戻る、歯車→設定/一時停止→解除、視点アイコン→斜め切替をcomputer-useで操作し確認した。
+
+未確認事項と確認してほしい操作
+・報酬の見た目は実DX11描画、操作は実UIテストで確認したが、今回の実ゲームでは戦闘勝利から取得完了まで通してプレイしていない。
+・実コントローラー機器での操作感、MCPによる完走、長時間プレイの性能測定は実施していない。
+・通常戦の勝利後、カードボタン→戻る→強化→キャンセル→ゴールドとカード取得を異なる順で行い、費用と取得済み表示を確認してほしい。
+・デッキを4通りで並べ替え、強化や削除の対象が期待した球であること、上部アイコンの意味が伝わることも確認してほしい。
+・チュートリアルは追加・改修していない。
+
+コミット・push
+・日本語コミットでdevelopへpushする。コミットIDとpush結果は最終回答に記載。
+・RunEventRuntime.cppの既存未コミット変更は今回も含めない。

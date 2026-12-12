@@ -103,9 +103,9 @@ namespace PlayerBallText
         if (id == "player_standard") return Utf8(u8"特殊効果を持たない基本球。強化ごとに攻撃力が上昇する。");
         if (id == "player_heavy") return Utf8(u8"敵を強く吹き飛ばす重量球。敵の移動距離から重量スタックを生成する。+1/+2では生成成功時にさらに1/2個を加え、質量と押し出し性能も上がる。");
         if (id == "player_pierce") return Utf8(u8"敵を貫通してスタックと貫通痕を作る。強化で攻撃力と貫通後の速度維持率が上がる。");
-        if (id == "player_bounce") return Utf8(u8"有効な壁反射時に反射スタックを消費して加速し、その後の敵への攻撃を強化する。強化で基本攻撃力と追加ダメージ・利用回数が増える。");
+        if (id == "player_bounce") return Utf8(u8"壁反射時に反射スタックを消費して加速し、その後の敵への攻撃を強化する。強化で基本攻撃力と追加ダメージ・利用回数が増える。");
         if (id == "player_anchor") return Utf8(u8"最初に接触した敵に敵錨スタックを付与し、自球は停止する。強化で付与量が2→3→4個に増える。自錨スタックが多いほど追加付与する。");
-        if (id == "player_cushion_charge") return Utf8(u8"有効な壁反射で共有の反射スタックを生成する。強化で生成可能回数や1回あたりの生成量が増える。");
+        if (id == "player_cushion_charge") return Utf8(u8"壁反射で共有の反射スタックを生成する。強化で生成可能回数や1回あたりの生成量が増える。");
         if (id == "player_chain_impact") return Utf8(u8"重量スタックを最大5個消費。命中した敵の周囲2体に衝撃波。5個の有効消費で3体へ広がり、実ダメージを与えた敵を外向きに押し出す。消費1個でダメージ+1。有効な対象がなければ温存する。");
         if (id == "player_refractive_pierce") return Utf8(u8"貫通時、その敵の中心に向けて進行方向を変える。貫通痕とスタックも生成し、強化で攻撃力と速度維持率が上がる。");
         if (id == "player_stop_shield") return Utf8(u8"接触ごとに敵錨スタックを最大5個消費し、1個につきシールドを1→2→3得る（保持上限15）。消費した敵錨スタック5個ごとに自錨スタックも1個得る。自球は接触で停止せず、シールドはターン終了で消える。反射軸の球がデッキにあれば、変換成功時に反射スタック1も生成する。");
@@ -220,7 +220,7 @@ namespace PlayerBallText
         case CardTerm::Shockwave: return Utf8(u8"衝撃波");
         case CardTerm::PierceTrace: return Utf8(u8"貫通痕");
         case CardTerm::Pinball: return Utf8(u8"跳弾化");
-        case CardTerm::ValidReflection: return Utf8(u8"有効な壁反射");
+        case CardTerm::ValidReflection: return Utf8(u8"壁反射");
         default: return "";
         }
     }
@@ -276,7 +276,7 @@ namespace PlayerBallText
         {
         case CardResource::Heavy: return Utf8(u8"重量軸の球で敵を動かすと、敵ごとの水平移動距離を設定距離で割り、切り捨てて合計し、ショット終了時に獲得する共有資源。標準設定は距離40につき1個、軽量化球などからの付与と合わせて1ショット10個まで。連鎖衝撃球や衝突強化球で消費する。");
         case CardResource::Pierce: return Utf8(u8"同じショット中に異なる敵を貫通すると獲得する共有資源。上限15。貫通痕（上限3本）から攻撃球を射出するときに消費する。");
-        case CardResource::Reflection: return Utf8(u8"自球の有効な壁反射などで獲得する共有資源。バウンド球の強化反射や連続跳弾球の発動に使う。");
+        case CardResource::Reflection: return Utf8(u8"自球の壁反射などで獲得する共有資源。バウンド球の強化反射や連続跳弾球の発動に使う。");
         case CardResource::EnemyAnchor: return Utf8(u8"アンカー軸の球が最初に命中した敵に付与する。敵ごとに保持し、標準の上限は99個。生存敵同士の衝突で多い方に揃う。能力で消費した数、または撃破時に半分（切り捨て）を回収した数を累積し、5個ごとに自錨スタック1個に変換する。");
         case CardResource::PlayerAnchor: return Utf8(u8"回収・消費した敵錨スタック5個につき1個得る。余りは次の変換に持ち越す。標準の上限は99個。アンカー軸の敵錨スタック付与量を増やし、錨回収球は5個で1個当たり3ダメージ、10個以上で4ダメージになる。");
         default: return "";

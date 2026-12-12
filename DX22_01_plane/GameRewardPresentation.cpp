@@ -18,6 +18,78 @@ namespace
 {
     constexpr const char* PurchasePopup = "ボールの購入###reward_purchase_confirm";
     constexpr const char* DetailPopup = "ボール詳細###reward_ball_details";
+
+    bool PlateButton(const IllustratedUi::Canvas& ui, const char* id,
+        float x, float y, float width, float height, const char* label,
+        bool enabled = true, bool selected = false)
+    {
+        const bool clicked = ui.Hit(id, x, y, width, height);
+        const bool hovered = ImGui::IsItemHovered();
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled(ui.At(x, y), ui.At(x + width, y + height),
+            enabled ? IM_COL32(65, 42, 33, 255) : IM_COL32(35, 39, 37, 255), 9 * ui.scale);
+        draw->AddRect(ui.At(x, y), ui.At(x + width, y + height),
+            enabled ? IllustratedUi::Gold : IM_COL32(100, 108, 101, 255), 9 * ui.scale, 0, 1.5f * ui.scale);
+        ui.Highlight(x, y, width, height, selected && enabled, hovered && enabled);
+        ui.Text(label, x + 16, y + 10, width - 32, height - 20, 28,
+            enabled ? IllustratedUi::Cream : IM_COL32(159, 169, 160, 255));
+        if (hovered && enabled) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        return clicked && enabled;
+    }
+
+    // 報酬画像のボタン部分を引き伸ばさず、アイコンと文字の領域を別々に確保する。
+    bool RewardRow(const IllustratedUi::Canvas& ui, int index, const char* id,
+        const char* title, const char* description, bool enabled, bool selected)
+    {
+        using namespace IllustratedUi;
+        const float x = RewardFieldLayout::MenuLeft;
+        const float y = RewardFieldLayout::MenuTop + index *
+            (RewardFieldLayout::MenuRowHeight + RewardFieldLayout::MenuRowGap);
+        const float width = RewardFieldLayout::MenuWidth;
+        const float height = RewardFieldLayout::MenuRowHeight;
+        const bool clicked = ui.Hit(id, x, y, width, height);
+        const bool hovered = ImGui::IsItemHovered();
+        auto* draw = ImGui::GetWindowDrawList();
+        const ImU32 ink = enabled ? Cream : IM_COL32(159, 169, 160, 255);
+        draw->AddRectFilled(ui.At(x + 4, y + 5), ui.At(x + width + 4, y + height + 5), IM_COL32(0, 0, 0, 85), 12 * ui.scale);
+        draw->AddRectFilled(ui.At(x, y), ui.At(x + width, y + height),
+            enabled ? IM_COL32(35, 49, 42, 255) : IM_COL32(28, 35, 31, 255), 12 * ui.scale);
+        draw->AddRect(ui.At(x, y), ui.At(x + width, y + height),
+            enabled ? IM_COL32(161, 133, 77, 255) : IM_COL32(79, 91, 80, 255), 12 * ui.scale, 0, 1.5f * ui.scale);
+        ui.Highlight(x, y, width, height, selected && enabled, hovered && enabled);
+        const ImU32 icon = enabled ? Gold : IM_COL32(139, 147, 136, 255);
+        if (index == 0)
+        {
+            draw->AddRect(ui.At(x + 31, y + 24), ui.At(x + 80, y + 88), icon, 5 * ui.scale, 0, 2 * ui.scale);
+            draw->AddRectFilled(ui.At(x + 40, y + 16), ui.At(x + 89, y + 80), IM_COL32(16, 32, 28, 255), 5 * ui.scale);
+            draw->AddRect(ui.At(x + 40, y + 16), ui.At(x + 89, y + 80), icon, 5 * ui.scale, 0, 2 * ui.scale);
+            draw->AddCircle(ui.At(x + 64.5f, y + 46), 14 * ui.scale, icon, 24, 2 * ui.scale);
+        }
+        else if (index == 2)
+        {
+            draw->AddRectFilled(ui.At(x + 35, y + 48), ui.At(x + 92, y + 70), icon);
+            draw->AddEllipseFilled(ui.At(x + 63.5f, y + 70), ui.Size(28.5f, 12), icon, 0, 24);
+            draw->AddEllipseFilled(ui.At(x + 63.5f, y + 48), ui.Size(28.5f, 12), icon, 0, 24);
+            draw->AddEllipse(ui.At(x + 63.5f, y + 48), ui.Size(22, 8), IM_COL32(87, 68, 30, 255), 0, 24, 2 * ui.scale);
+        }
+        else
+        {
+            const ImVec2 top[] = {ui.At(x + 25, y + 43), ui.At(x + 100, y + 43),
+                ui.At(x + 81, y + 61), ui.At(x + 43, y + 61)};
+            const ImVec2 base[] = {ui.At(x + 55, y + 76), ui.At(x + 70, y + 76),
+                ui.At(x + 88, y + 88), ui.At(x + 38, y + 88)};
+            draw->AddConvexPolyFilled(top, IM_ARRAYSIZE(top), icon);
+            draw->AddRectFilled(ui.At(x + 55, y + 58), ui.At(x + 70, y + 78), icon);
+            draw->AddConvexPolyFilled(base, IM_ARRAYSIZE(base), icon);
+            draw->AddLine(ui.At(x + 64, y + 34), ui.At(x + 64, y + 14), icon, 3 * ui.scale);
+            draw->AddLine(ui.At(x + 64, y + 14), ui.At(x + 54, y + 24), icon, 3 * ui.scale);
+            draw->AddLine(ui.At(x + 64, y + 14), ui.At(x + 74, y + 24), icon, 3 * ui.scale);
+        }
+        ui.Text(title, x + 128, y + 14, width - 154, 40, 31, ink, false);
+        ui.Text(description, x + 128, y + 63, width - 154, 32, 22, ink, false);
+        if (hovered && enabled) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        return clicked && enabled;
+    }
 }
 
 /// <summary>
@@ -34,6 +106,12 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     };
     const bool relics = model.midBossRelicSelectionActive;
     const bool chosen = model.clearRewardChosen;
+    const bool purchased = model.rewardBallAcquired && !relics;
+    if (relics || purchased) deck.cardOffersOpen = false;
+    if (deck.cardOffersOpen && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
+        (ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_Escape, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false)))
+        deck.cardOffersOpen = false;
     const auto canUpgrade = [&](const ClearRewardBallView& target)
     {
         return target.ball && target.upgradeCost >= 0 && target.upgradeCost <= model.playerMoney;
@@ -88,7 +166,8 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
     panel->AddRectFilled(ui.At(106, 64), ui.At(1336, canvasHeight-24), IM_COL32(12, 32, 27, 250), 12 * ui.scale);
     panel->AddRect(ui.At(106, 64), ui.At(1336, canvasHeight-24), IM_COL32(88, 100, 72, 255), 12 * ui.scale);
     panel->AddLine(ui.At(220, relics ? 223 : 184), ui.At(1228, relics ? 223 : 184), IM_COL32(155, 124, 76, 110), ui.scale);
-    ui.Text("バトル報酬", 190, relics ? 91 : 70, 1050, relics ? 58 : 44, 40);
+    ui.Text(deck.cardOffersOpen ? "獲得するカードを選ぶ" : "バトル報酬",
+        190, relics ? 91 : 70, 1050, relics ? 58 : 44, 40);
     const float deckTop = relics ? 98.0f : 74.0f;
     const bool deckClicked = ui.Hit("reward_deck", 1061, deckTop, 214, 44);
     panel->AddRectFilled(ui.At(1061, deckTop), ui.At(1275, deckTop + 44), IM_COL32(32, 35, 31, 240), 7 * ui.scale);
@@ -102,18 +181,73 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         drawGallery();
         return intent;
     }
-    const bool purchased = model.rewardBallAcquired && !relics;
     const bool keyboardConfirm = !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId) &&
-        (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false));
+        (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_Space, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_GamepadFaceDown, false));
     const std::string status = purchased && model.acquisition.acquired
         ? BallAcquisitionMessage(model.acquisition) : relics ? "レリックを1つ選んでください。" : chosen && !purchased
-        ? "追加報酬は受取済み。ボールを購入するか、スキップで見送れます。" : purchased
-        ? "ボール購入済み。強化かゴールドを選ぶとマップへ戻ります。"
-        : "ボール購入と追加報酬は、どちらを先に選んでも受け取れます。";
+        ? "追加報酬は受取済みです。カード獲得も選べます。" : purchased
+        ? "カード獲得済みです。ゴールドかボール強化を選べます。"
+        : "カード獲得と、ゴールドかボール強化の一方を受け取れます。";
     ui.Text(status.c_str(), 220, relics ? 169 : 120, 1008, relics ? 30 : 28, 22);
     ui.Text("所持金", 555, relics ? 201 : 152, 100, relics ? 30 : 26, 21, Gold);
     GoldUi::Draw(ImGui::GetWindowDrawList(), ui.At(660, relics ? 199 : 150), model.playerMoney,
         32 * ui.scale, 23 * ui.scale);
+
+    if (!relics && !deck.cardOffersOpen)
+    {
+        // キーボードの上下は既存Game側が選択値を更新する。パッドはUI側で同じ値へ反映する。
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadUp, false))
+            intent.selectedRewardIndex = (intent.selectedRewardIndex + 2) % 3;
+        if (ImGui::IsKeyPressed(ImGuiKey_GamepadDpadDown, false))
+            intent.selectedRewardIndex = (intent.selectedRewardIndex + 1) % 3;
+        const bool upgradeAvailable = std::any_of(model.upgradeTargets.begin(), model.upgradeTargets.end(), canUpgrade);
+        const std::string cardNote = purchased ? "獲得済み" :
+            "3枚から1枚を選択 / " + std::to_string(model.rewardBallCost) + " ゴールド";
+        if (RewardRow(ui, 0, "open_card_reward", "カードを獲得", cardNote.c_str(), !purchased,
+            intent.selectedRewardIndex == 0) || (keyboardConfirm && intent.selectedRewardIndex == 0 && !purchased))
+        {
+            deck.cardOffersOpen = true;
+            intent.selectedRewardIndex = 0;
+            intent.modalOpen = true;
+        }
+        const std::string moneyTitle = "ゴールド +" + std::to_string(model.extraMoneyAmount);
+        if (RewardRow(ui, 2, "money_reward", moneyTitle.c_str(), chosen ? "追加報酬は受取済み" : "追加報酬 / ボール強化との選択",
+            !chosen, intent.selectedRewardIndex == 2) || (keyboardConfirm && intent.selectedRewardIndex == 2 && !chosen))
+        { intent.selectedRewardIndex = 2; intent.confirm = true; }
+        if (RewardRow(ui, 1, "upgrade_reward", "ボールを強化", chosen ? "追加報酬は受取済み" :
+            upgradeAvailable ? "追加報酬 / +0 → +1：15 G　+1 → +2：30 G" : "強化できるボール、またはゴールドがありません",
+            !chosen && upgradeAvailable, intent.selectedRewardIndex == 1) ||
+            (keyboardConfirm && intent.selectedRewardIndex == 1 && !chosen && upgradeAvailable))
+        {
+            intent.selectedRewardIndex = 1;
+            deck.mode = Mode::Upgrade;
+            deck.gallery = {true};
+            deck.gallery.showCardHoverPreview = true;
+            drawGallery();
+            return intent;
+        }
+        ui.Text("報酬ボタンを選択してください。カード・強化は候補を確認してから確定します。",
+            220, RewardFieldLayout::NormalHintTop, 1008, 30, 22);
+        if (PlateButton(ui, "skip_reward", 500, RewardFieldLayout::NormalSkipTop, 448,
+            RewardFieldLayout::NormalSkipHeight, chosen || purchased ? "受け取りを終える" : "スキップ") ||
+            (keyboardConfirm && chosen && purchased))
+            intent.skip = true;
+        return intent;
+    }
+
+    if (!relics)
+    {
+        const int count = static_cast<int>(model.newBallOffers.size());
+        if (count > 0 && (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_A, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_GamepadDpadLeft, false)))
+            intent.selectedRewardBallIndex = (intent.selectedRewardBallIndex + count - 1) % count;
+        if (count > 0 && (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_D, false) ||
+            ImGui::IsKeyPressed(ImGuiKey_GamepadDpadRight, false)))
+            intent.selectedRewardBallIndex = (intent.selectedRewardBallIndex + 1) % count;
+    }
 
     // 注目先はこのフレームのポインターか開いている詳細・購入確認だけから決める。
     // 初期のキーボード選択値や前画面の選択値で、先頭のカードを強調しない。
@@ -228,65 +362,20 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         }
     }
 
-    // 先にレリックを受け取り、通常ボーナスの操作部品は次の画面で有効にする。
-    // この段階では、それらの行の領域を確保しない。
     if (!relics)
     {
-        const bool upgradeAvailable = std::any_of(model.upgradeTargets.begin(), model.upgradeTargets.end(), canUpgrade);
-        ui.Text("追加報酬（強化・ゴールドから1つ）", 458, RewardFieldLayout::NormalBonusHeadingTop, 532, 30, 27);
-        ImageRegion(panel, "assets/UI/Lounge/reward_upgrade.png", ui.At(190, RewardFieldLayout::NormalBonusTop),
-            ui.At(660, RewardFieldLayout::NormalBonusTop + RewardFieldLayout::NormalBonusHeight), ImVec2(0, 0), ImVec2(1, 1));
-        const bool upgradeClicked = ui.Hit("upgrade_reward", 190, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight);
-        const bool upgradeHovered = ImGui::IsItemHovered();
-        if (!chosen && !relics && upgradeAvailable &&
-            (upgradeClicked || (keyboardConfirm && intent.selectedRewardIndex == 1)))
+        ui.Text("右クリック：詳細 ／ 左クリック：獲得確認 ／ 戻るとほかの報酬を選べます。",
+            220, 596, 1008, 30, 22);
+        if (PlateButton(ui, "back_to_reward_menu", 290, 666, 370, 64, "報酬一覧に戻る"))
         {
-            intent.selectedRewardIndex = 1;
-            deck.mode = Mode::Upgrade;
-            deck.gallery = {true};
-            deck.gallery.showCardHoverPreview = true;
-            const int focused = intent.selectedRewardBallIndex;
-            if (focused >= 0 && focused < static_cast<int>(model.upgradeTargets.size()) &&
-                canUpgrade(model.upgradeTargets[focused]))
-                deck.gallery.focusedIndex = focused;
-            drawGallery();
-            return intent;
+            deck.cardOffersOpen = false;
+            pendingPurchaseOfferIndex = -1;
         }
-        ui.Highlight(190, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight, false, upgradeHovered && !chosen, upgradeAvailable && !relics && !chosen);
-        if (upgradeHovered && !upgradeAvailable && !relics)
-            ImGui::SetTooltip("強化できるボール、または強化に必要なゴールドがありません。");
-        ImageRegion(panel, "assets/UI/Lounge/reward_money.png", ui.At(788, RewardFieldLayout::NormalBonusTop),
-            ui.At(1258, RewardFieldLayout::NormalBonusTop + RewardFieldLayout::NormalBonusHeight), ImVec2(0, 0), ImVec2(1, 1));
-        if (ui.Hit("money_reward", 788, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight) && !chosen && !relics)
-        { intent.selectedRewardIndex = 2; intent.confirm = true; }
-        if (keyboardConfirm && intent.selectedRewardIndex == 2 && !chosen && !relics)
-            intent.confirm = true;
-        ui.Highlight(788, RewardFieldLayout::NormalBonusTop, 470, RewardFieldLayout::NormalBonusHeight, false, ImGui::IsItemHovered() && !chosen, !relics && !chosen);
-        ui.Text("ボールを強化", 390, RewardFieldLayout::NormalBonusTop+4, 260, 35, 24);
-        ui.Text("15 / 30 ゴールド", 390, RewardFieldLayout::NormalBonusTop+42, 260, 30, 19, Gold);
-        ui.Text(("ゴールド +"+std::to_string(model.extraMoneyAmount)).c_str(), 968, RewardFieldLayout::NormalBonusTop+20, 270, 40, 25);
-        ui.Text("詳細：右クリック ／ 左クリックで購入確認 ／ 追加報酬はどちらか1つ", 220, RewardFieldLayout::NormalHintTop, 1008, 24, 22);
+        if (PlateButton(ui, "skip_reward", 788, 666, 370, 64, "受け取りを終える"))
+            intent.skip = true;
     }
-
-    // 描き込まれた緑のボタンを、金枠付きの赤いスキップ用プレートに置き換える。
-    auto* draw = ImGui::GetWindowDrawList();
-    const float buttonY = relics ? 550.0f : RewardFieldLayout::NormalSkipTop;
-    const float buttonHeight = relics ? 112.0f : RewardFieldLayout::NormalSkipHeight;
-    const auto atButton = [&](float x, float y) { return ui.At(x, buttonY + y * buttonHeight / 112.0f); };
-    const ImVec2 outer[] = {atButton(522, 0), atButton(926, 0), atButton(948, 22), atButton(948, 90),
-        atButton(926, 112), atButton(522, 112), atButton(500, 90), atButton(500, 22)};
-    draw->AddConvexPolyFilled(outer, 8, Gold);
-    const ImVec2 inner[] = {atButton(525, 5), atButton(923, 5), atButton(942, 25), atButton(942, 87),
-        atButton(923, 107), atButton(525, 107), atButton(506, 87), atButton(506, 25)};
-    draw->AddConvexPolyFilled(inner, 8, IM_COL32(139, 29, 48, 255));
-    ui.Text(relics ? "受け取る" : chosen && purchased ? "次へ進む" : "スキップ",
-        526, buttonY+(relics ? 13 : 4), 396, relics ? 81 : buttonHeight - 8, relics ? 36 : 28);
-    if (ui.Hit("skip_reward", 500, buttonY, 448, buttonHeight))
-    {
-        if (relics) intent.confirm = true;
-        else intent.skip = true;
-    }
-    ui.Highlight(500, buttonY, 448, buttonHeight, false, ImGui::IsItemHovered());
+    else if (PlateButton(ui, "skip_reward", 500, 550, 448, 112, "受け取る"))
+        intent.confirm = true;
 
     ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.12f, 0.065f, 0.17f, 1));
     ImGui::PushStyleColor(ImGuiCol_Border, ImGui::ColorConvertU32ToFloat4(Gold));
@@ -337,7 +426,7 @@ ClearRewardPresentationIntent ClearRewardUi::Draw(
         ImGui::EndPopup();
     }
 
-    intent.modalOpen = ImGui::IsPopupOpen(PurchasePopup) || ImGui::IsPopupOpen(DetailPopup);
+    intent.modalOpen = deck.cardOffersOpen || ImGui::IsPopupOpen(PurchasePopup) || ImGui::IsPopupOpen(DetailPopup);
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor(5);
     return intent;

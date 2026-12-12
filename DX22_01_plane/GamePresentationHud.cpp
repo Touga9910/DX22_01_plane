@@ -14,6 +14,7 @@
 #include "PlayerBallText.h"
 #include "GameUi.h"
 #include "GoldUi.h"
+#include "BattleHudIcons.h"
 #include "imgui/imgui.h"
 
 #pragma execution_character_set("utf-8")
@@ -175,8 +176,8 @@ void GamePresentation::DrawBattleHud(Game& game)
 		workSize.x, workSize.y).hudHeight;
 	const ImVec2 hudPosition(workPosition.x, workPosition.y);
     DrawBossEncounterPanel(game,viewport,hudHeight);
-	const ImU32 panelBackground = IM_COL32(8, 16, 25, 210);
-	const ImU32 panelBorder = IM_COL32(83, 110, 138, 220);
+	const ImU32 panelBackground = IM_COL32(7, 24, 25, 240);
+	const ImU32 panelBorder = IM_COL32(137, 115, 72, 220);
 
 	const auto players = GameRuntime::World().GetComponents<PlayerBall>();
 	const int currentHp = players.empty() || players[0] == nullptr
@@ -238,29 +239,40 @@ void GamePresentation::DrawBattleHud(Game& game)
 			ImVec2(hudPosition.x + workSize.x, hudPosition.y + hudHeight - 1.0f),
 			panelBorder, 1.0f);
 
-		ImGui::AlignTextToFramePadding();
+		using BattleHudIcons::Kind;
+		constexpr float controlHeight = 32.0f;
+		const float rowY = (hudHeight - controlHeight) * 0.5f;
+		const float textY = rowY + (controlHeight - ImGui::GetTextLineHeight()) * 0.5f;
+		ImGui::SetCursorPosY(rowY + 2.0f);
+		BattleHudIcons::Status(Kind::Heart, IM_COL32(245, 112, 111, 255),
+			PresentationUtf8(u8"HP：現在の体力 / 最大体力"));
+		ImGui::SameLine();
+		ImGui::SetCursorPosY(textY);
 		ImGui::TextColored(ImVec4(1.0f, 0.46f, 0.42f, 1.0f),
-			compact ? "HP %d/%d" : "HP  %d / %d", currentHp, maxHp);
+			"%d / %d", currentHp, maxHp);
 		ImGui::SameLine();
 		const float hpBarHeight = 9.0f;
-		ImGui::SetCursorPosY(ImGui::GetCursorPosY() +
-			(std::max)(0.0f,
-				(ImGui::GetTextLineHeight() - hpBarHeight) * 0.5f));
+		ImGui::SetCursorPosY(rowY + (controlHeight - hpBarHeight) * 0.5f);
 		ImGui::PushStyleColor(ImGuiCol_PlotHistogram,
 			ImVec4(0.92f, 0.25f, 0.22f, 1.0f));
 		ImGui::ProgressBar(hpRatio,
 			ImVec2(compact ? 68.0f : 104.0f, hpBarHeight), "");
 		ImGui::PopStyleColor();
 		ImGui::SameLine();
+		ImGui::SetCursorPosY(rowY + 2.0f);
+		BattleHudIcons::Status(Kind::Shield, IM_COL32(117, 208, 241, 255),
+			PresentationUtf8(u8"シールド：このターン中、HPの代わりにダメージを受けます"));
+		ImGui::SameLine();
+		ImGui::SetCursorPosY(textY);
 		ImGui::TextColored(ImVec4(0.45f, 0.82f, 1.0f, 1.0f),
-			compact ? "S %d" : PresentationUtf8(u8"シールド %d"),
-			game.GetPlayerShield());
+			"%d", game.GetPlayerShield());
 
-		const float relicWidth = compact ? 58.0f : 92.0f;
-		const float deckWidth = compact ? 54.0f : 106.0f;
-		constexpr float guideWidth = 64.0f;
-		const float cameraWidth = compact ? 50.0f : 86.0f;
-		const float settingsWidth = compact ? 50.0f : 64.0f;
+		const float relicWidth = (std::max)(62.0f, 46.0f +
+			ImGui::CalcTextSize(std::to_string(game.GetOwnedRelicCount()).c_str()).x);
+		constexpr float deckWidth = 40.0f;
+		constexpr float guideWidth = 40.0f;
+		constexpr float cameraWidth = 40.0f;
+		constexpr float settingsWidth = 40.0f;
 #if defined(_DEBUG)
 		const char* debugLabel = compact
 			? "DBG##battle_debug"
@@ -291,6 +303,7 @@ void GamePresentation::DrawBattleHud(Game& game)
 			const float progressStart = std::clamp((workSize.x - progressSize.x) * 0.5f,
 				progressMinimum, progressMaximum - textWidth);
 			ImGui::SameLine(progressStart);
+			ImGui::SetCursorPosY(textY);
 			ImGui::PushClipRect(hudPosition,
 				ImVec2(hudPosition.x + progressMaximum, hudPosition.y + hudHeight), true);
 			ImGui::TextUnformatted(progressText);
@@ -298,21 +311,20 @@ void GamePresentation::DrawBattleHud(Game& game)
 		}
 
 		ImGui::SameLine(controlsStart);
+		ImGui::SetCursorPosY(rowY + 3.0f);
 		GoldUi::Draw(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(),
 			game.GetPlayerMoney(), 26.0f, ImGui::GetFontSize());
-		ImGui::Dummy(ImVec2(moneyWidth, 28.0f));
+		ImGui::Dummy(ImVec2(moneyWidth, controlHeight - 3.0f));
 		ImGui::SameLine();
-		char relicButton[64]{};
-		sprintf_s(relicButton,
-			compact ? "R %d##relic_list" : PresentationUtf8(u8"レリック %d##relic_list"),
-			game.GetOwnedRelicCount());
-		if (ImGui::Button(relicButton, ImVec2(relicWidth, 28.0f)))
+		ImGui::SetCursorPosY(rowY);
+		if (BattleHudIcons::Button("##relic_list", Kind::Relic, PresentationUtf8(u8"所持レリックの一覧"),
+			ImVec2(relicWidth,controlHeight),m_RelicListOpen,game.GetOwnedRelicCount()))
 		{
 			m_RelicListOpen = !m_RelicListOpen;
 		}
 		ImGui::SameLine();
-		if (ImGui::Button(compact ? "DECK##deck_list" : PresentationUtf8(u8"デッキ詳細##deck_list"),
-			ImVec2(deckWidth, 28.0f)))
+		if (BattleHudIcons::Button("##deck_list", Kind::Deck, PresentationUtf8(u8"デッキの一覧"),
+			ImVec2(deckWidth,controlHeight),m_DeckListOpen))
 		{
 			m_DeckListView = DeckListView::All;
 			m_DeckListOpen = true;
@@ -325,24 +337,21 @@ void GamePresentation::DrawBattleHud(Game& game)
 			(!players.empty() && players.front() && players.front()->IsPowerDragging());
 		ImGui::BeginDisabled(inhibitControls);
 		const bool guideActive = m_TutorialActive;
-		if (guideActive) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.16f, 0.33f, 0.46f, 1.0f));
-		if (ImGui::Button(PresentationUtf8(u8"ガイド##battle_guide"), ImVec2(guideWidth, 28.0f)))
+		if (BattleHudIcons::Button("##battle_guide", Kind::Guide,
+			guideActive ? PresentationUtf8(u8"ガイドを閉じる（F1）") : PresentationUtf8(u8"ガイドを表示（F1）"),
+			ImVec2(guideWidth,controlHeight),guideActive))
 			ToggleTutorial();
-		if (guideActive) ImGui::PopStyleColor();
-		if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal))
-			ImGui::SetTooltip("%s", m_TutorialActive ? PresentationUtf8(u8"ガイドを閉じる（F1）")
-				: PresentationUtf8(u8"ガイドを表示（F1）"));
 		ImGui::SameLine();
 		Camera& camera = GameRuntime::MainCamera();
 		const char* cameraLabel = camera.IsBattleViewOblique()
-			? (compact ? PresentationUtf8(u8"真上###battle_camera") : PresentationUtf8(u8"真上視点###battle_camera"))
-			: (compact ? PresentationUtf8(u8"斜め###battle_camera") : PresentationUtf8(u8"斜め視点###battle_camera"));
-		if (ImGui::Button(cameraLabel, ImVec2(cameraWidth, 28.0f)))
+			? PresentationUtf8(u8"真上視点へ切り替え") : PresentationUtf8(u8"斜め視点へ切り替え");
+		if (BattleHudIcons::Button("###battle_camera",Kind::Camera,cameraLabel,
+			ImVec2(cameraWidth,controlHeight),false,-1,camera.IsBattleViewOblique()))
 			camera.ToggleBattleView();
 		ImGui::EndDisabled();
 		ImGui::SameLine();
-		if (ImGui::Button(PresentationUtf8(u8"設定##settings"),
-			ImVec2(settingsWidth, 28.0f)))
+		if (BattleHudIcons::Button("##settings",Kind::Settings,PresentationUtf8(u8"設定・一時停止"),
+			ImVec2(settingsWidth,controlHeight)))
 		{
 			game.RequestPauseToggle();
 		}

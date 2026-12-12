@@ -302,6 +302,8 @@ int main()
     ImGui::CreateContext();
     auto& io=ImGui::GetIO();
     io.BackendFlags|=ImGuiBackendFlags_RendererHasTextures;
+    io.BackendFlags|=ImGuiBackendFlags_HasGamepad;
+    io.ConfigFlags|=ImGuiConfigFlags_NavEnableGamepad;
     io.IniFilename=nullptr; io.DisplaySize=ImVec2(RewardFieldLayout::CanvasWidth,RewardFieldLayout::CanvasHeight); io.DeltaTime=1.0f/60;
     const auto fontPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/"assets/fonts/BIZUDPGothic-Regular.ttf";
     const auto fontPathUtf8=fontPath.u8string();
@@ -322,47 +324,52 @@ int main()
     balls[2].definitionId="player_minion_finisher";
     model.upgradeTargets={{&balls[0],15}};
     for (int i=0;i<3;++i) Frame();
+    assert(offerCards.empty() && !deck.cardOffersOpen); // 最初は報酬ボタンだけを並べる.
+    auto intent=Key(ImGuiKey_Enter);
+    assert(deck.cardOffersOpen && intent.modalOpen && !intent.confirm && pending==-1);
+    Frame(); CheckOfferCards(); // Enterの1入力で候補購入まで進まない.
     assert(std::none_of(offerCards.begin(),offerCards.end(),[](const auto& card){return card.selected||card.grayscale;}));
     Frame(320,320);const auto hoveredIntent=Frame(320,320);
-    assert(details==0&&!hoveredIntent.modalOpen&&!hoveredIntent.confirm&&pending==-1); // ホバーは操作を確定しない.
+    assert(details==0&&hoveredIntent.modalOpen&&!hoveredIntent.confirm&&pending==-1);
     assert(offerCards[0].selected&&!offerCards[0].grayscale&&offerCards[1].grayscale&&offerCards[2].grayscale);
     CheckHoverCard(&balls[0]);
     Frame();Frame();
     assert(std::none_of(offerCards.begin(),offerCards.end(),[](const auto& card){return card.selected||card.grayscale;}));
-    Frame(1070,320);Frame(1070,320);CheckHoverCard(&balls[2]); // 右端も画面内へ拡大する.
-    auto intent=Click(1070,320,1);
+    Frame(1070,320);Frame(1070,320);CheckHoverCard(&balls[2]);
+    intent=Click(1070,320,1);
     assert(intent.modalOpen && !intent.confirm && !intent.skip && pending==2);
     Frame(); Frame();
     auto* detailWindow=ImGui::FindWindowByName("ボール詳細###reward_ball_details");
     assert(detailWindow && detailWindow->Active && !(detailWindow->Flags&ImGuiWindowFlags_NoMouseInputs));
     const ImVec2 fixedPosition=detailWindow->Pos;
     const int previousDetails=details;
-    intent=Frame(20,20); // 候補から離れても詳細を閉じたり移動したりしない.
+    intent=Frame(20,20);
     assert(intent.modalOpen && details>previousDetails);
     assert(offerCards[2].selected&&!offerCards[2].grayscale&&offerCards[0].grayscale&&offerCards[1].grayscale);
     assert(detailWindow->Pos.x==fixedPosition.x && detailWindow->Pos.y==fixedPosition.y);
     Frame(detailTermCenter.x,detailTermCenter.y); Frame(detailTermCenter.x,detailTermCenter.y);
-    assert(detailHovered>0); // 固定モーダル内の内容はホバー入力を受け付ける.
+    assert(detailHovered>0);
     intent=CloseDetails();
-    assert(!intent.modalOpen && !intent.confirm && !intent.skip);
+    assert(intent.modalOpen && !intent.confirm && !intent.skip && deck.cardOffersOpen);
+    intent=Click(480,698);
+    assert(!deck.cardOffersOpen && !intent.modalOpen && !intent.confirm && !intent.skip);
+    Frame(); assert(offerCards.empty()); // 候補から戻っても報酬は取得しない.
+    intent=Click(724,282);
+    assert(deck.cardOffersOpen && !intent.confirm);
     intent=Click(320,320);
-    assert(intent.modalOpen && !intent.confirm && !intent.skip && pending==0);
+    assert(intent.modalOpen && !intent.confirm && pending==0);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",true);
-    assert(!intent.confirm && !intent.modalOpen); // いいえ.
+    assert(!intent.confirm && intent.modalOpen);
     intent=Click(1070,320);
     assert(intent.modalOpen && pending==2);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
     assert(intent.confirm && intent.selectedRewardIndex==0 && intent.selectedRewardBallIndex==2);
     model.rewardBallAcquired=true;
-    Frame();
-    assert(offerCards.size()==3&&grayRegions==0&&grayIcons==0);
-    const auto* purchasedList=ImGui::FindWindowByName("clear_reward_art")->DrawList;
-    assert(std::any_of(purchasedList->VtxBuffer.begin(),purchasedList->VtxBuffer.end(),
-        [](const ImDrawVert& vertex){return vertex.col==IM_COL32(32,36,36,142);}));
-    intent=Click(320,320);
-    assert(!intent.confirm && !intent.modalOpen); // 重複購入を阻止する.
-    intent=Click(1000,650);
-    assert(intent.confirm && intent.selectedRewardIndex==2); // ゴールドは即時反映.
+    Frame(); assert(!deck.cardOffersOpen && offerCards.empty());
+    intent=Click(724,282);
+    assert(!intent.confirm && !intent.modalOpen && !deck.cardOffersOpen); // 重複購入を阻止.
+    intent=Click(724,546);
+    assert(intent.confirm && intent.selectedRewardIndex==2);
 
     intent=Click(1150,100);
     assert(intent.modalOpen && !intent.confirm && deck.mode == DeckGalleryPresentation::Mode::Inspect);
@@ -370,43 +377,43 @@ int main()
     assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == 0);
     assert(!Key(ImGuiKey_Backspace).confirm);
     intent=Key(ImGuiKey_Backspace);
-    assert(!intent.modalOpen && !intent.confirm); // 閲覧だけでは報酬を取得しない.
+    assert(!intent.modalOpen && !intent.confirm);
 
-    intent=Click(400,650);
+    intent=Click(724,414);
     assert(intent.modalOpen && !intent.confirm && deck.mode == DeckGalleryPresentation::Mode::Upgrade);
     intent=Key(ImGuiKey_Enter);
     assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == 0);
     intent=Key(ImGuiKey_Backspace);
     assert(intent.modalOpen && !intent.confirm && deck.gallery.selectedIndex == -1);
     intent=Key(ImGuiKey_Backspace);
-    assert(!intent.confirm && !intent.modalOpen); // キャンセルでは費用が発生しない.
-    intent=Click(400,650);
+    assert(!intent.confirm && !intent.modalOpen);
+    intent=Click(724,414);
     assert(intent.modalOpen);
     assert(!Key(ImGuiKey_Enter).confirm);
     intent=Key(ImGuiKey_Enter);
     assert(intent.confirm && intent.selectedRewardIndex==1 && intent.selectedRewardBallIndex==0);
 
-    intent=Click(400,650);
+    intent=Click(724,414);
     assert(intent.modalOpen && !Key(ImGuiKey_Enter).confirm);
     model.playerMoney=14;
     intent=Key(ImGuiKey_Enter);
-    assert(intent.modalOpen && !intent.confirm); // 途中で購入不能になった強化は確定できない.
+    assert(intent.modalOpen && !intent.confirm);
     Key(ImGuiKey_Backspace);
     assert(!Key(ImGuiKey_Backspace).modalOpen);
 
-    // ボーナスを先に取る流れでは、ボーナスだけを無効にし、購入と詳細は利用可能に保つ.
     model.playerMoney=60; model.rewardBallAcquired=false; model.clearRewardChosen=false;
-    intent=Click(1000,650);
+    intent=Click(724,546);
     assert(intent.confirm && intent.selectedRewardIndex==2);
     model.clearRewardChosen=true;
-    intent=Click(1000,650);
-    assert(!intent.confirm);
-    intent=Click(400,650);
-    assert(!intent.modalOpen && !intent.confirm); // 2回目のボーナスはない.
+    assert(!Click(724,546).confirm);
+    intent=Click(724,414);
+    assert(!intent.modalOpen && !intent.confirm);
+    intent=Click(724,282);
+    assert(deck.cardOffersOpen && intent.modalOpen);
     intent=Click(320,320);
-    assert(intent.modalOpen); // ボーナス後も購入できる.
+    assert(intent.modalOpen);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",true);
-    assert(!intent.confirm && !intent.modalOpen && model.clearRewardChosen && !model.rewardBallAcquired);
+    assert(!intent.confirm && model.clearRewardChosen && !model.rewardBallAcquired);
     intent=Click(320,320,1);
     assert(intent.modalOpen && !intent.confirm);
     CloseDetails();
@@ -414,40 +421,52 @@ int main()
     assert(intent.modalOpen);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
     assert(intent.confirm && intent.selectedRewardIndex==0);
+    model.rewardBallAcquired=true; Frame();
 
-    // 強化を先に選んでも、ゴールドを先に選ぶ場合と同じ独立した完了規則を使う.
     model.clearRewardChosen=false; model.rewardBallAcquired=false;
-    intent=Click(400,650);
+    intent=Click(724,414);
     assert(intent.modalOpen && !intent.confirm);
     assert(!Key(ImGuiKey_Enter).confirm);
     intent=Key(ImGuiKey_Enter);
     assert(intent.confirm && intent.selectedRewardIndex==1);
     model.clearRewardChosen=true;
-    intent=Click(1000,650);
-    assert(!intent.confirm); // 強化を選んだ後にゴールドも取得することはできない.
-    intent=Click(320,320);
+    assert(!Click(724,546).confirm);
+    Click(724,282); intent=Click(320,320);
     assert(intent.modalOpen);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
     assert(intent.confirm && intent.selectedRewardIndex==0);
+    model.rewardBallAcquired=true; Frame();
 
     model.playerMoney=0; model.rewardBallAcquired=false;
-    intent=Click(320,320);
+    Click(724,282); intent=Click(320,320);
     assert(intent.modalOpen);
     intent=PopupButton("ボールの購入###reward_purchase_confirm",false);
-    assert(!intent.confirm && intent.modalOpen); // 購入不能な場合は「はい」を無効にする.
+    assert(!intent.confirm && intent.modalOpen);
     PopupButton("ボールの購入###reward_purchase_confirm",true);
-    intent=Click(400,650);
-    assert(!intent.confirm && !intent.modalOpen);
-    intent=Click(720,764);
-    assert(intent.skip && !intent.confirm && model.clearRewardChosen); // ボーナスを保持する.
-    Frame();
+    assert(!Key(ImGuiKey_GamepadFaceRight).modalOpen && !deck.cardOffersOpen);
+    assert(!Click(724,414).confirm);
+    intent=Click(720,732);
+    assert(intent.skip && !intent.confirm && model.clearRewardChosen);
+
+    model.playerMoney=60; model.clearRewardChosen=false; model.selectedRewardIndex=0;
+    intent=Key(ImGuiKey_GamepadDpadDown);
+    assert(intent.selectedRewardIndex==1 && !intent.confirm);
+    intent=Key(ImGuiKey_GamepadDpadDown);
+    assert(intent.selectedRewardIndex==2 && !intent.confirm);
+    intent=Key(ImGuiKey_GamepadDpadUp);
+    assert(intent.selectedRewardIndex==1 && !intent.confirm);
     model.selectedRewardIndex=0;
-    io.AddKeyEvent(ImGuiKey_Enter,true);
-    intent=Frame();
-    assert(intent.modalOpen && !intent.confirm);
-    io.AddKeyEvent(ImGuiKey_Enter,false);
-    Frame();
-    PopupButton("ボールの購入###reward_purchase_confirm",true);
+    intent=Key(ImGuiKey_GamepadFaceDown);
+    assert(deck.cardOffersOpen && !intent.confirm && pending>=0);
+    const int selectedBefore=model.selectedRewardBallIndex;
+    intent=Key(ImGuiKey_D);
+    assert(intent.selectedRewardBallIndex==(selectedBefore+1)%3 && !intent.confirm);
+    intent=Key(ImGuiKey_A);
+    assert(intent.selectedRewardBallIndex==selectedBefore && !intent.confirm);
+    intent=Key(ImGuiKey_GamepadDpadRight);
+    assert(intent.selectedRewardBallIndex==(selectedBefore+1)%3 && !intent.confirm);
+    intent=Key(ImGuiKey_GamepadFaceRight);
+    assert(!deck.cardOffersOpen && !intent.modalOpen && !intent.confirm);
     RelicDefinition relic{};
     relic.name="Relic"; relic.description="Description";
     model.midBossRelicSelectionActive=true; model.clearRewardChosen=false;
@@ -487,12 +506,15 @@ int main()
         return Click(x,y,button);
     };
     model.playerMoney=60; model.clearRewardChosen=false; model.rewardBallAcquired=false;
+    intent=scaledClick(724,282);
+    assert(deck.cardOffersOpen && !intent.confirm);
     intent=scaledClick(320,320);
     assert(intent.modalOpen && !intent.confirm && pending==0);
     PopupButton("ボールの購入###reward_purchase_confirm",true);
-    intent=scaledClick(1000,650);
+    assert(!Key(ImGuiKey_Backspace).modalOpen);
+    intent=scaledClick(724,546);
     assert(intent.confirm && intent.selectedRewardIndex==2);
-    intent=scaledClick(720,764);
+    intent=scaledClick(720,732);
     assert(intent.skip && !intent.confirm);
     checkFieldBounds=false; model.clearRewardChosen=false;
     const auto statusPath=std::filesystem::u8path(__FILE__).parent_path().parent_path()/"assets/data/player_status.json";
@@ -511,6 +533,7 @@ int main()
             offer.upgradeLevel=level;
             if(level) offer.status=offer.upgradeTable[level-1];
             model.newBallOffers={&offer,&offer,&offer};
+            deck.cardOffersOpen=true;
             std::cout<<"Checking "<<offer.definitionId<<" +"<<level<<" screen="<<screen.x<<" oblique="<<oblique<<std::endl;
             Frame();Frame();
             CheckOfferCards();
@@ -599,8 +622,9 @@ int main()
     const float resultScale=(std::min)(io.DisplaySize.x/RewardFieldLayout::CanvasWidth,
         io.DisplaySize.y/RewardFieldLayout::CanvasHeight);
     const auto acknowledged=Click((io.DisplaySize.x-RewardFieldLayout::CanvasWidth*resultScale)*.5f+720*resultScale,
-        (io.DisplaySize.y-RewardFieldLayout::CanvasHeight*resultScale)*.5f+764*resultScale);
+        (io.DisplaySize.y-RewardFieldLayout::CanvasHeight*resultScale)*.5f+732*resultScale);
     assert(acknowledged.skip && !acknowledged.confirm);
+    assert(Key(ImGuiKey_Enter).skip); // 両方取得済みの結果確認からキーでも進める.
     ImGui::DestroyContext();
     std::cout << "Reward order, card gallery, upgrade confirmation, purchase, bonus and skip passed\n";
 }

@@ -52,6 +52,7 @@ namespace ClearRewardUi
     {
         DeckGalleryPresentation::State gallery;
         DeckGalleryPresentation::Mode mode = DeckGalleryPresentation::Mode::Inspect;
+        bool cardOffersOpen = false;
     };
 
     ClearRewardPresentationIntent Draw(

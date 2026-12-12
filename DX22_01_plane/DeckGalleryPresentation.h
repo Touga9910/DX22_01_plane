@@ -8,6 +8,8 @@ struct PlayerBallData;
 namespace DeckGalleryPresentation
 {
     enum class Mode { Inspect, Upgrade, Remove, SelectMaterials };
+    // 表示用の並びだけを変更し、デッキ自体の順序や乱数状態は変更しない。
+    enum class SortOrder { Original, Category, Upgrade, Attack };
 
     struct Entry
     {
@@ -32,6 +34,7 @@ namespace DeckGalleryPresentation
         bool showCardHoverPreview = false;
         // イベントの単体削除用。ショップ等は従来の確認を既定で維持する。
         bool immediateSelection = false;
+        SortOrder sortOrder = SortOrder::Original;
     };
 
     struct Filters
