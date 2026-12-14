@@ -16,6 +16,8 @@
     <ClCompile Include="../GameBallSelection.cpp" />
     <ClCompile Include="../GameBallSelectionState.cpp" />
     <ClCompile Include="../GameHandPresentation.cpp" />
+    <ClCompile Include="../StageSelectScene.cpp" />
+    <ClCompile Include="../IllustratedUiCanvas.cpp" />
     <ClCompile Include="../GameUiBridge.cpp" />
     <ClCompile Include="../GameAutoPlay.cpp" />
     <ClCompile Include="../GameRewardState.cpp" />

@@ -123,7 +123,7 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 			return;
 		}
 
-		const bool selected = intent.selectedOfferIndex == index;
+		const bool selected = model.selectionVisible && intent.selectedOfferIndex == index;
 		const bool held = intent.selectedHoldIndex == index;
 		const float slotLeft = cardsStartX +
 			static_cast<float>(index) * (fixedCardSize.x + gap);
@@ -169,7 +169,7 @@ BallSelectionPresentationIntent GamePresentation::DrawBallSelection(
 
 		if (interaction.select)
 		{
-			if (!selected)
+			if (intent.selectedOfferIndex != index)
 			{
 				intent.selectedOfferIndex = index;
 				if (held)

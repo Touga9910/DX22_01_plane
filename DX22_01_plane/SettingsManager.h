@@ -40,7 +40,11 @@ struct GameSettings
 	bool enemyHitFlashEnabled = true;
 	bool defeatVfxEnabled = true;
 	bool multiDefeatEffectsEnabled = true;
+#if defined(DX22_DISTRIBUTION)
+	bool frameTimeMeasurementEnabled = false;
+#else
 	bool frameTimeMeasurementEnabled = true;
+#endif
 	int decorativeRingAmount = 2;
 	EnemyHpDisplaySettings enemyHpDisplay{};
 	bool fullscreen = false;

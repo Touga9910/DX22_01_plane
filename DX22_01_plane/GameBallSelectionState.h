@@ -14,6 +14,8 @@ public:
 	};
 
 	int SelectedOfferIndex() const;
+	// 初期プレビューのインデックスと、操作で明示された選択の強調表示を分ける。
+	bool IsSelectionVisible() const { return m_SelectionVisible; }
 	int HeldOfferIndex() const;
 	/// <summary>
 	/// 球選択とショット準備の現在の進行状態を返す。
@@ -50,6 +52,7 @@ public:
 
 private:
 	int m_SelectedOfferIndex = 0;
+	bool m_SelectionVisible = false;
 	FlowState m_FlowState = FlowState::Selecting;
 	float m_HandHiddenRatio = 0.0f;
 };

@@ -77,6 +77,7 @@ struct BallSelectionPresentationModel
 	int selectedHoldIndex = -1;
 	float handHiddenRatio = 0.0f;
 	bool selectionInteractive = true;
+	bool selectionVisible = false;
 };
 
 struct BallSelectionPresentationIntent

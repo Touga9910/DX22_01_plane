@@ -97,6 +97,7 @@ void Game::DrawBallSelectionUI()
 	model.selectedOfferIndex = GetSelectedBallOfferIndex();
 	model.selectedHoldIndex = GetHeldBallOfferIndex();
 	model.handHiddenRatio = m_BallSelectionState->HandHiddenRatio();
+	model.selectionVisible = m_BallSelectionState->IsSelectionVisible();
 	model.selectionInteractive =
 		m_BallSelectionState->IsSelectionInteractive() &&
 		!m_GamePresentation->IsBattleInteractionBlocked() &&

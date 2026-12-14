@@ -31,6 +31,7 @@ void GameBallSelectionState::Begin(int /*offerCount*/, int /*legacyHeldOfferInde
 	m_FlowState = FlowState::Selecting;
 	m_HandHiddenRatio = 0.0f;
 	m_SelectedOfferIndex = 0;
+	m_SelectionVisible = false;
 }
 
 /// <summary>
@@ -68,6 +69,7 @@ bool GameBallSelectionState::SelectOffer(int offerIndex, int offerCount)
 		return false;
 	}
 	m_SelectedOfferIndex = offerIndex;
+	m_SelectionVisible = true;
 	return true;
 }
 
@@ -82,6 +84,7 @@ bool GameBallSelectionState::ConfirmSelection(int offerCount)
 		return false;
 	}
 	m_FlowState = FlowState::Hiding;
+	m_SelectionVisible = true;
 	m_HandHiddenRatio = 0.0f;
 	return true;
 }
@@ -112,9 +115,12 @@ bool GameBallSelectionState::ApplyPresentationSelection(
 	{
 		return false;
 	}
-	if (!SelectOffer(selectedOfferIndex, offerCount))
+	if (selectedOfferIndex < 0 || selectedOfferIndex >= offerCount)
 	{
 		return false;
 	}
+	// 描画側は変更がないフレームも現在値を返す。これを明示選択に数えない。
+	if (selectedOfferIndex != m_SelectedOfferIndex)
+		SelectOffer(selectedOfferIndex, offerCount);
 	return true;
 }

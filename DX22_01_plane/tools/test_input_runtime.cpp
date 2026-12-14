@@ -1,5 +1,6 @@
 ﻿#include "input.h"
 #include "Application.h"
+#include "ShotDragInputPolicy.h"
 #include "test_checks.h"
 #include <algorithm>
 #include <cstdlib>
@@ -15,6 +16,7 @@ namespace
     bool controllerAvailable{};
     BYTE keyboard[256]{};
     XINPUT_STATE controller{};
+    POINT cursor{10, 20};
 
     BOOL ReadKeyboard(PBYTE output)
     {
@@ -29,7 +31,7 @@ namespace
         return ERROR_SUCCESS;
     }
     DWORD WriteController(DWORD, XINPUT_VIBRATION*) { return ERROR_SUCCESS; }
-    BOOL ReadCursor(POINT* output) { *output = {10, 20}; return TRUE; }
+    BOOL ReadCursor(POINT* output) { *output = cursor; return TRUE; }
     BOOL CursorToClient(HWND, POINT*) { return TRUE; }
 }
 
@@ -57,6 +59,79 @@ void operator delete(void* value, std::size_t) noexcept { std::free(value); }
 #undef ScreenToClient
 
 HWND Application::m_hWnd{};
+
+namespace
+{
+    void CheckShotDragFlow()
+    {
+        using Action = ShotDragInputPolicy::Action;
+        bool dragging = false;
+        keyboardAvailable = true;
+        std::memset(keyboard, 0, sizeof(keyboard));
+        Input::Update();
+        Input::Update();
+
+        // Drive the product policy with actual Input edge/hold detection. This
+        // catches a release being lost while outside, rather than just testing
+        // isolated combinations of booleans.
+        const auto frame = [&](POINT position, bool leftHeld, bool ui = false,
+            bool popup = false, bool focused = true, bool allowed = true,
+            bool right = false)
+        {
+            cursor = position;
+            keyboard[VK_LBUTTON] = leftHeld ? 0x80 : 0;
+            keyboard[VK_RBUTTON] = right ? 0x80 : 0;
+            Input::Update();
+            const auto mouse = Input::GetMousePosition();
+            const auto action = ShotDragInputPolicy::Evaluate({
+                dragging, allowed, focused,
+                mouse.x >= 0 && mouse.y >= 0 && mouse.x < 1280 && mouse.y < 720,
+                ui, popup, Input::GetKeyTrigger(VK_LBUTTON),
+                Input::GetKeyPress(VK_LBUTTON), Input::GetKeyRelease(VK_LBUTTON),
+                Input::GetKeyTrigger(VK_RBUTTON) });
+            dragging = action == Action::Begin || action == Action::Continue;
+            return action;
+        };
+        const POINT inside{640, 360};
+        assert(frame(inside, true, true) == Action::None); // UI cannot start a drag.
+        frame(inside, false);
+        assert(frame({1280, 360}, true) == Action::None); // Right edge is outside.
+        frame(inside, false);
+        assert(frame(inside, true, false, true) == Action::None);
+        frame(inside, false);
+
+        assert(frame(inside, true) == Action::Begin);
+        for (POINT outside : {POINT{-1, 360}, POINT{1280, 360}, POINT{640, -1}, POINT{640, 720}})
+            assert(frame(outside, true) == Action::Continue);
+        assert(frame(inside, true, true) == Action::Continue); // HUD crossing keeps ownership.
+        assert(frame(inside, false, true) == Action::Fire); // Inside release fires once.
+        assert(frame(inside, false) == Action::None);
+
+        assert(frame(inside, true) == Action::Begin);
+        assert(frame({-20, 360}, true) == Action::Continue);
+        assert(frame({-20, 360}, false) == Action::Cancel);
+        assert(frame(inside, false) == Action::None); // Returning cannot fire a stale drag.
+
+        assert(frame(inside, true) == Action::Begin);
+        assert(frame(inside, true, false, false, false) == Action::Cancel);
+        assert(frame(inside, true) == Action::None); // Focus restoration needs a new press.
+        frame(inside, false);
+        assert(frame(inside, true) == Action::Begin);
+        assert(frame(inside, true, false, true) == Action::Cancel);
+        frame(inside, false);
+        assert(frame(inside, true) == Action::Begin);
+        assert(frame(inside, true, false, false, true, false) == Action::Cancel);
+        frame(inside, false);
+        assert(frame(inside, true) == Action::Begin);
+        assert(frame(inside, true, true, false, true, true, true) == Action::Cancel);
+        frame(inside, false);
+        assert(frame(inside, true) == Action::Begin);
+        keyboardAvailable = false;
+        assert(frame(inside, true) == Action::Cancel); // Failed read cannot invent a shot.
+        keyboardAvailable = true;
+        frame(inside, false);
+    }
+}
 
 int main(int argc, char** argv)
 {
@@ -118,7 +193,8 @@ int main(int argc, char** argv)
         assert(!Input::GetKeyPress(VK_LBUTTON));
         assert(!Input::GetKeyRelease(VK_LBUTTON));
     }
+    if (mode.empty() || mode == "--shot-drag") CheckShotDragFlow();
     Input::Release();
     Input::Release();
-    std::cout << "Input startup, failed reads, disconnect, and reconnect passed.\n";
+    std::cout << "Input startup, failed reads, disconnect, reconnect, and shot drag flow passed.\n";
 }

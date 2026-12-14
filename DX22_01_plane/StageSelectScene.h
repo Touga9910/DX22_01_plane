@@ -21,6 +21,7 @@ private:
 	bool m_FocusCurrent = true;
 	bool m_ShowWholeMap = false;
 	int m_SelectedNode = 0;
+	bool m_ShowKeyboardSelection = false;
 	bool m_MouseConfirmed = false;
 
 	void Init(); // 初期化

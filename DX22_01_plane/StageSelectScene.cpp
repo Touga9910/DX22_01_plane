@@ -103,6 +103,7 @@ StageSelectScene::~StageSelectScene()
 void StageSelectScene::Init()
 {
 	m_SelectedNode = 0;
+	m_ShowKeyboardSelection = false;
 	m_RouteNodes = RunRouteView::AvailableNodeIds();
 
 }
@@ -116,20 +117,34 @@ void StageSelectScene::Update()
 	const bool mouseConfirmed = m_MouseConfirmed;
 	m_MouseConfirmed = false;
 	if (nodeCount == 0) return;
+	const auto mouseMove = Input::GetMouseMove();
+	if (mouseMove.x * mouseMove.x + mouseMove.y * mouseMove.y >= 4.0f ||
+		Input::GetKeyTrigger(VK_LBUTTON) || Input::GetKeyTrigger(VK_RBUTTON))
+	{
+		m_ShowKeyboardSelection = false;
+	}
 	if (Input::GetKeyTrigger(VK_S) || Input::GetKeyTrigger(VK_DOWN) ||
         Input::GetKeyTrigger(VK_D) || Input::GetKeyTrigger(VK_RIGHT))
 	{
 		m_SelectedNode = (m_SelectedNode + 1) % nodeCount;
+		m_ShowKeyboardSelection = true;
 	}
 	if (Input::GetKeyTrigger(VK_W) || Input::GetKeyTrigger(VK_UP) ||
         Input::GetKeyTrigger(VK_A) || Input::GetKeyTrigger(VK_LEFT))
 	{
 		m_SelectedNode = (m_SelectedNode + nodeCount - 1) % nodeCount;
+		m_ShowKeyboardSelection = true;
 	}
 
-	if (mouseConfirmed || Input::GetKeyTrigger(VK_RETURN) || Input::GetKeyTrigger(VK_SPACE))
+	if (mouseConfirmed)
 	{
 		ChooseRoute(m_SelectedNode, "human");
+	}
+	else if (Input::GetKeyTrigger(VK_RETURN) || Input::GetKeyTrigger(VK_SPACE))
+	{
+		// 非表示の候補をそのまま確定せず、最初の決定入力で対象を見せる。
+		if (m_ShowKeyboardSelection) ChooseRoute(m_SelectedNode, "human");
+		else m_ShowKeyboardSelection = true;
 	}
 }
 
@@ -285,12 +300,14 @@ void StageSelectScene::DrawUI()
         if (current && current->id==node.id) continue;
         const auto found=std::find(m_RouteNodes.begin(),m_RouteNodes.end(),node.id);
         const bool available=found!=m_RouteNodes.end();
-        const bool selected=available && static_cast<int>(found-m_RouteNodes.begin())==m_SelectedNode;
+        const bool selected=m_ShowKeyboardSelection && available &&
+            static_cast<int>(found-m_RouteNodes.begin())==m_SelectedNode;
         const float r=diameter*ui.scale*0.5f;
         ImGui::SetCursorScreenPos(ImVec2(center.x-r,center.y-r));
         ImGui::PushID(node.id);
         if (ImGui::InvisibleButton("node",ImVec2(r*2,r*2)) && available)
-        { m_SelectedNode=static_cast<int>(found-m_RouteNodes.begin()); m_MouseConfirmed=true; }
+        { m_SelectedNode=static_cast<int>(found-m_RouteNodes.begin());
+          m_ShowKeyboardSelection=false; m_MouseConfirmed=true; }
         const bool hovered=ImGui::IsItemHovered();
         Image(draw,RouteArt(node.type),ImVec2(center.x-r,center.y-r),ImVec2(center.x+r,center.y+r),
             available || map.Visited(node.id) ? IM_COL32_WHITE : IM_COL32(130,140,130,150));

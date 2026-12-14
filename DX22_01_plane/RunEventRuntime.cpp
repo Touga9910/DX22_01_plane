@@ -336,7 +336,7 @@ Offer BuildRaw(const RunMap& map, const RunMapNode& node, const PlayerRunStatus&
 	{
 		const int maxHp = (std::max)(1, status.maxHp / 2);
 		auto option = MakeOption(status, Effect::BloodPact, Utf8(u8"契約を受け入れる"),
-			Utf8(u8"最大HP ") + std::to_string(status.maxHp) + " → " + std::to_string(maxHp) +
+			Utf8(u8"最大HP ") + std::to_string(status.maxHp) + Utf8(u8" → ") + std::to_string(maxHp) +
 			Utf8(u8"。選んだ球5個を吸血球+0に変換します。"));
 		option.definitionId = "player_vampire";
 		option.choice.ballPreview = *deck.FindDefinition(option.definitionId);
@@ -725,7 +725,8 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 		status.maxHp += option.amount;
 		status.currentHp += option.amount;
 		applied.title = Utf8(u8"最大HPが増えました");
-		applied.detail = Utf8(u8"最大HP ") + std::to_string(status.maxHp - option.amount) + " → " + std::to_string(status.maxHp);
+		applied.detail = Utf8(u8"最大HP ") + std::to_string(status.maxHp - option.amount) +
+			Utf8(u8" → ") + std::to_string(status.maxHp);
 		break;
 	case Effect::GrantGrindstone:
 		if (!run.GrantRelic(static_cast<int>(RelicType::PortableGrindstone))) return false;
@@ -748,7 +749,8 @@ bool Apply(const RunMap& map, const RunMapNode& node, std::string_view eventId,
 					updated.GetRewardTarget(index)->instanceId});
 			}
 			const int maxHp = (std::max)(1, status.maxHp / 2);
-			applied.detail = Utf8(u8"最大HP ") + std::to_string(status.maxHp) + " → " + std::to_string(maxHp) + "\n";
+			applied.detail = Utf8(u8"最大HP ") + std::to_string(status.maxHp) +
+				Utf8(u8" → ") + std::to_string(maxHp) + "\n";
 			status.maxHp = maxHp;
 			status.currentHp = (std::min)(status.currentHp, maxHp);
 		}

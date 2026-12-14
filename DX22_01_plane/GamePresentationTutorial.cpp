@@ -197,11 +197,16 @@ void GamePresentation::StartTutorial(bool openedManually)
 	m_TutorialOpenedManually = openedManually;
 	m_TutorialActive = true;
 	m_TutorialStep = TutorialStep::PracticeShot;
+	m_TutorialMessageFrame = {};
 }
 
 void GamePresentation::ToggleTutorial()
 {
-	if (m_TutorialActive) m_TutorialActive = false;
+	if (m_TutorialActive)
+	{
+		m_TutorialActive = false;
+		m_TutorialMessageFrame = {};
+	}
 	else StartTutorial(true);
 }
 

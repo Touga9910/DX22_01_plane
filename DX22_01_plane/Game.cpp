@@ -236,6 +236,12 @@ void Game::Update(double elapsedSeconds)
 
 	// 入力処理を更新
 	Input::Update();
+	const auto cancelPowerDrag = []
+	{
+		for (auto* player : m_Instance->m_RuntimeState->World().GetComponents<PlayerBall>())
+			if (player != nullptr && player->IsPowerDragging())
+				player->CancelShotPreparationInput();
+	};
 	auto& transition = m_Instance->m_RuntimeState->Transition();
 	if (transition.IsPreviewing() && (Input::GetKeyTrigger(VK_ESCAPE) || ImGui::IsKeyPressed(ImGuiKey_Escape, false)))
 	{
@@ -251,7 +257,11 @@ void Game::Update(double elapsedSeconds)
 		ResetFrameTiming();
 		return;
 	}
-	if (m_Instance->UpdateDebugMode()) return;
+	if (m_Instance->UpdateDebugMode())
+	{
+		cancelPowerDrag();
+		return;
+	}
 	if (m_Instance->m_PauseState->ConsumeDisplayApplyRequest())
 	{
 		m_Instance->m_SettingsRuntime->ApplyDisplaySettings();
@@ -278,6 +288,8 @@ void Game::Update(double elapsedSeconds)
 	}
 	if (m_Instance->m_PauseState->IsPaused())
 	{
+		// ワールドの更新を止める前に、保持していたショット操作だけを解除する。
+		cancelPowerDrag();
 		ResetFrameTiming();
 		return;
 	}

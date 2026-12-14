@@ -6,6 +6,7 @@
 #include "GameShotPrediction.h"
 #include "Camera.h"
 #include "Application.h"
+#include "ShotDragInputPolicy.h"
 #include "input.h"
 #include "imgui/imgui.h"
 
@@ -23,41 +24,46 @@ void PlayerBall::UpdateAim()
 {
 	BattleState battleState = GameBattleView::State();
 
-	if (battleState != BattleState::AimingDirection &&
-		battleState != BattleState::AimingPower)
-	{
-		return;
-	}
-
-	const bool imguiWantsMouse =
-		ImGui::GetCurrentContext() != nullptr &&
-		ImGui::GetIO().WantCaptureMouse;
+	const bool aiming = battleState == BattleState::AimingDirection ||
+		battleState == BattleState::AimingPower;
+	const bool preparationAllowed = aiming && GameBattleView::AcceptsHumanInput();
+	const bool hasImGui = ImGui::GetCurrentContext() != nullptr;
+	const bool imguiWantsMouse = hasImGui && ImGui::GetIO().WantCaptureMouse;
+	const bool popupOpen = hasImGui && ImGui::IsPopupOpen(nullptr,
+		ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
 
 	RECT client{};
 	GetClientRect(Application::GetWindow(), &client);
 	const auto mouse = Input::GetMousePosition();
-	const bool mouseInGame = GetForegroundWindow() == Application::GetWindow() &&
-		mouse.x >= 0 && mouse.y >= 0 && mouse.x < client.right && mouse.y < client.bottom;
-	const bool leftPressed =
-		Input::GetKeyTrigger(VK_LBUTTON) && !imguiWantsMouse && mouseInGame;
-	const bool leftReleased =
-		Input::GetKeyRelease(VK_LBUTTON);
-	const bool rightPressed =
-		Input::GetKeyTrigger(VK_RBUTTON) && (!imguiWantsMouse || m_IsPowerDragging);
+	const bool focused = GetForegroundWindow() == Application::GetWindow();
+	const bool mouseInGame = mouse.x >= 0 && mouse.y >= 0 &&
+		mouse.x < client.right && mouse.y < client.bottom;
+	const auto action = ShotDragInputPolicy::Evaluate({
+		m_IsPowerDragging, preparationAllowed, focused, mouseInGame,
+		imguiWantsMouse, popupOpen,
+		Input::GetKeyTrigger(VK_LBUTTON), Input::GetKeyPress(VK_LBUTTON),
+		Input::GetKeyRelease(VK_LBUTTON), Input::GetKeyTrigger(VK_RBUTTON) });
+	if (!preparationAllowed || !focused || popupOpen)
+	{
+		if (action == ShotDragInputPolicy::Action::Cancel) CancelMousePowerDrag();
+		return;
+	}
 
 	if (m_IsPowerDragging)
 	{
-		UpdateShotPowerFromMouseDrag();
-
-		if (rightPressed || !mouseInGame || imguiWantsMouse)
+		if (action == ShotDragInputPolicy::Action::Cancel)
 		{
 			CancelMousePowerDrag();
 		}
-		else if (leftReleased)
+		else if (action == ShotDragInputPolicy::Action::Fire)
 		{
 			UpdateShotPowerFromMouseDrag();
 			FireMouseShot();
 			return;
+		}
+		else
+		{
+			UpdateShotPowerFromMouseDrag();
 		}
 	}
 	else
@@ -69,12 +75,11 @@ void PlayerBall::UpdateAim()
 
 		UpdateAimDirectionFromMouse();
 
-		if (leftPressed)
+		if (action == ShotDragInputPolicy::Action::Begin)
 		{
-			//UpdateAimDirectionFromMouse();
 			BeginMousePowerDrag();
 		}
-		else if (rightPressed)
+		else if (action == ShotDragInputPolicy::Action::Cancel)
 		{
 			CancelMousePowerDrag();
 		}
@@ -203,7 +208,9 @@ void PlayerBall::CancelMousePowerDrag()
 	m_LockedAimAngle = m_AimAngle;
 	m_LockedShotDirection = Vector3::Zero;
 	m_PreTrajectoryDirty = true;                                    // 方向合わせに戻るため予測線を更新対象にする
-	GameBattleCommands::CancelShot();				// 方向合わせ状態へ戻す
+	const auto battleState = GameBattleView::State();
+	if (battleState == BattleState::AimingDirection || battleState == BattleState::AimingPower)
+		GameBattleCommands::CancelShot(); // 物理進行や敵ターンへ移った後は巻き戻さない。
 }
 
 /// <summary>

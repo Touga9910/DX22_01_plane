@@ -6,6 +6,7 @@
 #include "GameRuntime.h"
 #include "GameWorld.h"
 #include "PlayerBall.h"
+#include "Input.h"
 #include "EnemyBall.h"
 #include "BallAbilityReadiness.h"
 #include "BattleHudReservations.h"
@@ -65,6 +66,21 @@ void GamePresentation::DrawPlayerResourceBadges(Game& game)
 			: powerRatio >= 0.38f
 			? IM_COL32(255, 215, 74, 245)
 			: IM_COL32(76, 218, 255, 245);
+		// 入力と威力計算で使うクライアント座標を、投影表示と同じImGui座標へ合わせる。
+		const auto dragStart = player->GetPowerDragStartMousePosition();
+		const auto dragCurrent = Input::GetMousePosition();
+		const ImVec2 dragStartScreen(viewport->Pos.x + dragStart.x, viewport->Pos.y + dragStart.y);
+		const ImVec2 dragCurrentScreen(viewport->Pos.x + dragCurrent.x, viewport->Pos.y + dragCurrent.y);
+		const auto dragLayout = BattleViewportLayout::Calculate(viewport->Size.x, viewport->Size.y);
+		gaugeDrawList->PushClipRect(
+			ImVec2(viewport->Pos.x + dragLayout.stagePadding, viewport->Pos.y + dragLayout.stageTop),
+			ImVec2(viewport->Pos.x + viewport->Size.x - dragLayout.stagePadding,
+				viewport->Pos.y + dragLayout.stageBottom), true);
+		// 背景レイヤーに描き、HUDやツールチップと画面外を覆わない。
+		gaugeDrawList->AddLine(dragStartScreen, dragCurrentScreen, WithAlpha(powerColor, 0.42f), 1.5f);
+		gaugeDrawList->AddCircleFilled(dragStartScreen, 3.0f, WithAlpha(powerColor, 0.65f));
+		gaugeDrawList->AddCircle(dragStartScreen, 4.5f, WithAlpha(powerColor, 0.80f), 16, 1.0f);
+		gaugeDrawList->PopClipRect();
 		DrawArc(
 			gaugeDrawList,
 			center,

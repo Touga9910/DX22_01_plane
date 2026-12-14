@@ -1,0 +1,17 @@
+作成日：2026年12月13日
+Billiard Balls — 3Dモデルと付属テクスチャのクレジット
+
+作品名：Billiard Balls
+作者：Yanez Designs
+作者ページ：https://sketchfab.com/Yanez-Designs
+配布元：https://sketchfab.com/3d-models/billiard-balls-523ac862d2154a7e8c96b964fb7cb11f
+ライセンス：Creative Commons Attribution 4.0 International（CC BY 4.0）
+ライセンス本文：https://creativecommons.org/licenses/by/4.0/legalcode
+ライセンス概要：https://creativecommons.org/licenses/by/4.0/
+
+使用箇所：assets/model/BilliardBalls/ 内のFBXとJPG。
+ゲーム側で材質・照明・描画表現・テクスチャ割当を行っています。
+この提出版の作成では、同梱モデル・テクスチャの形状や解像度を変更していません。
+原作者が本ゲームを推奨または保証することを意味しません。
+
+出典とライセンスは2026年12月13日にSketchfab公式モデルAPIで確認。

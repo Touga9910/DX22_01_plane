@@ -178,6 +178,13 @@ public:
 	/// マウスでショットの強さを調整中かを返す。
 	/// </summary>
 	bool IsPowerDragging() const noexcept { return m_IsPowerDragging; }
+	/// <summary>
+	/// ショット威力のドラッグを始めたクライアント座標（ピクセル）を返す。
+	/// </summary>
+	DirectX::XMFLOAT2 GetPowerDragStartMousePosition() const noexcept
+	{
+		return m_PowerDragStartMousePos;
+	}
 	void CancelShotPreparationInput();
 	/// <summary>
 	/// 現在のショットの強さを返す。

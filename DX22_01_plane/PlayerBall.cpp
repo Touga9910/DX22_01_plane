@@ -133,6 +133,8 @@ void PlayerBall::Init()
 /// </summary>
 void PlayerBall::Update()
 {
+	if (m_IsPowerDragging && (IsDefeated() || m_State != State::Idle))
+		CancelMousePowerDrag();
 	if (IsDefeated()) return;    // 倒されている場合は更新しない
 	RefreshNuisanceDebuffs();
 	// デバッグキーの押下状態を一度取得し、固定更新ごとに取得済みの加速度を適用する。
@@ -147,9 +149,10 @@ void PlayerBall::Update()
 		if (Input::GetKeyPress(VK_A)) m_DebugMoveInput.x -= 4.0f;
 		if (Input::GetKeyPress(VK_D)) m_DebugMoveInput.x += 4.0f;
 	}
-	if (m_State == State::Idle && GameBattleView::AcceptsHumanInput())
+	if (m_State == State::Idle)
 	{
-		UpdateAim();
+		if (GameBattleView::AcceptsHumanInput()) UpdateAim();
+		else if (m_IsPowerDragging) CancelMousePowerDrag();
 	}
 }
 

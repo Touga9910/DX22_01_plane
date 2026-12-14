@@ -91,6 +91,9 @@
     <ClInclude Include="input.h">
       <Filter>ヘッダー ファイル\00_Application\Input</Filter>
     </ClInclude>
+    <ClInclude Include="ShotDragInputPolicy.h">
+      <Filter>ヘッダー ファイル\00_Application\Input</Filter>
+    </ClInclude>
     <ClInclude Include="sound.h">
       <Filter>ヘッダー ファイル\00_Application\Audio</Filter>
     </ClInclude>

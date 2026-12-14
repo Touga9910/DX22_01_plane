@@ -31,6 +31,10 @@
 #include "../BattleReadyPanel.h"
 #include "../BallAbilityReadiness.h"
 #include "../AxisFinisherPresentation.h"
+#include "../StageSelectScene.h"
+#include "../RunRouteView.h"
+#include "../RunRouteCommands.h"
+#include "../IllustratedUi.h"
 #include "../input.h"
 #include "../imgui/imgui_internal.h"
 #include "../json/json.hpp"
@@ -38,6 +42,7 @@
 #include <crtdbg.h>
 #include <iostream>
 #include <filesystem>
+#include <cmath>
 
 namespace
 {
@@ -46,6 +51,12 @@ namespace
     bool expandedOffer = false;
     ImVec2 cardCenter[7];
     ImVec2 cardPosition[7], cardSize[7];
+    bool cardSelected[7]{};
+    DirectX::XMFLOAT2 mouseMove{};
+    RunMap routeMap;
+    std::vector<int> chosenRoutes;
+    struct RouteImage { ImDrawList* draw; ImVec2 center; float radius; };
+    std::vector<RouteImage> routeImages;
     int drawnDetails = 0;
     BattleState battleState = BattleState::AimingDirection;
     GameWorld emptyWorld;
@@ -76,6 +87,20 @@ SceneManager::~SceneManager() = default;
 Scene::~Scene() = default;
 void GameWorld::VisitComponents(ComponentVisitor, void*) const {}
 GameWorld& GameRuntime::World() { return emptyWorld; }
+void GameRuntime::DestroyObject(GameObject*) { assert(false); }
+Scene::Scene() = default;
+DirectX::XMFLOAT2 Input::GetMouseMove() { return mouseMove; }
+const RunMap& RunRouteView::Map() { return routeMap; }
+std::vector<int> RunRouteView::AvailableNodeIds() { return routeMap.Available(); }
+StageRouteType RunRouteView::NodeType(int id) { return routeMap.Node(id)->type; }
+const char* RunRouteView::LogName(StageRouteType) { return "test route"; }
+bool RunRouteCommands::Choose(int id, int index, const std::vector<int>& ids, const std::string& controller)
+{
+    assert(controller == "human" || controller == "mcp");
+    assert(index >= 0 && index < static_cast<int>(ids.size()) && ids[index] == id);
+    chosenRoutes.push_back(index);
+    return true;
+}
 bool Game::HasRelic(RelicType type) const { return expandedOffer && type == RelicType::ExpandedBallOffer; }
 bool Game::IsPaused() const { return false; }
 bool Game::IsClearRewardActive() const { return false; }
@@ -136,8 +161,9 @@ void GamePresentation::DrawTutorialBallChoice(ImVec2) {}
 namespace BallCardPresentation
 {
     BallCardInteraction DrawBallSelectionCard(const PlayerBallData&, int index, int,
-        const ImVec2& position, const ImVec2& size, bool, bool)
+        const ImVec2& position, const ImVec2& size, bool selected, bool)
     {
+        cardSelected[index] = selected;
         cardCenter[index] = {position.x + size.x * .5f, position.y + size.y * .5f};
         cardPosition[index] = position;
         cardSize[index] = size;
@@ -153,6 +179,94 @@ namespace BallCardPresentation
     {
         ++drawnDetails;
         ImGui::TextUnformatted("Read the ball effect and upgrade level here.");
+    }
+}
+
+// 実キャンバス/ノードの入力と描画は使用し、GPU画像の取得だけを置き換える。
+namespace IllustratedUi
+{
+    void Image(ImDrawList* draw, const char* path, ImVec2 a, ImVec2 b, ImU32 tint, bool, bool)
+    {
+        if (std::string(path).find("/node_") != std::string::npos &&
+            std::string(ImGui::GetCurrentWindow()->Name).find("map_canvas") != std::string::npos)
+            routeImages.push_back({draw, {(a.x + b.x) * .5f, (a.y + b.y) * .5f}, (b.x - a.x) * .5f});
+        draw->AddRectFilled(a, b, tint);
+    }
+}
+
+namespace
+{
+    void RouteFrame(StageSelectScene& scene, int key = 0, ImVec2 mouse = {-100, -100}, bool down = false)
+    {
+        auto& io = ImGui::GetIO();
+        const ImVec2 previous = io.MousePos;
+        mouseMove = {mouse.x - previous.x, mouse.y - previous.y};
+        triggeredKey = key;
+        routeImages.clear();
+        io.AddMousePosEvent(mouse.x, mouse.y);
+        io.AddMouseButtonEvent(0, down);
+        ImGui::NewFrame();
+        scene.Update();
+        scene.DrawUI();
+        ImGui::Render();
+        triggeredKey = 0;
+        mouseMove = {};
+    }
+
+    int RingVertices(int index)
+    {
+        const auto& image = routeImages.at(index);
+        int count = 0;
+        for (const auto& vertex : image.draw->VtxBuffer)
+        {
+            const float x = vertex.pos.x - image.center.x, y = vertex.pos.y - image.center.y;
+            const float distance = std::sqrt(x*x + y*y);
+            if (vertex.col == IllustratedUi::Gold && distance > image.radius + 1 && distance < image.radius + 7)
+                ++count;
+        }
+        return count;
+    }
+
+    void TestRouteSelection()
+    {
+        routeMap.Generate(1214, 0, 15, 6);
+        chosenRoutes.clear();
+        StageSelectScene scene;
+        assert(scene.GetRouteNodeCount() >= 2);
+        RouteFrame(scene); RouteFrame(scene); RouteFrame(scene);
+        const int firstBaseline = RingVertices(0), secondBaseline = RingVertices(1);
+        const ImVec2 firstCenter = routeImages[0].center, secondCenter = routeImages[1].center;
+        assert(chosenRoutes.empty());
+        RouteFrame(scene, VK_RETURN);
+        assert(chosenRoutes.empty() && RingVertices(0) > firstBaseline); // 最初のEnterでは見せるだけ。
+        RouteFrame(scene, VK_RETURN);
+        assert(chosenRoutes.size() == 1 && chosenRoutes.back() == 0);
+
+        RouteFrame(scene, 0, firstCenter); RouteFrame(scene, 0, firstCenter);
+        assert(RingVertices(0) > firstBaseline && RingVertices(1) == secondBaseline); // マウスhover。
+        RouteFrame(scene, VK_RIGHT, firstCenter);
+        assert(RingVertices(1) > secondBaseline);
+        RouteFrame(scene, 0, firstCenter); // 静止hoverがキーfocusを奪わない。
+        assert(RingVertices(1) > secondBaseline);
+        RouteFrame(scene, VK_SPACE, firstCenter);
+        assert(chosenRoutes.size() == 2 && chosenRoutes.back() == 1);
+
+        RouteFrame(scene, 0, {firstCenter.x + 4, firstCenter.y});
+        assert(RingVertices(1) == secondBaseline); // 実際の移動でキー枠だけ消す。
+        RouteFrame(scene, VK_SPACE, {firstCenter.x + 4, firstCenter.y});
+        assert(chosenRoutes.size() == 2 && RingVertices(1) > secondBaseline);
+        RouteFrame(scene, 0, secondCenter);
+        RouteFrame(scene, 0, secondCenter, true);
+        RouteFrame(scene, 0, secondCenter);
+        RouteFrame(scene, 0, secondCenter);
+        assert(chosenRoutes.size() == 3 && chosenRoutes.back() == 1); // マウスは1クリックで出発。
+        assert(scene.ChooseRoute(0, "mcp") && chosenRoutes.back() == 0); // MCPはUI表示に依存しない。
+        assert(!scene.ChooseRoute(-1, "mcp"));
+
+        StageSelectScene fresh;
+        RouteFrame(fresh); RouteFrame(fresh);
+        assert(RingVertices(0) == firstBaseline && RingVertices(1) == secondBaseline);
+        std::cout << "Route focus: hidden initial cursor, first confirm reveal, hover, keyboard retention, mouse reset and direct route API passed.\n";
     }
 }
 
@@ -200,6 +314,7 @@ int main()
     assert(io.FontDefault != nullptr);
     unsigned char* pixels; int width, height;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
+    TestRouteSelection();
     {
         assert(PlayerBallText::GetCardRole("player_pierce_finisher")==reinterpret_cast<const char*>(u8"生成"));
         assert(PlayerBallText::GetCardRole("player_ricochet_finisher")==reinterpret_cast<const char*>(u8"決着"));
@@ -334,6 +449,12 @@ int main()
             ImGui::NewFrame(); auto result=presentation.DrawBallSelection(model); ImGui::Render(); return result;
         };
         frame();frame();
+        for (int index = 0; index < count; ++index) assert(!cardSelected[index]);
+        model.selectionVisible = true;
+        frame();
+        assert(cardSelected[1] && !cardSelected[0]);
+        model.selectionVisible = false;
+        frame();
         const ImVec2 normalPosition = cardPosition[0], normalSize = cardSize[0];
         const ImVec2 aboveNormal(normalPosition.x + normalSize.x * .5f, normalPosition.y - 5);
         frame(aboveNormal);
@@ -400,6 +521,8 @@ int main()
         Game game;
         assert(GameDebugHost::Begin(game));
         for (int i = 0; i < 3; ++i) GameDebugHost::Frame(game);
+        assert(game.GetSelectedBallOfferIndex() == 0 && !GameDebugHost::State(game).IsSelectionVisible());
+        assert(!cardSelected[0]);
         const auto initialId = game.GetBallOffer(0)->instanceId;
         GameDebugHost::Frame(game, 0, cardCenter[0]);
         GameDebugHost::Frame(game, 0, cardCenter[0], true, ImGuiMouseButton_Right);
@@ -435,6 +558,7 @@ int main()
         }
         game.ApplyBalanceAutoBallSelection(3);
         assert(game.GetSelectedBallOfferIndex() == 3); // バックエンドの明示的な選択は引き続き有効.
+        assert(GameDebugHost::State(game).IsSelectionVisible());
         game.ApplyBalanceAutoBallSelection(0);
         requestedOverlay = 0;
         GameDebugHost::Frame(game, '2');

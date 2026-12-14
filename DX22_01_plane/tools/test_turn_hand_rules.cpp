@@ -7,6 +7,7 @@
 #include "../PlayerBallSaveData.h"
 #include <algorithm>
 #include <cassert>
+#include <crtdbg.h>
 #include <fstream>
 #include <iostream>
 #include <set>
@@ -168,6 +169,9 @@ void CheckContinuationOffers(const std::vector<PlayerBallData>& catalog,
 /// </summary>
 int main()
 {
+    _CrtSetReportMode(_CRT_ASSERT, _CRTDBG_MODE_FILE);
+    _CrtSetReportFile(_CRT_ASSERT, _CRTDBG_FILE_STDERR);
+    _set_abort_behavior(0, _WRITE_ABORT_MSG | _CALL_REPORTFAULT);
     // クリア済みの空ワールドは、ステージ読み込み中の空ワールドと異なる.
     assert(!BattleFlowRules::IsLegacyVictory(false, 0));
     assert(!BattleFlowRules::IsLegacyVictory(true, 1));
@@ -208,13 +212,19 @@ int main()
     }
     assert(guardFound);
     const auto loaded = PlayerBallDataLoader::Load("assets/data/player_status.json", {}, {});
-    assert(loaded.ballDefinitions.size() == 18);
+    // イベント専用4球も定義ファイルへ追加済み。全定義が読み込まれることを確認する。
+    assert(loaded.ballDefinitions.size() == data.at("balls").size());
     for (auto definition : loaded.ballDefinitions)
     {
         if (definition.definitionId != "player_guard")
         {
-            assert(definition.status.impactAttack == 1);
-            for (const auto& step : definition.upgradeTable) assert(step.impactAttack == 1);
+            const int expectedImpact = definition.definitionId == "player_ultimate_standard" ? 2 : 1;
+            assert(definition.status.impactAttack == expectedImpact);
+            const bool gainsImpact = definition.definitionId == "player_healing" ||
+                definition.definitionId == "player_vampire";
+            for (std::size_t level = 0; level < definition.upgradeTable.size(); ++level)
+                assert(definition.upgradeTable[level].impactAttack ==
+                    (gainsImpact && level == 1 ? 2 : expectedImpact));
             continue;
         }
         assert(definition.status.impactAttack == 0 && definition.status.shotShield == 3);
@@ -283,11 +293,18 @@ int main()
     GameBallSelectionState selection;
     selection.Begin(7, 3);
     assert(selection.HeldOfferIndex() == -1);
+    assert(selection.SelectedOfferIndex() == 0 && !selection.IsSelectionVisible());
+    assert(selection.ApplyPresentationSelection(0, -1, 7) && !selection.IsSelectionVisible());
+    assert(!selection.SelectOffer(7, 7) && !selection.IsSelectionVisible());
     assert(selection.SelectOffer(6, 7));
+    assert(selection.IsSelectionVisible());
     assert(selection.ConfirmSelection(7));
     selection.Update(0.25f); assert(selection.IsShotReady());
     assert(selection.CancelShotPreparation());
     selection.Update(0.25f); assert(selection.IsSelectionInteractive());
     assert(selection.SelectedOfferIndex() == 6);
+    selection.Begin(7, -1);
+    assert(selection.SelectedOfferIndex() == 0 && !selection.IsSelectionVisible());
+    assert(selection.ConfirmSelection(7) && selection.IsSelectionVisible()); // 先頭も明示確定時だけ強調。
     std::cout << "Turn/hand rules: victory, impact, guard upgrades, 5/7-card ownership, legacy save and selection passed\n";
 }

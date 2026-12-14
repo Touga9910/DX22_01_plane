@@ -173,7 +173,17 @@ void GamePresentation::Update(Game& game, float deltaSeconds)
 	if (m_TutorialActive && m_TutorialStep == TutorialStep::WatchShot &&
 		battleScene && currentState != static_cast<int>(BattleState::BallsMoving))
 	{
-		m_TutorialStep = TutorialStep::ReadResult;
+		// 自動ガイドは初回ショットで終了し、完了説明でポケットを覆わない。
+		// プレイヤーが開いたガイドだけ、結果の読み方を引き続き表示する。
+		if (m_TutorialOpenedManually)
+		{
+			m_TutorialStep = TutorialStep::ReadResult;
+		}
+		else
+		{
+			m_TutorialActive = false;
+			m_TutorialMessageFrame = {};
+		}
 	}
 	m_PreviousBattleState = currentState;
 	++m_PresentationFrame;
